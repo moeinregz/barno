@@ -1,4 +1,4 @@
-name: Deploy cargo tracking to cPanel
+name: Build cPanel package
 
 on:
   push:
@@ -7,21 +7,21 @@ on:
       - 'client/**'
       - 'server/**'
       - '.github/workflows/deploy-cpanel.yml'
-      - '.github/scripts/deploy-cpanel.sh'
+      - '.github/scripts/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: cargo-tracking-cpanel
+  group: barno-cpanel-package
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,14 +39,52 @@ jobs:
           VITE_API_URL: https://www.barnoexpress.ir/api
           VITE_NESHAN_WEB_KEY: ${{ vars.VITE_NESHAN_WEB_KEY }}
         run: |
-          test -n "$VITE_NESHAN_WEB_KEY" || { echo "::error::Set the VITE_NESHAN_WEB_KEY repository variable."; exit 1; }
+          test -n "$VITE_NESHAN_WEB_KEY" || { echo "::error::Set VITE_NESHAN_WEB_KEY in Repository variables."; exit 1; }
           npm ci --no-audit --no-fund
           npm run build
 
-      - name: Deploy over SSH
+      - name: Package server
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/package/server/public" out
+          git archive HEAD server | tar -x -C "$RUNNER_TEMP/package"
+          cp -r client/dist/. "$RUNNER_TEMP/package/server/public/"
+          tar -czf out/barno-server.tar.gz -C "$RUNNER_TEMP/package/server" package.json package-lock.json prisma scripts src public
+          (cd out && sha256sum barno-server.tar.gz > barno-server.sha256)
+          printf '%s\n' "$GITHUB_SHA" > out/source-commit.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpanel-package
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpanel-package
+          path: out
+
+      - name: Publish package to cpanel-builds
         env:
-          CPANEL_SSH_HOST: ${{ vars.CPANEL_SSH_HOST }}
-          CPANEL_SSH_PORT: ${{ vars.CPANEL_SSH_PORT }}
-          CPANEL_SSH_KEY: ${{ secrets.CPANEL_SSH_KEY }}
-          CPANEL_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS }}
-        run: bash .github/scripts/deploy-cpanel.sh
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git init -q -b cpanel-builds publish
+          git -C publish remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          if git -C publish ls-remote --exit-code origin refs/heads/cpanel-builds >/dev/null; then
+            git -C publish fetch --depth=1 origin cpanel-builds
+            git -C publish reset --hard FETCH_HEAD
+          fi
+          cp out/{barno-server.tar.gz,barno-server.sha256,source-commit.txt} publish/
+          git -C publish add barno-server.tar.gz barno-server.sha256 source-commit.txt
+          if git -C publish diff --cached --quiet; then exit 0; fi
+          git -C publish -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Package $GITHUB_SHA"
+          git -C publish push origin cpanel-builds
