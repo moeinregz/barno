@@ -93,15 +93,15 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
 
   return (
     <form onSubmit={save} className="recipient-details">
-      <Grid title="باربری و ارسال">
+      <Grid>
         <Cell label="نام باربری">
           <input className={`input h-8 w-full ${dirty("carrierName")}`} list="wh-drawer-carriers" value={draft.carrierName} onChange={(e) => set("carrierName", e.target.value)} />
           <datalist id="wh-drawer-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
         </Cell>
         <Cell label="شماره رسید باربری">{inp("receiptNumber", "", true)}</Cell>
-        <Cell label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"}>
-          <JalaliDateInput value={sendDate} onChange={setSendDate} disabled={locked} />
-          <div className="mt-1 flex flex-wrap items-center gap-2">
+        <Cell wide label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"}>
+          <div className="recipient-inline">
+            <JalaliDateInput value={sendDate} onChange={setSendDate} disabled={locked} />
             <button type="button" className="btn-primary h-7 px-2 text-xs" disabled={saving || locked || !sendDate || (p.isSend && sendDate === toIso(p.dispatchDate))} onClick={confirmDispatch}>تأیید ارسال</button>
             <label className="inline-flex items-center gap-1"><input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} /> پیامک</label>
           </div>
@@ -112,8 +112,6 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
             </span>
           )}
         </Cell>
-      </Grid>
-      <Grid title="توضیحات و تسویه">
         <Cell label="توضیحات">{inp("notes", "")}</Cell>
         <Cell label="توضیحات موعود">{inp("promisedDeliveryNote", "")}</Cell>
         <Cell label="تسویه" tone={draft.settleByUnloader ? "bg-gold-soft" : ""}>
@@ -121,18 +119,14 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
             <input type="checkbox" className="h-3.5 w-3.5" checked={draft.settleByUnloader} onChange={(e) => set("settleByUnloader", e.target.checked)} /> این مورد توسط تخلیه بار تسویه می‌شود
           </label>
         </Cell>
-      </Grid>
-      <Grid title="بدهی باربری">
         {cost("carrierFreightCost", "کرایه باربری")}
         {cost("carrierOtherCosts", "سایر هزینه‌ها")}
         {cost("carrierCityCost", "خرج شهری")}
-        <Cell span={6} label="جمع بدهی این رسید" tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
-      </Grid>
-      <Grid title="بدهی اعلامی">
+        <Cell label="جمع بدهی این رسید" tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
         {cost("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
         {cost("declaredCarrierOtherCosts", "سایر هزینه‌های اعلامی")}
         {cost("declaredCarrierCityCost", "خرج شهری اعلامی")}
-        <Cell span={6} label="جمع بدهی اعلامی" tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
+        <Cell label="جمع بدهی اعلامی" tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
       </Grid>
 
       <div className="recipient-actions">
@@ -141,7 +135,6 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
         </button>
         {changed.length > 0 && <button type="button" onClick={() => setDraft(orig)} className="btn-ghost h-8 border border-line-strong px-3 text-xs">انصراف</button>}
         {msg && <span className={`text-[11px] font-bold ${msg.ok ? "text-success" : "text-danger"}`}>{msg.text}</span>}
-        <span className="text-[10.5px] text-ink-soft">ماشین در «ثبت فاکتور»؛ رسیدن و تحویل از «CRM / ERM».</span>
       </div>
     </form>
   );

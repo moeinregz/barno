@@ -282,16 +282,16 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
 
   return (
     <form onSubmit={save} className="recipient-details">
-      <Grid title="وضعیت ارسال و تحویل">
+      <Grid>
         <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
         <Cell label="ارسال"><StepCell on={stepsOf(row).sent} date={row.dispatchDate} /></Cell>
-        <Cell label="رسیده به مقصد" tone={stepsOf(row).arrived ? "bg-success/5" : ""}>
+        <Cell wide label="رسیده به مقصد" tone={stepsOf(row).arrived ? "bg-success/5" : ""}>
           <StepEdit label="" on={stepsOf(row).arrived} date={row.arrivedDate} onChange={(on, dt) => onTick({ arrivedAtDestination: on, ...(dt ? { arrivedDate: dt } : {}) })} />
         </Cell>
-        <Cell span={3} label="تحویل به گیرنده" tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
+        <Cell wide label="تحویل به گیرنده" tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
           {d.requiresDeliveryReceipt && !stepsOf(row).delivered ? (
-            <div className="space-y-1">
-              <FileUploadField label="رسید تحویل پاکشوما" value={receipt} onChange={setReceipt} />
+            <div className="recipient-inline">
+              <FileUploadField compact label="رسید تحویل پاکشوما" value={receipt} onChange={setReceipt} />
               <JalaliDateInput value={deliveryDate} onChange={setDeliveryDate} />
               <button type="button" className="btn-primary h-7 px-2 text-xs" disabled={!receipt || !deliveryDate || saving} onClick={async () => {
                 setSaving(true);
@@ -302,22 +302,18 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           ) : <StepEdit label="" on={stepsOf(row).delivered} date={row.actualDeliveryDate} onChange={(on, dt) => onTick({ isTahvil: on, ...(dt ? { actualDeliveryDate: dt } : {}) })} />}
           {stepsOf(row).delivered && d.deliveryProofPhotoUrl && <a className="block text-teal underline" href={fileUrl(d.deliveryProofPhotoUrl)} target="_blank" rel="noreferrer">مشاهده رسید تحویل</a>}
         </Cell>
-        <Cell span={3} label="موعود تحویل"><JalaliDateInput value={draft.promisedDeliveryDate} onChange={(v) => set("promisedDeliveryDate", v)} /></Cell>
-        <Cell span={6} label="توضیح موعود">{ti("promisedDeliveryNote")}</Cell>
-      </Grid>
-      <Grid title="محموله و مقصد">
-        <Cell span={3} label="کالا">{items}</Cell>
-        <Cell span={1} label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
+        <Cell wide label="موعود تحویل"><JalaliDateInput value={draft.promisedDeliveryDate} onChange={(v) => set("promisedDeliveryDate", v)} /></Cell>
+        <Cell wide label="توضیح موعود">{ti("promisedDeliveryNote")}</Cell>
+        <Cell wide label="کالا">{items}</Cell>
+        <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
         <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
         <Cell label="شهر مقصد">{ti("receiverCity")}</Cell>
         <Cell label="مقصد باربری">{ti("destinationHub")}</Cell>
         <Cell label="شماره تخلیه بار (تهران)">{ti("tehranAgentPhone", true)}</Cell>
-        <Cell span={3} label="آدرس دقیق">{row.exactAddress}</Cell>
-        <Cell span={3} label="آدرس تخلیه بار">{d.unloadAddress}</Cell>
-        <Cell span={3} label="توضیح فرستنده">{d.senderNote}</Cell>
-        <Cell span={3} label="توضیح تخلیه بار">{d.unloadNote}</Cell>
-      </Grid>
-      <Grid title="خارج شهر و معطلی">
+        <Cell wide label="آدرس دقیق">{row.exactAddress}</Cell>
+        <Cell wide label="آدرس تخلیه بار">{d.unloadAddress}</Cell>
+        <Cell wide label="توضیح فرستنده">{d.senderNote}</Cell>
+        <Cell wide label="توضیح تخلیه بار">{d.unloadNote}</Cell>
         <Cell label="خارج شهر">
           <select className={`input h-8 w-full ${changed.includes("outOfCity") ? "ring-1 ring-gold" : ""}`} value={draft.outOfCity} onChange={(e) => set("outOfCity", e.target.value)}>
             <option value="0">خیر</option><option value="1">بله</option>
@@ -330,9 +326,8 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
         </Cell>
         <Cell label="هزینه معطلی">
           <MoneyInput className="input h-8 w-full" value={draft.waitingCost} onChange={(e) => set("waitingCost", e.target.value)} />
-          <label className="mt-1 block">توضیح معطلی
-            <textarea className="input w-full" rows={2} value={draft.waitingNote} onChange={(e) => set("waitingNote", e.target.value)} />
-          </label>
+          </Cell>
+        <Cell wide label="توضیح معطلی">{ti("waitingNote")}
         </Cell>
       </Grid>
 

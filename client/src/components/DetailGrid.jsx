@@ -1,18 +1,28 @@
-export function Grid({ title, children }) {
+import { Children } from "react";
+
+export function Grid({ children }) {
+  const cells = Children.toArray(children);
+  const columns = Math.ceil(cells.length / 2);
   return (
-    <section className="recipient-section">
-      <h3 className="recipient-section-title">{title}</h3>
-      <div className="recipient-fields">{children}</div>
-    </section>
+    <div className="recipient-table-scroll" tabIndex={0} role="region" aria-label="جزئیات گیرنده">
+      <table className="recipient-fields" aria-label="جزئیات گیرنده">
+        <tbody>
+          <tr>{cells.slice(0, columns)}</tr>
+          {cells.length > columns && <tr>{cells.slice(columns)}</tr>}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-export function Cell({ label, span = 2, tone = "", children }) {
+export function Cell({ label, wide = false, tone = "", children }) {
   const empty = children === undefined || children === null || children === "";
   return (
-    <div className={`recipient-field ${tone}`} style={{ "--field-span": span, "--field-span-small": span > 2 ? 2 : 1 }}>
+    <td className={`recipient-field ${wide ? "recipient-field-wide" : ""} ${tone}`}>
       <div className="recipient-label">{label}</div>
-      <div className="recipient-value">{empty ? <span className="font-normal text-ink-soft">—</span> : children}</div>
-    </div>
+      <div className="recipient-value" title={typeof children === "string" ? children : undefined}>
+        {empty ? <span className="font-normal text-ink-soft">—</span> : children}
+      </div>
+    </td>
   );
 }

@@ -182,56 +182,50 @@
   position: sticky;
   inset-inline-start: 0;
   width: min(100%, calc(100vw - 3rem));
-  padding: clamp(0.65rem, 2vw, 1.15rem);
-  display: grid;
-  gap: 0.75rem;
-  container-type: inline-size;
+  padding: 0.3rem;
 }
-.recipient-section {
-  @apply min-w-0 overflow-hidden rounded-xl border border-line-strong bg-white;
-}
-.recipient-section-title {
-  @apply border-b border-line bg-accent-soft/50 px-3 py-2 text-sm font-bold text-navy;
+.recipient-table-scroll {
+  overflow-x: auto;
+  @apply rounded-md border border-line-strong bg-white;
 }
 .recipient-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.65rem;
-  padding: 0.75rem;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
 }
 .recipient-field {
-  grid-column: span var(--field-span-small);
-  @apply min-w-0 rounded-lg border border-line/70 px-2.5 py-2;
+  min-width: 6rem;
+  padding: 0.23rem 0.4rem;
+  vertical-align: middle;
+  @apply border-b border-e border-line;
 }
+.recipient-fields tr:last-child .recipient-field { border-bottom: 0; }
+.recipient-fields td:last-child { border-inline-end: 0; }
+.recipient-field-wide { min-width: 10rem; }
 .recipient-label {
-  @apply mb-1 text-xs font-medium leading-5 text-ink-soft;
+  @apply text-[10px] font-medium leading-4 text-ink-soft;
 }
 .recipient-value {
-  @apply min-w-0 text-sm font-semibold leading-relaxed text-navy;
+  @apply text-xs font-semibold leading-4 text-navy;
   overflow-wrap: anywhere;
 }
 .recipient-value .input {
-  min-height: 2.25rem;
-  max-width: 100%;
+  min-height: 1.65rem;
   height: auto;
-  padding-block: 0.25rem;
-  line-height: 1.5;
+  border-radius: 0.35rem;
+  padding: 0.12rem 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
 }
-.recipient-value [dir="ltr"].flex {
-  flex-wrap: wrap;
-  row-gap: 0.25rem;
+.recipient-value [dir="ltr"].flex { gap: 0.15rem; }
+.recipient-value select[aria-label] { padding-inline: 0.2rem !important; }
+.recipient-inline {
+  @apply flex w-max items-center gap-1.5 whitespace-nowrap;
 }
 .recipient-actions {
-  @apply flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2;
+  @apply mt-1 flex items-center gap-1.5 overflow-x-auto px-0.5 whitespace-nowrap;
 }
-@container (min-width: 46rem) {
-  .recipient-fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .recipient-field { grid-column: span var(--field-span); }
-}
-@container (max-width: 26rem) {
-  .recipient-fields { grid-template-columns: minmax(0, 1fr); }
-  .recipient-field { grid-column: 1 / -1; }
-}
+.recipient-actions > * { flex-shrink: 0; }
 .warehouse-filters .input {
   min-height: 2.75rem;
   height: auto;

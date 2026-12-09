@@ -11,7 +11,7 @@ const MAX_FILE_MB = 5;
  * @param {(url:string|null)=>void} onChange
  * @param {boolean} [danger] - render with red accents (used for the issue photo)
  */
-export default function FileUploadField({ label, value, onChange, danger = false }) {
+export default function FileUploadField({ label, value, onChange, danger = false, compact = false }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
 
@@ -44,31 +44,31 @@ export default function FileUploadField({ label, value, onChange, danger = false
 
   return (
     <div>
-      <label className={`label ${danger ? "text-danger" : ""}`}>{label}</label>
+      {!compact && <label className={`label ${danger ? "text-danger" : ""}`}>{label}</label>}
 
       {!value && (
         <label
-          className={`flex items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-5 text-sm cursor-pointer transition-colors ${
+          className={`flex items-center justify-center gap-2 rounded-lg border border-dashed cursor-pointer transition-colors ${compact ? "px-1.5 py-0.5 text-[11px]" : "px-4 py-5 text-sm"} ${
             danger ? "border-danger/40 text-danger hover:bg-danger/5" : "border-line text-ink-soft hover:bg-bg"
           }`}
         >
           {uploading ? <Loader2 size={16} className="animate-spin" /> : <UploadCloud size={16} />}
-          {uploading ? "در حال بارگذاری..." : "انتخاب فایل (عکس یا PDF - حداکثر ۵ مگابایت)"}
+          {uploading ? "در حال بارگذاری..." : compact ? label : "انتخاب فایل (عکس یا PDF - حداکثر ۵ مگابایت)"}
           <input type="file" accept="image/*,application/pdf" className="hidden" onChange={handleFile} disabled={uploading} />
         </label>
       )}
 
       {value && (
-        <div className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${danger ? "border-danger/30 bg-danger/5" : "border-line bg-bg"}`}>
+        <div className={`flex items-center gap-2 rounded-lg border ${compact ? "px-1.5 py-0.5" : "px-3 py-2"} ${danger ? "border-danger/30 bg-danger/5" : "border-line bg-bg"}`}>
           {isImage ? (
             <a href={fileUrl(value)} target="_blank" rel="noreferrer" className="shrink-0">
-              <img src={fileUrl(value)} alt={label} className="h-12 w-12 rounded-lg object-cover" />
+              <img src={fileUrl(value)} alt={label} className={`${compact ? "h-5 w-5" : "h-12 w-12"} rounded-lg object-cover`} />
             </a>
           ) : (
             <FileText size={20} className="text-ink-soft shrink-0" />
           )}
           <a href={fileUrl(value)} target="_blank" rel="noreferrer" className="text-xs text-teal font-semibold flex-1 truncate">
-            مشاهده فایل بارگذاری‌شده
+            {compact ? "مشاهده رسید" : "مشاهده فایل بارگذاری‌شده"}
           </a>
           <button type="button" onClick={() => onChange(null)} className="text-ink-soft hover:text-danger">
             <X size={16} />
