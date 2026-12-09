@@ -1,0 +1,52 @@
+name: Deploy cargo tracking to cPanel
+
+on:
+  push:
+    branches: [cargo-tracking]
+    paths:
+      - 'client/**'
+      - 'server/**'
+      - '.github/workflows/deploy-cpanel.yml'
+      - '.github/scripts/deploy-cpanel.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cargo-tracking-cpanel
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/cargo-tracking'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Build frontend
+        working-directory: client
+        env:
+          VITE_API_URL: https://www.barnoexpress.ir/api
+          VITE_NESHAN_WEB_KEY: ${{ vars.VITE_NESHAN_WEB_KEY }}
+        run: |
+          test -n "$VITE_NESHAN_WEB_KEY" || { echo "::error::Set the VITE_NESHAN_WEB_KEY repository variable."; exit 1; }
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Deploy over SSH
+        env:
+          CPANEL_SSH_HOST: ${{ vars.CPANEL_SSH_HOST }}
+          CPANEL_SSH_PORT: ${{ vars.CPANEL_SSH_PORT }}
+          CPANEL_SSH_KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          CPANEL_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS }}
+        run: bash .github/scripts/deploy-cpanel.sh
