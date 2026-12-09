@@ -92,10 +92,15 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
   );
 
   return (
-    <form onSubmit={save} className="compact space-y-1.5 px-3 py-2">
-      <Grid>
-        <Cell label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"} span={2}>
-          <div className={locked ? "pointer-events-none opacity-50" : ""}><JalaliDateInput value={sendDate} onChange={setSendDate} /></div>
+    <form onSubmit={save} className="recipient-details">
+      <Grid title="باربری و ارسال">
+        <Cell label="نام باربری">
+          <input className={`input h-8 w-full ${dirty("carrierName")}`} list="wh-drawer-carriers" value={draft.carrierName} onChange={(e) => set("carrierName", e.target.value)} />
+          <datalist id="wh-drawer-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
+        </Cell>
+        <Cell label="شماره رسید باربری">{inp("receiptNumber", "", true)}</Cell>
+        <Cell label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"}>
+          <JalaliDateInput value={sendDate} onChange={setSendDate} disabled={locked} />
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <button type="button" className="btn-primary h-7 px-2 text-xs" disabled={saving || locked || !sendDate || (p.isSend && sendDate === toIso(p.dispatchDate))} onClick={confirmDispatch}>تأیید ارسال</button>
             <label className="inline-flex items-center gap-1"><input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} /> پیامک</label>
@@ -107,32 +112,30 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
             </span>
           )}
         </Cell>
-        <Cell label="نام باربری" span={2}>
-          <input className={`input h-8 w-full ${dirty("carrierName")}`} list="wh-drawer-carriers" value={draft.carrierName} onChange={(e) => set("carrierName", e.target.value)} />
-          <datalist id="wh-drawer-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
-        </Cell>
-        <Cell label="شماره رسید باربری" span={2}>{inp("receiptNumber", "", true)}</Cell>
-
-        <Cell label="توضیحات" span={2}>{inp("notes", "")}</Cell>
-        <Cell label="توضیحات موعود" span={2}>{inp("promisedDeliveryNote", "")}</Cell>
-        <Cell label="تسویه" span={2} tone={draft.settleByUnloader ? "bg-gold-soft" : ""}>
+      </Grid>
+      <Grid title="توضیحات و تسویه">
+        <Cell label="توضیحات">{inp("notes", "")}</Cell>
+        <Cell label="توضیحات موعود">{inp("promisedDeliveryNote", "")}</Cell>
+        <Cell label="تسویه" tone={draft.settleByUnloader ? "bg-gold-soft" : ""}>
           <label className="inline-flex cursor-pointer items-center gap-1.5 font-bold text-navy">
             <input type="checkbox" className="h-3.5 w-3.5" checked={draft.settleByUnloader} onChange={(e) => set("settleByUnloader", e.target.checked)} /> این مورد توسط تخلیه بار تسویه می‌شود
           </label>
         </Cell>
-
+      </Grid>
+      <Grid title="بدهی باربری">
         {cost("carrierFreightCost", "کرایه باربری")}
         {cost("carrierOtherCosts", "سایر هزینه‌ها")}
         {cost("carrierCityCost", "خرج شهری")}
-        <Cell label="جمع بدهی این رسید" span={3} tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
-
+        <Cell span={6} label="جمع بدهی این رسید" tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
+      </Grid>
+      <Grid title="بدهی اعلامی">
         {cost("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
         {cost("declaredCarrierOtherCosts", "سایر هزینه‌های اعلامی")}
         {cost("declaredCarrierCityCost", "خرج شهری اعلامی")}
-        <Cell label="جمع بدهی اعلامی" span={3} tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
+        <Cell span={6} label="جمع بدهی اعلامی" tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
       </Grid>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="recipient-actions">
         <button type="submit" disabled={!changed.length || saving} className="btn-primary h-8 px-4 text-xs disabled:opacity-40">
           {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} ذخیره{changed.length ? ` (${changed.length})` : ""}
         </button>

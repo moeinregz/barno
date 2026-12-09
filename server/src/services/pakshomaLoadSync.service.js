@@ -36,21 +36,35 @@ function validateLoads(input, allowEmpty = false) {
   return [...unique.values()];
 }
 
-const itemTitle = (item) => normalizeRef(item.foxproTitle || item.title);
+const itemTitle = (title) => normalizeRef(title).replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/\s+/g, " ");
 const sameValue = (a, b) => Boolean(a && b && normalizeRef(a) === normalizeRef(b));
 
+function matchingItem(item, incoming) {
+  const byTracking = incoming.filter((next) => sameValue(next.trackingNo, item.trackingNo));
+  const candidates = byTracking.length ? byTracking : incoming;
+  const titles = [item.title, item.foxproTitle].map(itemTitle).filter(Boolean);
+  const byTitle = candidates.filter((next) => titles.includes(itemTitle(next.title)));
+  if (byTitle.length === 1) return byTitle[0];
+  const byCode = (byTitle.length ? byTitle : candidates).filter((next) => sameValue(next.productCode, item.productCode));
+  if (byCode.length === 1) return byCode[0];
+  return byTracking.length === 1 ? byTracking[0] : null;
+}
+
 function updatedItems(existing, incoming) {
-  const available = new Set(incoming);
+  const matches = existing.map((item) => matchingItem(item, incoming));
+  if (existing.length === 1 && incoming.length === 1) matches[0] = incoming[0];
+  const counts = new Map();
+  for (const match of matches) counts.set(match, (counts.get(match) || 0) + 1);
   return existing.map((item, index) => {
-    const byTracking = [...available].filter((next) => sameValue(next.trackingNo, item.trackingNo));
-    const pool = byTracking.length ? byTracking : [...available];
-    const byTitle = pool.filter((next) => itemTitle(next) && itemTitle(next) === itemTitle(item));
-    const match = byTitle.length === 1 ? byTitle[0] :
-      byTracking.length === 1 ? byTracking[0] :
-      existing.length === 1 && incoming.length === 1 ? incoming[index] : null;
-    if (!match) return item;
-    available.delete(match);
-    return match.productCode && !sameValue(match.productCode, item.productCode) ? { ...item, productCode: match.productCode } : item;
+    const match = matches[index];
+    if (!match || counts.get(match) !== 1) return item;
+    const updated = { ...item };
+    if (match.productCode) updated.productCode = match.productCode;
+    if (match.title) {
+      updated.title = match.title;
+      if (item.title && item.title !== match.title) updated.foxproTitle ??= item.title;
+    }
+    return updated;
   });
 }
 
@@ -65,16 +79,11 @@ async function applyLoads(loads) {
       byPhone.get(phone).push(row);
     }
     for (const [phone, items] of byPhone) {
-      const grouped = groupByHavale(items);
-      const unreferenced = items.filter((row) => !normalizeRef(row.OrderNumber || row.Number || row.ShippingOrderID));
-      if (unreferenced.length && grouped.length === 0) grouped.push({ havale: "", head: unreferenced[0], rows: unreferenced });
-      for (const group of grouped) groups.set(`${phone}|${group.havale || load.pelak + "|" + load.dateKhoroj}`, { phone, group, load });
+      for (const group of groupByHavale(items)) groups.set(`${phone}|${group.havale}`, { phone, group, load });
     }
   }
-  const phoneCounts = new Map();
-  for (const { phone } of groups.values()) phoneCounts.set(phone, (phoneCounts.get(phone) || 0) + 1);
   const candidates = new Map();
-  const phones = [...phoneCounts.keys()];
+  const phones = [...new Set([...groups.values()].map(({ phone }) => phone))];
   for (let i = 0; i < phones.length; i += 100) {
     const batch = new Set(phones.slice(i, i + 100));
     const matches = [];
@@ -90,7 +99,7 @@ async function applyLoads(loads) {
       where: { OR: matches },
       select: {
         id: true, receiverName: true, receiverPhone: true, receiverTel: true, receiverCity: true, receiverAddress: true,
-        havaleNumber: true, items: true, updatedAt: true,
+        havaleNumber: true, items: true, content: true, updatedAt: true,
         invoice: { select: { senderName: true, companyName: true, partnerCompanyId: true, partnerCompany: { select: { name: true } } } },
       },
     });
@@ -110,15 +119,23 @@ async function applyLoads(loads) {
     const rows = candidates.get(phone) || [];
     if (!rows.length) { stats.unmatched++; continue; }
     const exact = rows.filter((row) => sameValue(row.havaleNumber, group.havale));
-    const parcel = exact.length === 1 ? exact[0] :
-      !exact.length && rows.length === 1 && phoneCounts.get(phone) === 1 ? rows[0] : null;
+    const parcel = exact.length === 1 ? exact[0] : null;
     if (!parcel || touched.has(parcel.id)) { stats.ambiguous++; continue; }
     touched.add(parcel.id);
     const incoming = parcelFromGroup(group, load);
     const previousItems = parseItems(parcel.items) || [];
-    const items = previousItems.length ? updatedItems(previousItems, incoming.items) : incoming.items;
+    const namedItems = incoming.items.map((item, index) => ({
+      ...item,
+      title: String(group.rows[index].partname ?? "").trim().replace(/\s+/g, " "),
+    }));
+    const items = previousItems.length ? updatedItems(previousItems, namedItems) :
+      namedItems.map((item) => ({ ...item, title: item.title || parcel.content || "کالا" }));
     const data = {};
-    if (JSON.stringify(items) !== JSON.stringify(previousItems)) data.items = stringifyItems(items);
+    if (JSON.stringify(items) !== JSON.stringify(previousItems)) {
+      data.items = stringifyItems(items);
+      const titles = items.map((item) => String(item.title || "").trim()).filter(Boolean);
+      if (titles.length) data.content = titles.join("، ");
+    }
     const fields = {
       receiverName: String(group.head.GirandehName || "").trim(),
       receiverCity: incoming.receiverCity,

@@ -177,3 +177,64 @@
 .compact .input, .compact select.input { padding: 0.25rem 0.55rem; font-size: 0.78rem; border-radius: 0.6rem; line-height: 1.25; height: 2rem; }
 .compact textarea.input { height: auto; }
 .compact .label { font-size: 0.7rem; margin-bottom: 0.15rem; font-weight: 700; }
+
+.recipient-details {
+  position: sticky;
+  inset-inline-start: 0;
+  width: min(100%, calc(100vw - 3rem));
+  padding: clamp(0.65rem, 2vw, 1.15rem);
+  display: grid;
+  gap: 0.75rem;
+  container-type: inline-size;
+}
+.recipient-section {
+  @apply min-w-0 overflow-hidden rounded-xl border border-line-strong bg-white;
+}
+.recipient-section-title {
+  @apply border-b border-line bg-accent-soft/50 px-3 py-2 text-sm font-bold text-navy;
+}
+.recipient-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  padding: 0.75rem;
+}
+.recipient-field {
+  grid-column: span var(--field-span-small);
+  @apply min-w-0 rounded-lg border border-line/70 px-2.5 py-2;
+}
+.recipient-label {
+  @apply mb-1 text-xs font-medium leading-5 text-ink-soft;
+}
+.recipient-value {
+  @apply min-w-0 text-sm font-semibold leading-relaxed text-navy;
+  overflow-wrap: anywhere;
+}
+.recipient-value .input {
+  min-height: 2.25rem;
+  max-width: 100%;
+  height: auto;
+  padding-block: 0.25rem;
+  line-height: 1.5;
+}
+.recipient-value [dir="ltr"].flex {
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+}
+.recipient-actions {
+  @apply flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2;
+}
+@container (min-width: 46rem) {
+  .recipient-fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .recipient-field { grid-column: span var(--field-span); }
+}
+@container (max-width: 26rem) {
+  .recipient-fields { grid-template-columns: minmax(0, 1fr); }
+  .recipient-field { grid-column: 1 / -1; }
+}
+.warehouse-filters .input {
+  min-height: 2.75rem;
+  height: auto;
+  padding-block: 0.45rem;
+  line-height: 1.6;
+}

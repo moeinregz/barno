@@ -234,34 +234,34 @@ export default function ArrivalStatus() {
                     <tr key={`${r.id}-d`} className="border-t border-gold bg-gold-soft/40">
                       <td colSpan={cols} className="p-0">
                         {!d ? <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div> : (
-                          <div className="space-y-1.5 px-3 py-2">
-                            <Grid>
+                          <div className="recipient-details">
+                            <Grid title="وضعیت ارسال و تحویل">
                               <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
-                              <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
-                              <Cell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</Cell>
-                              <Cell label="نام و شماره متصدی" span={2}>{d.operatorContact}</Cell>
-                              <Cell label="انبار تخلیه">{d.destinationHub}</Cell>
-
-                              <Cell label="کالا" span={3}>{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>
-                              <Cell label="خارج از شهر">{d.outOfCity ? "بله" : "خیر"}</Cell>
-                              <Cell label="هزینه اضافه خارج از شهر">{d.outOfCity && d.outOfCityExtraFreightCost != null ? d.outOfCityExtraFreightCost.toLocaleString("fa-IR") : "—"}</Cell>
-                              <Cell label="آدرس گیرنده" span={2}>{d.receiverAddress}</Cell>
-
-                              <Cell label="رسیده به مقصد (از اینجا تیک بزنید)" span={2} tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
-                                <span className="inline-flex items-center gap-1.5">
+                              <Cell label="رسیده به مقصد" tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
+                                <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
                                   <label className="inline-flex cursor-pointer items-center gap-1 font-bold text-navy"><input type="checkbox" className="h-3.5 w-3.5" checked={stepsOf(r).arrived} onChange={(e) => tickOne(r, e.target.checked)} /> {stepsOf(r).arrived ? "رسیده" : "رسیده؟"}</label>
                                   {stepsOf(r).arrived && <JalaliDateInput value={r.arrivedDate ? String(r.arrivedDate).slice(0, 10) : ""} onChange={(v) => v && tickOne(r, true, v)} />}
                                 </span>
                               </Cell>
-                              <Cell label="ارسال"><span className="font-normal">{stepsOf(r).sent ? `✔${r.dispatchDate ? ` ${formatDate(r.dispatchDate)}` : ""}` : ""}</span></Cell>
                               <Cell label="تحویل به گیرنده"><span className="font-normal">{stepsOf(r).delivered ? `✔${r.actualDeliveryDate ? ` ${formatDate(r.actualDeliveryDate)}` : ""}` : ""}</span></Cell>
-                              <Cell label="سفیر">{d.ambassador}</Cell>
-                              <Cell label="توضیح سفیر" span={2}>{d.ambassadorNote}</Cell>
-                              <Cell label="توضیح فرستنده" span={3}>{d.senderNote}</Cell>
-                              <Cell label="توضیح تخلیه بار" span={3}>{d.unloadNote}</Cell>
-                              {r.issueDescription && <Cell label="ایراد" span={6} tone="bg-danger-soft">{r.issueDescription}</Cell>}
+                              <Cell label="ارسال"><span className="font-normal">{stepsOf(r).sent ? `✔${r.dispatchDate ? ` ${formatDate(r.dispatchDate)}` : ""}` : ""}</span></Cell>
+                              <Cell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</Cell>
+                              <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
                             </Grid>
-                            <div className="flex">
+                            <Grid title="محموله و مقصد">
+                              <Cell span={3} label="کالا">{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>
+                              <Cell span={3} label="آدرس گیرنده">{d.receiverAddress}</Cell>
+                              <Cell label="انبار تخلیه">{d.destinationHub}</Cell>
+                              <Cell label="نام و شماره متصدی">{d.operatorContact}</Cell>
+                              <Cell label="خارج از شهر">{d.outOfCity ? "بله" : "خیر"}</Cell>
+                              <Cell label="هزینه اضافه خارج از شهر">{d.outOfCity && d.outOfCityExtraFreightCost != null ? d.outOfCityExtraFreightCost.toLocaleString("fa-IR") : "—"}</Cell>
+                              <Cell label="سفیر">{d.ambassador}</Cell>
+                              <Cell label="توضیح سفیر">{d.ambassadorNote}</Cell>
+                              <Cell span={3} label="توضیح فرستنده">{d.senderNote}</Cell>
+                              <Cell span={3} label="توضیح تخلیه بار">{d.unloadNote}</Cell>
+                              {r.issueDescription && <Cell span={6} label="ایراد" tone="bg-danger-soft">{r.issueDescription}</Cell>}
+                            </Grid>
+                            <div className="recipient-actions">
                               <button type="button" onClick={() => setCallsFor(r.id)} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
                             </div>
                           </div>

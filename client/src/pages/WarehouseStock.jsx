@@ -96,20 +96,20 @@ export default function WarehouseStock() {
         </div>
       </div>
 
-      <div className="card mb-3 flex flex-wrap items-center gap-2 p-2.5">
-        <div className="relative min-w-[220px] flex-1">
+      <div className="warehouse-filters card mb-3 flex flex-wrap items-center gap-2 p-2.5">
+        <div className="relative min-w-0 flex-[1_1_16rem]">
           <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft" />
-          <input className="input h-9 pr-8 text-sm" placeholder="جستجو: کالا، گیرنده، شهر، شماره فاکتور، حواله، بیجک..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="input pr-8 text-sm" placeholder="جستجو: کالا، گیرنده، شهر، شماره فاکتور، حواله، بیجک..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <select className="input h-9 w-auto text-sm" value={partner} onChange={(e) => { setPartner(e.target.value); setPage(1); }}>
+        <select className="input min-w-0 max-w-full flex-[1_1_10rem] text-sm" value={partner} onChange={(e) => { setPartner(e.target.value); setPage(1); }}>
           <option value="">همه‌ی شرکت‌ها</option>
           {partners.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
-        <select className="input h-9 w-auto text-sm" value={city} onChange={(e) => { setCity(e.target.value); setPage(1); }}>
+        <select className="input min-w-0 max-w-full flex-[1_1_10rem] text-sm" value={city} onChange={(e) => { setCity(e.target.value); setPage(1); }}>
           <option value="">همه‌ی شهرها</option>
           {data.summary.byCity.map((c) => <option key={c.city} value={c.city}>{c.city} ({c.count})</option>)}
         </select>
-        <select className="input h-9 w-auto text-sm" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+        <select className="input min-w-0 max-w-full flex-[1_1_10rem] text-sm" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="">همه‌ی وضعیت‌ها (با ارسال‌شده‌ها)</option>
           {Object.entries(STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
         </select>

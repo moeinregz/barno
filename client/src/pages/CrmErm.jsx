@@ -234,7 +234,7 @@ const StepChip = ({ label, on, date }) => (
 function StepEdit({ label, on, date, onChange }) {
   const iso = (v) => (v ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date(v)) : "");
   return (
-    <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] ${on ? "border-success/40 bg-success/10" : "border-line-strong bg-white"}`}>
+    <span className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] ${on ? "border-success/40 bg-success/10" : "border-line-strong bg-white"}`}>
       <label className="inline-flex items-center gap-1 whitespace-nowrap font-bold text-navy">
         <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(on)} onChange={(e) => onChange(e.target.checked)} /> {label || (on ? "ثبت شد" : "ثبت نشده")}
       </label>
@@ -281,15 +281,14 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
   const iso = (v) => (v ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date(v)) : "");
 
   return (
-    <form onSubmit={save} className="compact space-y-1.5 px-3 py-2">
-      <Grid>
+    <form onSubmit={save} className="recipient-details">
+      <Grid title="وضعیت ارسال و تحویل">
         <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
-        <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
         <Cell label="ارسال"><StepCell on={stepsOf(row).sent} date={row.dispatchDate} /></Cell>
         <Cell label="رسیده به مقصد" tone={stepsOf(row).arrived ? "bg-success/5" : ""}>
           <StepEdit label="" on={stepsOf(row).arrived} date={row.arrivedDate} onChange={(on, dt) => onTick({ arrivedAtDestination: on, ...(dt ? { arrivedDate: dt } : {}) })} />
         </Cell>
-        <Cell label="تحویل به گیرنده" tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
+        <Cell span={3} label="تحویل به گیرنده" tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
           {d.requiresDeliveryReceipt && !stepsOf(row).delivered ? (
             <div className="space-y-1">
               <FileUploadField label="رسید تحویل پاکشوما" value={receipt} onChange={setReceipt} />
@@ -303,13 +302,22 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           ) : <StepEdit label="" on={stepsOf(row).delivered} date={row.actualDeliveryDate} onChange={(on, dt) => onTick({ isTahvil: on, ...(dt ? { actualDeliveryDate: dt } : {}) })} />}
           {stepsOf(row).delivered && d.deliveryProofPhotoUrl && <a className="block text-teal underline" href={fileUrl(d.deliveryProofPhotoUrl)} target="_blank" rel="noreferrer">مشاهده رسید تحویل</a>}
         </Cell>
-
-        <Cell label="کالا" span={2}>{items}</Cell>
-
+        <Cell span={3} label="موعود تحویل"><JalaliDateInput value={draft.promisedDeliveryDate} onChange={(v) => set("promisedDeliveryDate", v)} /></Cell>
+        <Cell span={6} label="توضیح موعود">{ti("promisedDeliveryNote")}</Cell>
+      </Grid>
+      <Grid title="محموله و مقصد">
+        <Cell span={3} label="کالا">{items}</Cell>
+        <Cell span={1} label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
+        <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
         <Cell label="شهر مقصد">{ti("receiverCity")}</Cell>
         <Cell label="مقصد باربری">{ti("destinationHub")}</Cell>
         <Cell label="شماره تخلیه بار (تهران)">{ti("tehranAgentPhone", true)}</Cell>
-        <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
+        <Cell span={3} label="آدرس دقیق">{row.exactAddress}</Cell>
+        <Cell span={3} label="آدرس تخلیه بار">{d.unloadAddress}</Cell>
+        <Cell span={3} label="توضیح فرستنده">{d.senderNote}</Cell>
+        <Cell span={3} label="توضیح تخلیه بار">{d.unloadNote}</Cell>
+      </Grid>
+      <Grid title="خارج شهر و معطلی">
         <Cell label="خارج شهر">
           <select className={`input h-8 w-full ${changed.includes("outOfCity") ? "ring-1 ring-gold" : ""}`} value={draft.outOfCity} onChange={(e) => set("outOfCity", e.target.value)}>
             <option value="0">خیر</option><option value="1">بله</option>
@@ -320,23 +328,15 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
             ? <MoneyInput className={`input h-8 w-full ${changed.includes("outOfCityExtraFreightCost") ? "ring-1 ring-gold" : ""}`} value={draft.outOfCityExtraFreightCost} onChange={(e) => set("outOfCityExtraFreightCost", e.target.value)} />
             : ""}
         </Cell>
-
-        <Cell label="آدرس دقیق" span={3}>{row.exactAddress}</Cell>
-        <Cell label="توضیح فرستنده" span={3}>{d.senderNote}</Cell>
-
-        <Cell label="آدرس تخلیه بار" span={3}>{d.unloadAddress}</Cell>
-        <Cell label="هزینه معطلی" span={3}>
+        <Cell label="هزینه معطلی">
           <MoneyInput className="input h-8 w-full" value={draft.waitingCost} onChange={(e) => set("waitingCost", e.target.value)} />
           <label className="mt-1 block">توضیح معطلی
             <textarea className="input w-full" rows={2} value={draft.waitingNote} onChange={(e) => set("waitingNote", e.target.value)} />
           </label>
         </Cell>
-        <Cell label="توضیح تخلیه بار" span={3}>{d.unloadNote}</Cell>
-        <Cell label="موعود تحویل"><JalaliDateInput value={draft.promisedDeliveryDate} onChange={(v) => set("promisedDeliveryDate", v)} /></Cell>
-        <Cell label="توضیح موعود" span={2}>{ti("promisedDeliveryNote")}</Cell>
       </Grid>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="recipient-actions">
         <button type="submit" disabled={!changed.length || saving} className="btn-primary h-8 px-3 text-xs disabled:opacity-40">
           {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} ذخیره{changed.length ? ` (${changed.length})` : ""}
         </button>
