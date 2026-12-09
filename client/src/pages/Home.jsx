@@ -971,7 +971,13 @@ export default function Home() {
         </div>
         <div className="border-t border-white/10">
           <div className="max-w-6xl mx-auto px-5 py-5 text-center text-xs text-white/40">
-            {new Date().getFullYear()} © {BRAND_NAME} — کلیه حقوق محفوظ است.
+            <p>{new Date().getFullYear()} © {BRAND_NAME} — کلیه حقوق محفوظ است.</p>
+            <p className="mt-2 text-white/75">
+              طراحی و توسعه توسط{" "}
+              <a href="https://webpikaso.ir" className="font-semibold underline underline-offset-4 hover:text-white">
+                تیم وب پیکاسو
+              </a>
+            </p>
           </div>
         </div>
       </footer>
