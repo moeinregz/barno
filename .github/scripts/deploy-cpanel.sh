@@ -10,7 +10,14 @@ port=${CPANEL_SSH_PORT:-22}
   { echo "Invalid SSH port" >&2; exit 1; }
 
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+remote_stage=
+cleanup() {
+  if [[ -n $remote_stage ]]; then
+    ssh -F "$scratch/ssh_config" cargo-cpanel "rm -rf -- '$remote_stage'" >/dev/null || true
+  fi
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
 umask 077
 printf '%s\n' "$CPANEL_SSH_KEY" > "$scratch/identity"
 printf '%s\n' "$CPANEL_KNOWN_HOSTS" > "$scratch/known_hosts"
@@ -35,20 +42,27 @@ test -f server/package-lock.json
 app=/home/barnoexpress/cargo-server
 
 # Resolve the cPanel application environment and verify the target before transferring any files.
-activate=$(ssh -F "$scratch/ssh_config" cargo-cpanel 'bash -s' <<'REMOTE'
+remote_paths=$(ssh -F "$scratch/ssh_config" cargo-cpanel 'bash -s' <<'REMOTE'
 set -euo pipefail
 app=/home/barnoexpress/cargo-server
-test -f "$app/src/index.js" && test -f "$app/package.json"
-command -v rsync >/dev/null
+test -f "$app/src/index.js"
+test -f "$app/package.json"
+command -v tar >/dev/null
+command -v cp >/dev/null
 shopt -s nullglob
 matches=(/home/barnoexpress/nodevenv/cargo-server/*/bin/activate)
 if [[ ${#matches[@]} -ne 1 ]]; then
   echo "Expected one cPanel Node activation script for cargo-server." >&2
   exit 1
 fi
-printf '%s\n' "${matches[0]}"
+stage=$(mktemp -d /home/barnoexpress/.cargo-deploy.XXXXXXXX)
+printf '%s %s\n' "${matches[0]}" "$stage"
 REMOTE
 )
+read -r activate stage <<< "$remote_paths"
+[[ $stage =~ ^/home/barnoexpress/\.cargo-deploy\.[A-Za-z0-9]{8}$ ]] ||
+  { echo "Unexpected remote staging path" >&2; exit 1; }
+remote_stage=$stage
 [[ $activate =~ ^/home/barnoexpress/nodevenv/cargo-server/[0-9]+([.][0-9]+)*/bin/activate$ ]] ||
   { echo "Unexpected cPanel Node activation path" >&2; exit 1; }
 
@@ -57,15 +71,22 @@ mkdir -p "$scratch/release/public"
 git archive HEAD server | tar -x --strip-components=1 -C "$scratch/release"
 cp -r client/dist/. "$scratch/release/public/"
 chmod -R u+rwX,go+rX "$scratch/release"
-rsync -rltz --delay-updates \
-  --exclude='.env*' --exclude='uploads/' --exclude='node_modules/' --exclude='tmp/' \
-  -e "ssh -F $scratch/ssh_config" "$scratch/release/" "cargo-cpanel:$app/"
+tar -czf - -C "$scratch/release" package.json package-lock.json prisma scripts src public |
+  ssh -F "$scratch/ssh_config" cargo-cpanel "tar -xzf - -C '$remote_stage'"
 
-ssh -F "$scratch/ssh_config" cargo-cpanel bash -s -- "$activate" <<'REMOTE'
+ssh -F "$scratch/ssh_config" cargo-cpanel bash -s -- "$activate" "$remote_stage" <<'REMOTE'
 set -eo pipefail
 app=/home/barnoexpress/cargo-server
+stage=$2
 cd "$app"
 source "$1"
+
+test -f "$stage/src/index.js"
+test -f "$stage/public/index.html"
+cp -R -- "$stage"/{package.json,package-lock.json,prisma,scripts,src} "$app/"
+mkdir -p public
+mv -- "$stage/public/index.html" "$stage/index.html"
+cp -R -- "$stage/public/." public/
 
 release_hash=$(cat package.json package-lock.json prisma/schema.prisma | sha256sum | cut -d' ' -f1)
 installed_hash=$(cat tmp/cargo-deps.sha256 2>/dev/null || true)
@@ -75,6 +96,7 @@ if [[ $installed_hash != "$release_hash" ]] || [[ ! -x node_modules/.bin/prisma 
   printf '%s\n' "$release_hash" > tmp/cargo-deps.sha256
 fi
 mkdir -p tmp
+mv -f -- "$stage/index.html" public/index.html
 touch tmp/restart.txt
 REMOTE
 

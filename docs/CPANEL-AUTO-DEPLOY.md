@@ -7,7 +7,8 @@
 ## تنظیم یک‌باره SSH
 
 از ارائه‌دهندهٔ هاست آدرس و پورت واقعی SSH را بگیرید. حساب `barnoexpress` باید
-دسترسی SSH با شل، یک محیط Node فعال برای `cargo-server` و دستور `rsync` داشته باشد.
+دسترسی SSH با شل و یک محیط Node فعال برای `cargo-server` داشته باشد.
+فایل‌ها با `tar` از طریق SSH منتقل می‌شوند.
 اگر ورود SSH روی هاست به IPهای خاص محدود است، مسیر دسترسی Runner را با همان میزبان هماهنگ کنید.
 
 در WHM Terminal، با کاربر حساب سایت یک کلید مستقل برای انتشار بسازید.
@@ -50,8 +51,8 @@ SSH_HOST ssh-ed25519 BASE64_HOST_KEY
 | Secrets | `CPANEL_SSH_KEY` | متن کامل کلید خصوصی اختصاصی انتشار |
 | Secrets | `CPANEL_KNOWN_HOSTS` | خط `known_hosts` ساخته‌شده با کلید عمومی سرور |
 
-در **Actions → Deploy cargo tracking to cPanel → Run workflow** شاخهٔ
-`cargo-tracking` را انتخاب کنید. نتیجهٔ مرحلهٔ پایانی باید هم API و هم
+در **Actions** تازه‌ترین اجرای شاخهٔ `cargo-tracking` را باز کنید و
+**Re-run jobs → Re-run all jobs** را بزنید. نتیجهٔ مرحلهٔ پایانی باید هم API و هم
 سرو شدن فایل جاوااسکریپت بیلد جدید را تأیید کند.
 
 ## تغییرات سایت
