@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ریختن اطلاعات دیتابیس فاکس‌پرو/SQL Server (<PAKSHOMA_USER>_1405) روی تب‌های سایت.
+// ریختن اطلاعات دیتابیس فاکس‌پرو/SQL Server (BarNo_1405) روی تب‌های سایت.
 //
 // اجرا (روی سرور، داخل پوشه‌ی server):
 //   node scripts/import-barno.js /مسیر/barno-import.json              ← همه‌ی بخش‌ها

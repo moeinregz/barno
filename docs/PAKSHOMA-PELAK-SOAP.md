@@ -14,7 +14,7 @@
 ```
 PAKSHOMA_ENABLED=true
 PAKSHOMA_SOAP_URL=http://<آدرس-قابل-دسترس-از-اینترنت>/PFMWebService/Bijack.asmx
-PAKSHOMA_USER=<PAKSHOMA_USER>
+PAKSHOMA_USER=BarNo
 PAKSHOMA_PASS=<رمز>
 PAKSHOMA_PARTNER_IDS=<شناسه‌ی شرکت پاکشوما در PartnerCompany>
 # اختیاری: PAKSHOMA_TIMEOUT_MS=15000
@@ -72,7 +72,7 @@ PAKSHOMA_PARTNER_IDS=<شناسه‌ی شرکت پاکشوما در PartnerCompan
 curl -i -X POST 'http://2.57.3.86:5780/PFMWebService/Bijack.asmx' \
   -H 'Content-Type: application/json; charset=utf-8' \
   -H 'Accept: application/json' \
-  --data-raw '{"Username":"<PAKSHOMA_USER>","Password":"***","DateKhoroj":"2026-08-26","Pelak":"67ع661-55"}'
+  --data-raw '{"Username":"BarNo","Password":"***","DateKhoroj":"2026-08-26","Pelak":"67ع661-55"}'
 ```
 
 - برای برگشت به SOAP قدیمی در `.env`: `PAKSHOMA_SEND_MODE=soap`

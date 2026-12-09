@@ -25,7 +25,7 @@
 ```
 PAKSHOMA_ENABLED=true
 PAKSHOMA_SOAP_URL=http://<آدرس-عمومی-پاکشوما>/PFMWebService/Bijack.asmx
-PAKSHOMA_USER=<PAKSHOMA_USER>
+PAKSHOMA_USER=BarNo
 PAKSHOMA_PASS=<رمز>
 PAKSHOMA_PARTNER_IDS=<شناسه‌ی شرکت پاکشوما>     # برای کدهای شهر/کالا هم لازم است
 PAKSHOMA_TIMEOUT_MS=15000                         # اختیاری
@@ -179,7 +179,7 @@ node index.js --diagnose
 - نصب: فایل‌ها جایگزین، سرور ری‌استارت، کلاینت دوباره بیلد؛ `prisma db push` لازم نیست.
 
 ---
-## ریختن دیتابیس فاکس‌پرو (<PAKSHOMA_USER>_1405) روی تب‌های سایت — ۱۴۰۵/۰۸/۲۷
+## ریختن دیتابیس فاکس‌پرو (BarNo_1405) روی تب‌های سایت — ۱۴۰۵/۰۸/۲۷
 
 فایل جدید: `server/scripts/import-barno.js` + فایل داده‌ی `barno-import.json` (جدا از زیپ برنامه، چون ۳۰ مگابایت است).
 

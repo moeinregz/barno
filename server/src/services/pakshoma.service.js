@@ -7,7 +7,7 @@
 // متغیرهای محیطی (.env روی سرور):
 //   PAKSHOMA_ENABLED=true
 //   PAKSHOMA_SOAP_URL=http://<آدرس-قابل-دسترس>/PFMWebService/Bijack.asmx
-//   PAKSHOMA_USER=<PAKSHOMA_USER>
+//   PAKSHOMA_USER=BarNo
 //   PAKSHOMA_PASS=...
 //   PAKSHOMA_PARTNER_IDS=12            (شناسه‌ی شرکت پاکشوما در جدول PartnerCompany؛ چند تا با ویرگول)
 //   PAKSHOMA_TIMEOUT_MS=15000          (اختیاری)
@@ -98,7 +98,7 @@ function buildPelakRequest(mode, { user, pass, dateKhoroj, pelak }) {
     };
   }
   if (normalizeMode(mode) === "get") {
-    // GET با پارامترهای کوئری؛ مقدار هر پارامتر خودش یک مقدار JSON است (داخل "") مثل curl -G --data-urlencode 'Username="<PAKSHOMA_USER>"'
+    // GET با پارامترهای کوئری؛ مقدار هر پارامتر خودش یک مقدار JSON است (داخل "") مثل curl -G --data-urlencode 'Username="BarNo"'
     const params = [["Username", user], ["Password", pass], ["DateKhoroj", dateKhoroj], ["Pelak", pelak]].map(([k, v]) => [k, JSON.stringify(String(v ?? ""))]);
     return {
       mode: "get",
