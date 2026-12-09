@@ -1,0 +1,230 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-line;
+  }
+  body {
+    @apply antialiased;
+  }
+  ::selection {
+    @apply bg-accent/60 text-navy-darker;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-navy/20 rounded-full;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  /* ---------- Buttons: refined, premium, soft-lift on hover ---------- */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl2 px-4 py-2.5 text-sm font-bold
+           border transition-all duration-200 active:translate-y-0
+           focus:outline-none focus-visible:ring-2 focus-visible:ring-navy/40 focus-visible:ring-offset-2
+           disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:translate-y-0;
+  }
+  .btn-primary {
+    @apply btn bg-navy text-white border-navy-darker/60 shadow-bold-sm
+           hover:bg-navy-light hover:-translate-y-0.5 hover:shadow-bold active:shadow-bold-press;
+  }
+  .btn-accent {
+    @apply btn bg-accent text-navy-darker border-accent-dark/25 shadow-bold-accent
+           hover:brightness-105 hover:-translate-y-0.5 active:shadow-bold-press;
+  }
+  .btn-ghost {
+    @apply btn bg-surface text-ink border-line hover:bg-accent-soft/70 hover:border-navy/20 hover:-translate-y-0.5 active:translate-y-0;
+  }
+  .btn-danger {
+    @apply btn bg-danger text-white border-[#8f2323]/50 shadow-bold-sm hover:brightness-105 hover:-translate-y-0.5 active:shadow-bold-press;
+  }
+  .btn-gold {
+    @apply btn bg-gradient-to-l from-gold to-gold-dark text-navy-darker border-gold-dark/40 shadow-bold-accent
+           hover:brightness-105 hover:-translate-y-0.5 active:shadow-bold-press;
+  }
+
+  /* ---------- Cards ---------- */
+  .card {
+    @apply bg-surface rounded-xl2 border border-navy/10 shadow-card;
+  }
+
+  /* Premium KPI stat card with an accent rail + soft glass sheen */
+  .stat-card {
+    @apply relative bg-surface rounded-xl2 border border-navy/10 shadow-bold-sm p-4 pr-5 overflow-hidden;
+  }
+  .stat-card::before {
+    content: "";
+    @apply absolute top-0 bottom-0 right-0 w-[3px] rounded-full;
+    background: currentColor;
+    opacity: 0.75;
+  }
+  .stat-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.5), transparent 40%);
+    pointer-events: none;
+  }
+
+  .input {
+    @apply w-full rounded-xl2 border border-line-strong bg-white px-3.5 py-2.5 text-sm text-ink font-medium hover:border-navy/50
+           placeholder:text-ink-soft/60 placeholder:font-normal
+           focus:outline-none focus:ring-2 focus:ring-accent-dark/30 focus:border-navy transition-all;
+  }
+
+  .label {
+    @apply block text-xs font-bold text-ink-soft mb-1.5 tracking-wide;
+  }
+
+  .tracking-code {
+    @apply font-mono tracking-wide;
+  }
+
+  /* اعداد و مبالغ پولی: برخلاف tracking-code (که مخصوص کدهای رهگیری/شماره
+     فاکتوره)، این کلاس با همون فونت اصلی سایت (وزیرمتن) کار می‌کنه ولی با
+     tabular-nums عرض هر رقم ثابت می‌مونه - یعنی همون ظاهر بولد و خوانای
+     صفحه‌ی فاکتور رو داره، ولی ارقام هم توی جدول‌ها زیر هم چین می‌شن. */
+  .money-amount {
+    @apply font-black tabular-nums;
+  }
+
+  /* ---------- جدول‌های مدرن - استفاده در همه‌ی صفحات داشبورد/پنل ----------
+     یک هدر گرادیانی سرمه‌ای، سطرهای زبرا (رنگ‌آمیزی متناوب) و هاور نرم با
+     رنگ فیروزه‌ای (که هم آرامش‌بخشه هم با پالت اصلی سایت هم‌خونه) - طراحی
+     یکدست برای تمام جدول‌های سایت. کافیه کلاس table-modern به تگ <table>
+     اضافه بشه. */
+  .table-modern {
+    @apply border-separate border-spacing-0;
+  }
+  .table-modern thead {
+    @apply bg-gradient-to-l from-navy-darker via-navy to-navy-light text-white text-xs font-bold;
+  }
+  .table-modern thead th {
+    @apply py-3.5 px-4 text-right whitespace-nowrap first:rounded-tr-none last:rounded-tl-none;
+  }
+  .table-modern thead th:first-child {
+    @apply pr-5;
+  }
+  .table-modern tbody tr {
+    @apply transition-colors duration-150 even:bg-bg/60;
+  }
+  .table-modern tbody tr:hover {
+    @apply bg-teal-soft/70;
+  }
+  .table-modern tbody td {
+    @apply px-4 py-3 border-b border-line/70;
+  }
+  .table-modern tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  /* ردیف‌هایی با اهمیت/هشدار بالا (مثل فاکتورهای مشکل‌دار) - هاور رو هم با
+     همون رنگ هشدار نگه می‌داره تا حس فوریت گم نشه. */
+  .table-modern tbody tr.row-alert {
+    @apply bg-danger-soft/50;
+  }
+  .table-modern tbody tr.row-alert:hover {
+    @apply bg-danger-soft;
+  }
+
+  .badge {
+    @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold border border-transparent;
+  }
+
+  .page-title {
+    @apply text-2xl md:text-[26px] font-black text-navy-darker tracking-tight;
+  }
+
+  /* ---------- Sidebar navigation — refined glass items ---------- */
+  .nav-tab {
+    @apply relative flex items-center gap-3 rounded-tag px-3.5 py-2.5 text-sm font-bold
+           text-white/65 transition-all duration-200 border border-transparent;
+  }
+  .nav-tab:hover {
+    @apply bg-white/[0.06] text-white border-white/[0.06];
+  }
+  .nav-tab-active {
+    @apply bg-gradient-to-l from-accent to-accent/80 text-navy-darker border-white/10 shadow-bold-accent;
+  }
+  .nav-tab-active:hover {
+    @apply bg-accent text-navy-darker;
+  }
+  /* small gold "grommet" accent dot, a quiet nod to the cargo-tag motif */
+  .nav-tab-grommet {
+    @apply pointer-events-none absolute top-1/2 -translate-y-1/2 h-1.5 w-1.5 rounded-full bg-white/15;
+    inset-inline-start: -3px;
+  }
+  .nav-tab-active .nav-tab-grommet {
+    @apply bg-gold;
+  }
+
+  .route-divider {
+    @apply h-px w-full opacity-20 text-white bg-route-dash;
+    background-size: 18px 1px;
+  }
+}
+
+/* حالت فشرده: داخل هر ظرفی که class="compact" دارد، فیلدها کوچک‌تر می‌شوند (CRM، ثبت فاکتور و ...) */
+.compact .input, .compact select.input { padding: 0.25rem 0.55rem; font-size: 0.78rem; border-radius: 0.6rem; line-height: 1.25; height: 2rem; }
+.compact textarea.input { height: auto; }
+.compact .label { font-size: 0.7rem; margin-bottom: 0.15rem; font-weight: 700; }
+
+.recipient-details {
+  position: sticky;
+  inset-inline-start: 0;
+  width: min(100%, calc(100vw - 3rem));
+  padding: 0.3rem;
+}
+.recipient-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  @apply rounded-md border border-line-strong bg-line;
+}
+.recipient-field {
+  flex: 1 1 6rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.23rem 0.4rem;
+  @apply bg-white;
+}
+.recipient-field-wide { flex-basis: 10rem; }
+.recipient-label {
+  @apply text-[10px] font-medium leading-4 text-ink-soft;
+}
+.recipient-value {
+  @apply text-xs font-semibold leading-4 text-navy;
+  overflow-wrap: anywhere;
+}
+.recipient-value .input {
+  min-height: 1.65rem;
+  height: auto;
+  border-radius: 0.35rem;
+  padding: 0.12rem 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+.recipient-value [dir="ltr"].flex { flex-wrap: wrap; gap: 0.15rem; }
+.recipient-value select[aria-label] { padding-inline: 0.2rem !important; }
+.recipient-inline {
+  @apply flex min-w-0 flex-wrap items-center gap-1.5;
+}
+.recipient-actions {
+  @apply mt-1 flex flex-wrap items-center gap-1.5 px-0.5;
+}
+.recipient-actions > * { flex-shrink: 0; }
+.warehouse-filters .input {
+  min-height: 2.75rem;
+  height: auto;
+  padding-block: 0.45rem;
+  line-height: 1.6;
+}

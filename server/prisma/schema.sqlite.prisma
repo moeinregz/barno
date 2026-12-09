@@ -1,0 +1,511 @@
+// فقط برای «خواندن» دیتابیس قدیمی SQLite در اسکریپت انتقال به MySQL
+// (src/scripts/migrate-sqlite-to-mysql.js). این فایل را برای چیز دیگری
+// استفاده نکنید و تغییرش ندهید.
+datasource db {
+  provider = "sqlite"
+  url      = env("SQLITE_DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client-sqlite"
+}
+
+// SQLite does not support native enums in Prisma, so these are plain
+// strings validated in application code instead:
+//   User.role                 -> "ADMIN" | "EMPLOYEE"
+//   Parcel.paymentMethod      -> "PREPAID" | "POSTPAID"
+//   Parcel.deliveryMethod     -> "AT_TERMINAL" | "AT_ADDRESS"
+//   Invoice.receiptStatus     -> "PENDING" | "ISSUED"
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  username  String   @unique // برای ورود به سیستم استفاده می‌شود
+  phone     String? // شماره تماس کاربر
+  password  String
+  role      String   @default("EMPLOYEE") // "ADMIN" | "EMPLOYEE" | "COMPANY"
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  // Only set when role = "COMPANY" - scopes this user to one partner company.
+  partnerCompanyId Int?
+  partnerCompany   PartnerCompany? @relation(fields: [partnerCompanyId], references: [id])
+
+  // فقط برای نقش «کارمند»: شهرهایی که تیکت‌هایشان را می‌بیند (JSON آرایه‌ی رشته، مثل ["اصفهان - اصفهان"]).
+  // خالی = همه‌ی شهرها. ticketIncludeNoCity: تیکت‌های بدون شهر هم دیده شوند (فقط وقتی شهر مشخص شده).
+  ticketCities        String?
+  ticketIncludeNoCity Boolean @default(false)
+
+  passwordResetOtps PasswordResetOtp[]
+  ticketReminders   TicketReminder[]
+  notifications     Notification[]
+}
+
+// کد یک‌بارمصرف پیامکی برای «رمز عبور را فراموش کرده‌ام». هر بار درخواست
+// یک ردیف جدید ساخته می‌شود؛ کدهای قبلیِ استفاده‌نشده‌ی همان کاربر باطل
+// در نظر گرفته می‌شوند (فقط آخرین کد معتبر است).
+model PasswordResetOtp {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code      String // کد ۶ رقمی
+  expiresAt DateTime
+  consumed  Boolean  @default(false)
+  // بعد از تایید صحیح کد، یک توکن یک‌بارمصرف تصادفی اینجا ذخیره می‌شود تا
+  // مرحله‌ی «ثبت رمز جدید» بدون نیاز به وارد کردن دوباره‌ی کد انجام شود.
+  verifiedToken String?
+  attempts      Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+}
+
+model PartnerCompany {
+  id           Int        @id @default(autoincrement())
+  name         String
+  apiKey       String     @unique
+  isActive     Boolean    @default(true)
+  contactPhone String?
+  // کد مشتری در سامانه بیرونی (مثلاً Moshtarian.Code توی VFP) - برای
+  // ساخت خودکار شرکت توسط عامل همگام‌سازی، بدون نیاز به ساخت دستی هر
+  // مشتری در پنل ادمین. همچنین همین فیلد تشخیص می‌دهد که آیا فاکتورهای
+  // این شرکت از طریق عامل sync (از روی VFP) می‌آیند یا نه - نگاه کنید به
+  // createPartnerShipment در partner.controller.js.
+  externalCode String?    @unique
+  createdAt    DateTime   @default(now())
+  invoices     Invoice[]
+  tickets      Ticket[]
+  users        User[]
+  fundTransactions FundTransaction[]
+  smsTemplates     SmsTemplate[]
+
+  // اگر فعال باشد، متن ثابتِ SmsSettings.globalSuffix به انتهای همه‌ی
+  // پیامک‌های همین شرکت اضافه می‌شود.
+  smsSuffixEnabled Boolean @default(false)
+}
+
+// «صندوق مالی» هر شرکت طرف قرارداد - وقتی شرکتی مبلغی به ما واریز می‌کند
+// یک تراکنش DEPOSIT (مبلغ مثبت) ثبت می‌شود؛ همان لحظه سیستم تا جایی که
+// این مانده کفاف بدهد، فاکتورهای پرداخت‌نشده‌ی همان شرکت را (از قدیمی‌ترین
+// شروع می‌کند) به‌طور کامل «پرداخت‌شده» علامت می‌زند و به ازای هرکدام یک
+// تراکنش SETTLEMENT (مبلغ منفی، متصل به همان فاکتور) ثبت می‌کند. مانده‌ی
+// فعلی صندوق = مجموع مبلغ همه‌ی تراکنش‌های این شرکت.
+model FundTransaction {
+  id               Int      @id @default(autoincrement())
+  partnerCompanyId Int
+  partnerCompany   PartnerCompany @relation(fields: [partnerCompanyId], references: [id])
+  type             String   // "DEPOSIT" | "SETTLEMENT"
+  amount           Float    // DEPOSIT مثبت است، SETTLEMENT منفی
+  invoiceId        Int?     // فقط برای SETTLEMENT - فاکتوری که با این مبلغ پرداخت شد
+  invoice          Invoice? @relation(fields: [invoiceId], references: [id])
+  note             String?
+  createdByUserId  Int?
+  createdAt        DateTime @default(now())
+
+  // "APPROVED" | "PENDING" | "REJECTED" - فقط واریزی‌هایی که خودِ شرکت
+  // همکار از صندوق مالی درخواست می‌دهد (نه ادمین) با PENDING ساخته
+  // می‌شوند و تا وقتی ادمین تاییدشان نکند، توی مانده/خلاصه‌ی صندوق حساب
+  // نمی‌شوند (نگاه کنید به getFundBalance/buildFundSummary). واریزی‌ها و
+  // تسویه‌هایی که خودِ ادمین مستقیم ثبت می‌کند همچنان APPROVED هستند.
+  status String @default("APPROVED")
+
+  @@index([partnerCompanyId])
+  @@index([status])
+}
+
+// متن پیامکِ هر مرحله (۱ تا ۴) - می‌تواند یک «پیش‌فرض کلی» باشد
+// (partnerCompanyId خالی) یا مخصوص یک شرکت همکار خاص (override). موقع
+// ارسال، اول دنبال override همان شرکت برای همان مرحله می‌گردیم؛ اگر نبود
+// از پیش‌فرض کلی همان مرحله استفاده می‌شود.
+model SmsTemplate {
+  id               Int             @id @default(autoincrement())
+  stage            Int // ۱ تا ۴
+  partnerCompanyId Int? // null = پیش‌فرض کلی
+  partnerCompany   PartnerCompany? @relation(fields: [partnerCompanyId], references: [id])
+  message          String
+  // نوع متن: DEFAULT | PREPAID | POSTPAID | TERMINAL | ADDRESS | و ترکیبی‌ها (POSTPAID_TERMINAL ...). متن اختصاصی
+  // فقط وقتی استفاده می‌شود که نوع کرایه / نحوه‌ی تحویل مرسوله با آن بخواند؛ وگرنه متن DEFAULT.
+  variant          String          @default("DEFAULT")
+  isActive         Boolean         @default(true) // اگر خاموش باشد، توی این مرحله اصلاً پیامکی برای این شرکت/پیش‌فرض نمی‌رود
+  updatedAt        DateTime        @updatedAt
+
+  @@unique([stage, partnerCompanyId, variant])
+}
+
+// یک متن ثابت که فقط یک‌بار توسط ادمین نوشته می‌شود؛ بعد با تیک‌زدن کنار
+// هر شرکت (PartnerCompany.smsSuffixEnabled) مشخص می‌شود که آیا این متن
+// به انتهای پیامک‌های همان شرکت اضافه شود یا نه.
+model SmsSettings {
+  id           Int     @id @default(1)
+  globalSuffix String?
+
+  // کلید اصلی پنل SMS: خاموش یعنی هیچ پیامکی (مرحله، تیکت، ...) ارسال نمی‌شود.
+  enabled Boolean @default(true)
+
+  // پیامک مرحله‌ی مرسوله‌های فاکس‌پرو فقط برای فاکتورهایی که «تاریخ ثبتشان» از
+  // این روز به بعد است ارسال می‌شود (فاکتورهای قدیمی‌تر پیامک نمی‌گیرند).
+  // اگر خالی باشد، اولین بار که سرور آن را می‌خواند خودکار روی «همین الان» ست می‌شود.
+  foxproStartAt DateTime?
+}
+
+// تنظیمات کلی سیستم (فعلاً فقط نام باربری پیش‌فرض) - یک ردیف تکی
+// (id همیشه ۱). اگر موقع ساخت یک مرسوله (از فرم دستی یا sync فاکسپرو)
+// نام باربری مشخص نشده باشد، همین مقدار به‌عنوان مقدار اولیه‌ی
+// Parcel.carrierName ذخیره می‌شود؛ کاربر می‌تواند بعداً برای همان یک
+// مرسوله (از فرم ویرایش مرسوله) این مقدار را عوض کند - که همان «حالت دوم:
+// مقدار متفاوت برای همین رسید» است.
+model AppSettings {
+  id                Int     @id @default(1)
+  defaultCarrierName String?
+
+  // مسیریاب خودکار (نزدیک‌ترین انبار) برای مرسوله‌های واردشده از VisualFox/FoxPro.
+  // فقط برای فاکتورهایی که تاریخ ثبتشان از foxproAutoRouteFrom (YYYY-MM-DD میلادی)
+  // به بعد است اجرا می‌شود. خالی = پیش‌فرض ۱۲ مهر ۱۴۰۵ (2026-10-04).
+  foxproAutoRouteEnabled Boolean @default(true)
+  foxproAutoRouteFrom    String?
+}
+
+// لیست مقصدهای باربری بر اساس شهر گیرنده (پنل مسیریاب داخلی).
+model DestinationHub {
+  id      Int    @id @default(autoincrement())
+  city    String @unique
+  hubName String
+}
+
+// انبارهای تخلیه بار - هر ردیف یک شهرستانی است که تخلیه بار داریم (لیست
+// «شهرهای اصلی» و «شهرهای اقماری» بارنو). مختصات (lat/lng) و آدرس دقیق
+// یک‌بار از روی نام شهرستان با map.ir جغرافیایی‌سنجی (geocode) می‌شوند
+// (اسکریپت server/src/scripts/geocodeWarehouses.js) و بعد از آن admin
+// می‌تواند از پنل «انبارهای تخلیه بار» آدرس/مختصات هرکدام را دستی
+// اصلاح کند - نزدیک‌ترین‌یابی همیشه از همین جدول خوانده می‌شود، نه از
+// روی متن شهرستان که فقط برای پیدا کردن مرکز شهر اولیه استفاده شده.
+model UnloadingWarehouse {
+  id        Int      @id @default(autoincrement())
+  province  String // استان
+  city      String // شهرستان
+  isMain    Boolean  @default(true) // true = شهر اصلی بارنو، false = شهر اقماری
+  address   String? // آدرس دقیق مرکز شهر - قابل ویرایش دستی از پنل ادمین
+  lat       Float?
+  lng       Float?
+  geocodedAt DateTime? // آخرین باری که مختصات از map.ir به‌دست آمده (دستی یا خودکار)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([province, city])
+}
+
+// آرشیو گیرنده‌ها برای جستجو/تکمیل خودکار هنگام ثبت مرسوله جدید.
+model ReceiverProfile {
+  id                      Int      @id @default(autoincrement())
+  name                    String
+  phone                   String?  @unique
+  city                    String?
+  address                 String?
+  defaultCarrierName      String?
+  defaultTehranAgentPhone String?
+  lastCarrierName         String?
+  lastTehranAgentPhone    String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+// یک فاکتور = یک ارسال از طرف یک شرکت (دستی یا از طریق API)، که می‌تواند
+// چند گیرنده داشته باشد و هر گیرنده هم می‌تواند چند مرسوله (Parcel) داشته باشد.
+// این مدل همان چیزی است که در صفحه لیست محموله‌ها (داشبورد) یک ردیف را می‌سازد.
+model Invoice {
+  id            Int    @id @default(autoincrement())
+  invoiceNumber String @unique
+  companyName   String? // نام شرکت فرستنده
+
+  receiptStatus String @default("PENDING") // "PENDING" | "ISSUED" - وضعیت صدور رسید باربری
+  // شرکت طرف قرارداد فقط یک‌بار اجازه‌ی مشاهده/چاپ رسید را دارد - این
+  // زمانی که برای اولین بار باز می‌کند ثبت می‌شود.
+  receiptViewedByCompanyAt DateTime?
+
+  // درخواست‌هایی که خود شرکت (نه ادمین) ثبت می‌کند تا تایید شوند.
+  // "PENDING" | "APPROVED" | "REJECTED"
+  // فاکتورهایی که ادمین مستقیم می‌سازد از ابتدا APPROVED هستند.
+  approvalStatus  String  @default("APPROVED")
+
+  // فاکتورهایی که شرکت‌ها خودشان از توی سایت ثبت می‌کنند، بعد از تایید
+  // ادمین هنوز توی نرم‌افزار Visual FoxPro ثبت نشده‌اند - این فاکتورها تا
+  // زمانی که کارمندان همین شماره را توی VFP وارد نکنند (و از طریق همین
+  // شماره فاکتور توسط عامل sync پیدا نشوند)، توی داشبورد اصلی/محموله‌ها
+  // نمایش داده نمی‌شوند.
+  pendingFoxproEntry Boolean @default(false)
+  rejectionReason String?
+  reviewedByUserId Int?
+  reviewedAt       DateTime?
+
+  // وضعیت پرداخت هزینه‌ی این فاکتور توسط شرکت طرف قرارداد.
+  // "UNPAID" | "PAID"
+  paymentStatus String    @default("UNPAID")
+  paidAt        DateTime?
+  paidByUserId  Int?
+  // شرکت اعلام می‌کند که پول را واریز کرده - تا زمانی که ادمین با دکمه‌ی
+  // «پرداخت» تایید نهایی نکند، این فقط یک درخواست/اعلام است، نه تایید واقعی.
+  paymentRequestedAt DateTime?
+
+  // فرستنده (مشترک بین همه گیرنده‌های این فاکتور)
+  senderName    String
+  senderPhone   String?
+  senderCity    String?
+  senderAddress String?
+
+  notes String?
+
+  registeredAt DateTime @default(now())
+
+  partnerCompanyId Int?
+  partnerCompany   PartnerCompany? @relation(fields: [partnerCompanyId], references: [id])
+  createdByUserId  Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parcels Parcel[]
+  fundTransactions FundTransaction[]
+
+  @@index([invoiceNumber])
+  @@index([senderName])
+}
+
+// یک مرسوله = یک گیرنده + محتوای آن برای همان گیرنده، متعلق به یک فاکتور.
+// همه فیلدهای مالی، وضعیت ۵ مرحله‌ای، فایل‌ها و بیجک روی همین مدل هستند
+// چون هرکدام مستقل برای هر گیرنده تعریف می‌شوند.
+model Parcel {
+  id           Int    @id @default(autoincrement())
+  trackingCode String @unique
+  bijakNumber  String? // شماره بیجک این مرسوله
+  checkinTime  String? // ساعت ورود کالا (متن آزاد، مثلاً «10:30») - روی رسید چاپ می‌شود
+  checkoutTime String? // ساعت خروج کالا از انبار (مثلاً «14:15»)
+
+  // شناسه‌ی ردیف FactorsGir.ID در VFP - فقط برای مرسوله‌هایی که از طریق
+  // عامل همگام‌سازی (foxpro-sync-agent) ساخته شده‌اند پر می‌شود. با همین
+  // مقدار است که بعداً می‌شود فهمید یک گیرنده توی VFP ویرایش یا حذف شده
+  // و همان تغییر را اینجا هم اعمال کرد - نگاه کنید به
+  // PATCH/DELETE /api/partner/shipments/sync در partner.controller.js.
+  foxproRowId Int? @unique
+
+  invoiceId Int
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  // گیرنده
+  receiverName    String
+  receiverPhone   String?
+  receiverCity    String? // شهر مقصد گیرنده
+  receiverAddress String?
+
+  // محتوای مرسوله
+  content       String? // شرح محتوای مرسوله (خلاصه خودکار از items ساخته می‌شود)
+  goodsQuantity Int? // تعداد مرسوله (مجموع خودکار از items ساخته می‌شود)
+  goodsValue    Float? // مجموع ارزش مرسوله
+  items         String? // لیست اقلام این مرسوله به‌صورت JSON: [{ title, quantity }] - عنوان و تعداد هر قلم کالا (SQLite از نوع Json پشتیبانی نمی‌کند، پس به‌صورت رشته JSON ذخیره و در کد سرور/کلاینت parse می‌شود)
+
+  paymentMethod  String @default("PREPAID") // "PREPAID" | "POSTPAID" - شیوه پرداخت
+  deliveryMethod String @default("AT_TERMINAL") // "AT_TERMINAL" | "AT_ADDRESS" - محل تحویل
+  destinationHub String? // مقصد ارسالی به باربری (پیشنهاد خودکار بر اساس شهر گیرنده)
+
+  promisedDeliveryDate DateTime? // موعود / تاریخ تحویل
+  promisedDeliveryNote String? // توضیحات موعود تحویل
+  waitingCost Float?
+  waitingNote String?
+  actualDeliveryDate   DateTime? // تاریخ تحویل واقعی - تاریخ نمایشی تحویل (برای مرسوله‌های فاکس‌پرو از FactorsInfo.TarikhTahvil)
+
+  // سه فلگ وضعیت - برای مرسوله‌های فاکس‌پرو دقیقاً از جدول FactorsInfo
+  // (که با Sal+Shomareh+ShResid همان مرسوله پیدا می‌شود) خوانده می‌شوند:
+  //   isSend              <- FactorsInfo.IsSend      (۱ = ارسال شده      -> مرحله ۲)
+  //   arrivedAtDestination <- FactorsInfo.IsReceived (۱ = رسید به مقصد   -> مرحله ۳)
+  //   isTahvil            <- FactorsInfo.IsTahvil    (۱ = تحویل گرفته شد -> مرحله ۴)
+  isSend               Boolean @default(false)
+  arrivedAtDestination Boolean @default(false)
+  isTahvil             Boolean @default(false)
+
+  // مرحله ۱ تا ۴ - به‌صورت پیش‌فرض خودکار از روی داده‌های زیر محاسبه می‌شود
+  // (نگاه کنید به computeAutoStage در server/src/utils/autoStage.js):
+  //   ۱ ثبت فاکتور   -> پیش‌فرض موقع ساخت
+  //   ۲ ارسال شده    -> isSend (در فاکس‌پرو: FactorsInfo.IsSend = 1)
+  //   ۳ رسید به مقصد -> arrivedAtDestination (FactorsInfo.IsReceived = 1)
+  //   ۴ تحویل گیرنده -> isTahvil (FactorsInfo.IsTahvil = 1)
+  stage Int @default(1) // وضعیت مرسوله - مرحله باربری ۱ تا ۴
+
+  // اگر ادمین مرحله را دستی تغییر داده باشد true می‌شود و محاسبه‌ی خودکار
+  // (ویرایش مرسوله / sync فاکسپرو) دیگر مرحله را عوض نمی‌کند، تا وقتی که
+  // ادمین «بازگشت به خودکار» بزند یا تیک رسیدن/تحویل را در فرم تغییر بدهد.
+  stageManual Boolean @default(false)
+
+  // اطلاعات باربری (اگر این سه مورد پر باشد یعنی این مرسوله از انبار خارج شده)
+  carrierName      String? // نام باربری
+  tehranAgentPhone String? // شماره متصدی تهران
+  receiptNumber    String? // شماره رسید
+  dispatchDate     DateTime? // تاریخ ارسال به باربری
+
+  // ---- پلاک ماشین و ارسال به وب‌سرویس پاکشوما (cBijack / spGetRetailCarrierbarno) ----
+  // vehiclePlate: پلاک ماشینی که بار را برده. با dispatchDate (DateKhoroj) به پاکشوما فرستاده می‌شود.
+  // pakshomaSentKey: «تاریخ|پلاک» آخرین ارسال موفق (برای جلوگیری از ارسال تکراری).
+  vehiclePlate     String?
+
+  // بار برگشتی: ستونی در فاکس‌پرو که ۲ = برگشتی، ۱ = عادی. مرسوله‌ی برگشتی ۵ مرحله دارد (نگاه کنید به utils/stages.js)،
+  // نه ۴ مرحله‌ی عادی. مرحله‌ی ۲ برگشتی ها («بار تحویل گرفته شد») با خودِ همین فلگ فعال می‌شود.
+  isReturnLoad     Boolean @default(false)
+  pakshomaSentKey  String?
+  pakshomaSentAt   DateTime?
+  pakshomaError    String?
+
+  // هزینه‌ها - جمع کل صورت‌حساب این مرسوله از این‌ها ساخته می‌شود
+  currency          String @default("ریال")
+  freightCost       Float? // کرایه - فقط توسط ادمین موقع تایید فاکتور تعیین می‌شود
+  insuranceCost     Float? // بیمه - خودکار از insuranceType و ارزش کالا محاسبه می‌شود
+  insuranceType     String? // "NORMAL" (عادی) | "GOLDEN" (طلایی) - انتخاب‌شده موقع ثبت فاکتور
+  otherCosts        Float? // سایر هزینه‌ها
+  declaredCityCost  Float? // خرج شهری اعلامی (فقط پس‌کرایه)
+  agreedFreightCost Float? // کرایه توافقی اعلامی (روی بیجک چاپ می‌شود)
+  agreedCityCost    Float? // خرج شهری توافقی اعلامی (روی بیجک چاپ می‌شود، فقط پس‌کرایه)
+
+  // بدهی به باربری (در صفحه‌ی «انبار» دستی ثبت می‌شود) - جدا از هزینه‌های صورت‌حساب مشتری
+  carrierFreightCost         Float? // کرایه باربری
+  carrierOtherCosts          Float? // سایر هزینه‌های باربری
+  carrierCityCost            Float? // خرج شهری باربری
+  declaredCarrierFreightCost Float? // کرایه اعلامی باربری
+  declaredCarrierOtherCosts  Float? // سایر هزینه‌های اعلامی باربری
+  declaredCarrierCityCost    Float? // خرج شهری اعلامی باربری
+
+  // فیلدهای جدید قیمت اصلی (طبق ستون‌بندی جدید فاکتور در وب‌اپ):
+  // قیمت اصلی = کرایه + اضافه کرایه + اضافه کرایه خارج از شهر + ارزش افزوده
+  //             + کرایه بارگیری + کرایه شهری + بیمه - تخفیف
+  extraFreightCost          Float? // اضافه کرایه - قرار است بعداً از VFP خوانده شود (منتظر نگاشت ستون)
+  outOfCityExtraFreightCost Float? // اضافه کرایه خارج از شهر - قرار است بعداً از VFP خوانده شود (منتظر نگاشت ستون)
+  vatCost                   Float? // ارزش افزوده
+  loadingCost               Float? // کرایه بارگیری
+  discount                  Float? // تخفیف - از جمع قیمت اصلی کم می‌شود
+  damageCost                Float? // قیمت خسارت - فقط نمایشی است و در جمع قیمت اصلی/کل صورت‌حساب لحاظ نمی‌شود
+
+  // فایل‌ها
+  goodsPhotoUrl         String? // عکس کالا
+  carrierReceiptUrl     String? // اسکن/عکس رسید باربری
+  deliveryProofPhotoUrl String? // عکس تحویل کالا
+
+  // زمان اولین مشاهده رسید توسط شرکت
+  receiptViewedByCompanyAt  DateTime?
+
+  // کسری/مشکل کالا
+  hasIssue         Boolean @default(false)
+  issueDescription String?
+  issuePhotoUrl    String?
+
+  notes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  history ParcelStatusHistory[]
+  tickets Ticket[]
+
+  @@index([carrierName])
+  @@index([receiverCity])
+}
+
+model ParcelStatusHistory {
+  id        Int      @id @default(autoincrement())
+  parcelId  Int
+  parcel    Parcel   @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  stage     Int
+  note      String?
+  changedAt DateTime @default(now())
+}
+
+// Ticket raised by a partner (sender) company, answered by admin/employee.
+// priority: "LOW" | "MEDIUM" | "HIGH"
+// status:   "OPEN" | "IN_PROGRESS" | "ANSWERED" | "CLOSED"
+model Ticket {
+  id         Int    @id @default(autoincrement())
+  ticketCode String @unique
+  title      String
+  priority   String @default("MEDIUM")
+  status     String @default("OPEN")
+
+  receiverName    String?
+  receiverPhone   String?
+  destinationCity String?
+  // کلید نرمال‌شده‌ی شهر/استانِ destinationCity (برای فیلتر تیکت‌ها بر اساس شهرِ کارمند)
+  cityKey         String?
+  provinceKey     String?
+
+  partnerCompanyId Int
+  partnerCompany   PartnerCompany @relation(fields: [partnerCompanyId], references: [id])
+
+  parcelId Int?
+  parcel   Parcel? @relation(fields: [parcelId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages  TicketMessage[]
+  reminders TicketReminder[]
+
+  @@index([status])
+  @@index([partnerCompanyId])
+  @@index([cityKey])
+}
+
+// یادآوری تیکت: وقتی کارمند/ادمین به یه تیکت جواب می‌ده، می‌تونه انتخاب کنه
+// که بعد از N دقیقه یه یادآوری (Notification) براش ساخته بشه. یه job هر
+// دقیقه (server/src/index.js) این جدول رو چک می‌کنه و ردیف‌های سررسیدشده
+// رو به Notification تبدیل می‌کنه.
+model TicketReminder {
+  id       Int      @id @default(autoincrement())
+  ticketId Int
+  ticket   Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId   Int
+  user     User     @relation(fields: [userId], references: [id])
+  remindAt DateTime
+  sent     Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([sent, remindAt])
+}
+
+// نوتیفیکیشن‌های داخل پنل (فعلاً فقط برای یادآوری تیکت استفاده می‌شود، ولی
+// کلی نوشته شده که بعداً برای چیزهای دیگر هم قابل استفاده باشد).
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  body      String?
+  link      String? // مسیر داخل پنل که با کلیک روی نوتیف باز می‌شود
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+// senderType: "COMPANY" | "ADMIN"
+model TicketMessage {
+  id         Int      @id @default(autoincrement())
+  ticketId   Int
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  senderType    String
+  senderName    String?
+  message       String
+  attachmentUrl String? // فایل پیوست این پیام/تیکت (عکس یا PDF)
+  createdAt     DateTime @default(now())
+}
+
+// درخواست‌های همکاری ثبت‌شده از فرم صفحه‌ی اصلی سایت (بدون نیاز به ورود).
+// status: "NEW" | "CONTACTED" | "CLOSED"
+model PartnershipLead {
+  id          Int      @id @default(autoincrement())
+  companyName String
+  phone       String
+  origin      String?
+  destination String?
+  status      String   @default("NEW")
+  adminNote   String? // یادداشت داخلی ادمین (مثلاً نتیجه‌ی تماس)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+}

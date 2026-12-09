@@ -1,0 +1,1412 @@
+[
+  {
+    "province": "اردبیل",
+    "city": "اردبیل",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "آذرشهر",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "بندر گناوه",
+    "isMain": true
+  },
+  {
+    "province": "اردبیل",
+    "city": "بیله سوار",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "بناب",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "بوشهر",
+    "isMain": true
+  },
+  {
+    "province": "اردبیل",
+    "city": "پارس آباد",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "تبریز",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "جم",
+    "isMain": true
+  },
+  {
+    "province": "اردبیل",
+    "city": "خلخال",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "جلفا",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "خورموج",
+    "isMain": true
+  },
+  {
+    "province": "اردبیل",
+    "city": "گرمی",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "سراب",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "عسلویه",
+    "isMain": true
+  },
+  {
+    "province": "اردبیل",
+    "city": "گیوی",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "شبستر",
+    "isMain": true
+  },
+  {
+    "province": "چهارمحال و بختیاری",
+    "city": "بروجن",
+    "isMain": true
+  },
+  {
+    "province": "اردبیل",
+    "city": "مشگین شهر",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "عجب شیر",
+    "isMain": true
+  },
+  {
+    "province": "چهارمحال و بختیاری",
+    "city": "شهرکرد",
+    "isMain": true
+  },
+  {
+    "province": "اردبیل",
+    "city": "نمین",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "مراغه",
+    "isMain": true
+  },
+  {
+    "province": "چهارمحال و بختیاری",
+    "city": "لردگان",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "اردستان",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "مرند",
+    "isMain": true
+  },
+  {
+    "province": "خراسان جنوبی",
+    "city": "بیرجند",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "اصفهان",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "ملکان",
+    "isMain": true
+  },
+  {
+    "province": "خراسان جنوبی",
+    "city": "طبس",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "بوئین میاندشت",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "میانه",
+    "isMain": true
+  },
+  {
+    "province": "خراسان جنوبی",
+    "city": "فردوس",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "خمینی شهر",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "هشترود",
+    "isMain": true
+  },
+  {
+    "province": "خراسان جنوبی",
+    "city": "قائن",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "خوانسار",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "ارومیه",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "بردسکن",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "داران",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "بوکان",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "تربت جام",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "رضوانشهر",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "پیرانشهر",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "تربت حیدریه",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "زرین شهر",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "تکاب",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "جغتای",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "سمیرم",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "خوی",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "درگز",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "شاهین شهر",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "سردشت",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "سبزوار",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "شهرضا",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "سلماس",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "سرخس",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "کاشان",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "شاهین دژ",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "قوچان",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "گلپایگان",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "قره ضیاءالدین",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "کاشمر",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "نائین",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "ماکو",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "گناباد",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "نجف آباد",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "مهاباد",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "مشهد",
+    "isMain": true
+  },
+  {
+    "province": "اصفهان",
+    "city": "نطنز",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "میاندوآب",
+    "isMain": true
+  },
+  {
+    "province": "خراسان رضوی",
+    "city": "نیشابور",
+    "isMain": true
+  },
+  {
+    "province": "ایلام",
+    "city": "ایلام",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان غربی",
+    "city": "نقده",
+    "isMain": true
+  },
+  {
+    "province": "خراسان شمالی",
+    "city": "اسفراین",
+    "isMain": true
+  },
+  {
+    "province": "ایلام",
+    "city": "ایوان غرب",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "برازجان",
+    "isMain": true
+  },
+  {
+    "province": "خراسان شمالی",
+    "city": "آشخانه",
+    "isMain": true
+  },
+  {
+    "province": "ایلام",
+    "city": "آبدانان",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "بندر دیر",
+    "isMain": true
+  },
+  {
+    "province": "خراسان شمالی",
+    "city": "بجنورد",
+    "isMain": true
+  },
+  {
+    "province": "ایلام",
+    "city": "دهلران",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "بندر دیلم",
+    "isMain": true
+  },
+  {
+    "province": "خراسان شمالی",
+    "city": "جاجرم",
+    "isMain": true
+  },
+  {
+    "province": "ایلام",
+    "city": "مهران",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "بندر عسلویه",
+    "isMain": true
+  },
+  {
+    "province": "خراسان شمالی",
+    "city": "شیروان",
+    "isMain": true
+  },
+  {
+    "province": "آذربایجان شرقی",
+    "city": "اهر",
+    "isMain": true
+  },
+  {
+    "province": "بوشهر",
+    "city": "بندر کنگان",
+    "isMain": true
+  },
+  {
+    "province": "خراسان شمالی",
+    "city": "گرمه",
+    "isMain": true
+  },
+  {
+    "province": "استان",
+    "city": "شهرستان",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "امیدیه",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "اقلید",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "بافت",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "اندیمشک",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "آباده",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "بردسیر",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "اهواز",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "جهرم",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "بم",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "ایذه",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "داراب",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "جیرفت",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "آبادان",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "شیراز",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "رفسنجان",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "بهبهان",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "فسا",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "زرند",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "خرمشهر",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "فیروزآباد",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "سیرجان",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "دزفول",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "قیر کارزین",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "شهربابک",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "رامشیر",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "کازرون",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "عنبراباد",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "رامهرمز",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "گراش",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "کرمان",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "سربندر",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "لارستان",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "کهنوج",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "شوشتر",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "لامرد",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "منوجان",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "ماهشهر",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "مرودشت",
+    "isMain": true
+  },
+  {
+    "province": "کرمانشاه",
+    "city": "پاوه",
+    "isMain": true
+  },
+  {
+    "province": "خوزستان",
+    "city": "مسجد سلیمان",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "نورآباد",
+    "isMain": true
+  },
+  {
+    "province": "کرمانشاه",
+    "city": "جوانرود",
+    "isMain": true
+  },
+  {
+    "province": "زنجان",
+    "city": "ابهر",
+    "isMain": true
+  },
+  {
+    "province": "فارس",
+    "city": "نی ریز",
+    "isMain": true
+  },
+  {
+    "province": "کرمانشاه",
+    "city": "سرپل ذهاب",
+    "isMain": true
+  },
+  {
+    "province": "زنجان",
+    "city": "خدابنده",
+    "isMain": true
+  },
+  {
+    "province": "قزوین",
+    "city": "آبیک",
+    "isMain": true
+  },
+  {
+    "province": "کرمانشاه",
+    "city": "سنقر",
+    "isMain": true
+  },
+  {
+    "province": "زنجان",
+    "city": "خرمدره",
+    "isMain": true
+  },
+  {
+    "province": "قزوین",
+    "city": "بویین زهرا",
+    "isMain": true
+  },
+  {
+    "province": "کرمانشاه",
+    "city": "صحنه",
+    "isMain": true
+  },
+  {
+    "province": "زنجان",
+    "city": "زنجان",
+    "isMain": true
+  },
+  {
+    "province": "قزوین",
+    "city": "تاکستان",
+    "isMain": true
+  },
+  {
+    "province": "کرمانشاه",
+    "city": "کرمانشاه",
+    "isMain": true
+  },
+  {
+    "province": "زنجان",
+    "city": "طارم",
+    "isMain": true
+  },
+  {
+    "province": "قزوین",
+    "city": "قزوین",
+    "isMain": true
+  },
+  {
+    "province": "کرمانشاه",
+    "city": "کنگاور",
+    "isMain": true
+  },
+  {
+    "province": "سمنان",
+    "city": "دامغان",
+    "isMain": true
+  },
+  {
+    "province": "قم",
+    "city": "قم",
+    "isMain": true
+  },
+  {
+    "province": "کرمانشاه",
+    "city": "گیلانغرب",
+    "isMain": true
+  },
+  {
+    "province": "سمنان",
+    "city": "سمنان",
+    "isMain": true
+  },
+  {
+    "province": "کردستان",
+    "city": "بانه",
+    "isMain": true
+  },
+  {
+    "province": "کهگیلویه و بویر احمد",
+    "city": "دهدشت",
+    "isMain": true
+  },
+  {
+    "province": "سمنان",
+    "city": "شاهرود",
+    "isMain": true
+  },
+  {
+    "province": "کردستان",
+    "city": "بیجار",
+    "isMain": true
+  },
+  {
+    "province": "کهگیلویه و بویر احمد",
+    "city": "گچساران",
+    "isMain": true
+  },
+  {
+    "province": "سمنان",
+    "city": "گرمسار",
+    "isMain": true
+  },
+  {
+    "province": "کردستان",
+    "city": "دهگلان",
+    "isMain": true
+  },
+  {
+    "province": "کهگیلویه و بویر احمد",
+    "city": "یاسوج",
+    "isMain": true
+  },
+  {
+    "province": "سیستان و بلوچستان",
+    "city": "ایرانشهر",
+    "isMain": true
+  },
+  {
+    "province": "کردستان",
+    "city": "دیواندره",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "آزادشهر",
+    "isMain": true
+  },
+  {
+    "province": "سیستان و بلوچستان",
+    "city": "چابهار",
+    "isMain": true
+  },
+  {
+    "province": "کردستان",
+    "city": "سقز",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "آق قلا",
+    "isMain": true
+  },
+  {
+    "province": "سیستان و بلوچستان",
+    "city": "خاش",
+    "isMain": true
+  },
+  {
+    "province": "کردستان",
+    "city": "سنندج",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "بندر ترکمن",
+    "isMain": true
+  },
+  {
+    "province": "سیستان و بلوچستان",
+    "city": "زابل",
+    "isMain": true
+  },
+  {
+    "province": "کردستان",
+    "city": "قروه",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "بندر گز",
+    "isMain": true
+  },
+  {
+    "province": "سیستان و بلوچستان",
+    "city": "زاهدان",
+    "isMain": true
+  },
+  {
+    "province": "کردستان",
+    "city": "کامیاران",
+    "isMain": true
+  },
+  {
+    "province": "سیستان و بلوچستان",
+    "city": "سراوان",
+    "isMain": true
+  },
+  {
+    "province": "کردستان",
+    "city": "مریوان",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "علی آباد کتول",
+    "isMain": true
+  },
+  {
+    "province": "سیستان و بلوچستان",
+    "city": "کنارک",
+    "isMain": true
+  },
+  {
+    "province": "کرمان",
+    "city": "انار",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "کردکوی",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "کلاله",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "ماسال",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "کتالم وسادات شهر",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "گرگان",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "ماسوله",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "کلاردشت",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "گنبد کاووس",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "منجیل",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "گلوگاه",
+    "isMain": true
+  },
+  {
+    "province": "گلستان",
+    "city": "مینودشت",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "هشتپر",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "متل قو",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "اسالم",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "ازنا",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "محمودآباد",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "املش",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "الشتر",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "مرزن آباد",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "آستارا",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "الیگودرز",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "نشتارود",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "آستانه اشرفیه",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "بروجرد",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "نکا",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "بندر انزلی",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "پلدختر",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "نور",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "پره سر",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "خرم آباد",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "نوشهر",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "تالش",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "دورود",
+    "isMain": true
+  },
+  {
+    "province": "مرکزی",
+    "city": "اراک",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "خشکبیجار",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "رومشگان",
+    "isMain": true
+  },
+  {
+    "province": "مرکزی",
+    "city": "تفرش",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "خمام",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "کوهدشت",
+    "isMain": true
+  },
+  {
+    "province": "مرکزی",
+    "city": "خمین",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "رشت",
+    "isMain": true
+  },
+  {
+    "province": "لرستان",
+    "city": "نورآباد",
+    "isMain": true
+  },
+  {
+    "province": "مرکزی",
+    "city": "دلیجان",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "رضوانشهر",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "آمل",
+    "isMain": true
+  },
+  {
+    "province": "مرکزی",
+    "city": "ساوه",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "رودبار",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "بابل",
+    "isMain": true
+  },
+  {
+    "province": "مرکزی",
+    "city": "محلات",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "رودسر",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "بابلسر",
+    "isMain": true
+  },
+  {
+    "province": "هرمزگان",
+    "city": "بستک",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "سیاهکل",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "بهشهر",
+    "isMain": true
+  },
+  {
+    "province": "هرمزگان",
+    "city": "بندر جاسک",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "شفت",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "پل سفید",
+    "isMain": true
+  },
+  {
+    "province": "هرمزگان",
+    "city": "بندر لنگه",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "شلمان",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "تنکابن",
+    "isMain": true
+  },
+  {
+    "province": "هرمزگان",
+    "city": "بندرعباس",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "صومعه سرا",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "چالوس",
+    "isMain": true
+  },
+  {
+    "province": "هرمزگان",
+    "city": "حاجی آباد",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "فومن",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "رامسر",
+    "isMain": true
+  },
+  {
+    "province": "هرمزگان",
+    "city": "رودان",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "کلاچای",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "رویان",
+    "isMain": true
+  },
+  {
+    "province": "هرمزگان",
+    "city": "قشم",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "کوچصفهان",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "زیرآب",
+    "isMain": true
+  },
+  {
+    "province": "هرمزگان",
+    "city": "کیش",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "کیاشهر",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "ساری",
+    "isMain": true
+  },
+  {
+    "province": "هرمزگان",
+    "city": "میناب",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "لاهیجان",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "سلمان شهر",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "اسدآباد",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "لنگرود",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "شیرگاه",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "تویسرکان",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "لوشان",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "عباس آباد",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "درجزین",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "لوندویل",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "فریدونکنار",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "رزن",
+    "isMain": true
+  },
+  {
+    "province": "گیلان",
+    "city": "لیسار",
+    "isMain": true
+  },
+  {
+    "province": "مازندران",
+    "city": "قائم شهر",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "فامنین",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "کبودراهنگ",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "همدان",
+    "isMain": true
+  },
+  {
+    "province": "یزد",
+    "city": "بافق",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "لالجین",
+    "isMain": true
+  },
+  {
+    "province": "یزد",
+    "city": "ابرکوه",
+    "isMain": true
+  },
+  {
+    "province": "یزد",
+    "city": "مهریز",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "ملایر",
+    "isMain": true
+  },
+  {
+    "province": "یزد",
+    "city": "اردکان",
+    "isMain": true
+  },
+  {
+    "province": "یزد",
+    "city": "میبد",
+    "isMain": true
+  },
+  {
+    "province": "همدان",
+    "city": "نهاوند",
+    "isMain": true
+  },
+  {
+    "province": "یزد",
+    "city": "اشکذر",
+    "isMain": true
+  },
+  {
+    "province": "یزد",
+    "city": "یزد",
+    "isMain": true
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "name": "foxpro-sync-agent",
+  "version": "1.0.0",
+  "description": "عامل همگام‌سازی: هر چند دقیقه از SQL Server پشت نرم‌افزار Visual FoxPro می‌خواند و به پنل باربری (از طریق API شرکت) می‌فرستد.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "sync-once": "node index.js --once",
+    "reconcile-force": "node index.js --once --force-reconcile"
+  },
+  "dependencies": {
+    "mssql": "^11.0.1",
+    "node-cron": "^3.0.3",
+    "dotenv": "^16.4.5",
+    "axios": "^1.7.7"
+  }
+}

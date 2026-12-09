@@ -1,0 +1,300 @@
+const prisma = require("../config/prisma");
+const { TABLES } = require("../data/baseTables");
+
+const tableOr404 = (req, res) => {
+  const t = TABLES[req.params.table];
+  if (!t) res.status(404).json({ error: "جدول پیدا نشد." });
+  return t;
+};
+
+// تبدیل ورودی فرم به مقدار تایپ‌دار؛ خطا => throw {status:400}
+function coerce(t, body) {
+  const data = {};
+  for (const fd of t.fields) {
+    if (!(fd.key in body)) continue;
+    let v = body[fd.key];
+    if (typeof v === "string") v = v.trim();
+    const empty = v === "" || v === null || v === undefined;
+    if (empty) {
+      if (fd.required) throw Object.assign(new Error(`«${fd.label}» الزامی است.`), { status: 400 });
+      data[fd.key] = null;
+      continue;
+    }
+    if (fd.type === "int" || fd.type === "float") {
+      const n = Number(String(v).replace(/[,،٬\s]/g, ""));
+      if (!Number.isFinite(n) || (fd.type === "int" && !Number.isInteger(n))) {
+        throw Object.assign(new Error(`«${fd.label}» باید عدد ${fd.type === "int" ? "صحیح " : ""}باشد.`), { status: 400 });
+      }
+      data[fd.key] = n;
+    } else if (fd.type === "date") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw Object.assign(new Error(`«${fd.label}» تاریخ معتبر نیست.`), { status: 400 });
+      data[fd.key] = String(v);
+    } else if (fd.type === "enum") {
+      if (!fd.options.some((o) => o.value === v)) throw Object.assign(new Error(`مقدار «${fd.label}» معتبر نیست.`), { status: 400 });
+      data[fd.key] = v;
+    } else {
+      data[fd.key] = String(v).slice(0, fd.type === "longtext" ? 5000 : 500);
+    }
+  }
+  for (const fd of t.fields) {
+    if (fd.required && !("id" in body) && !(fd.key in data)) {
+      throw Object.assign(new Error(`«${fd.label}» الزامی است.`), { status: 400 });
+    }
+  }
+  return data;
+}
+
+const fail = (res, err) => {
+  if (err?.code === "P2002") return res.status(409).json({ error: "این کد قبلاً ثبت شده است." });
+  if (err?.code === "P2025") return res.status(404).json({ error: "ردیف پیدا نشد." });
+  if (err?.status) return res.status(err.status).json({ error: err.message });
+  if (/does not exist|P2021|no such table/i.test(String(err?.message))) {
+    return res.status(500).json({ error: "جدول در دیتابیس ساخته نشده؛ روی سرور «npx prisma db push» و «npx prisma generate» بزنید." });
+  }
+  console.error("baseTables:", err);
+  return res.status(500).json({ error: "خطای سرور." });
+};
+
+// GET /meta — ساختار همه‌ی جدول‌ها + تعداد ردیف هرکدام
+async function meta(req, res) {
+  try {
+    const out = [];
+    for (const [key, t] of Object.entries(TABLES)) {
+      let count = null;
+      try { count = await prisma[t.model].count(); } catch { /* جدول هنوز ساخته نشده */ }
+      out.push({ key, title: t.title, icon: t.icon, hidden: !!t.hidden, list: t.list, fields: t.fields, filters: t.filters || null, count });
+    }
+    res.json({ tables: out });
+  } catch (err) { fail(res, err); }
+}
+
+// GET /:table?q=&sender=&destCity=
+async function list(req, res) {
+  const t = tableOr404(req, res); if (!t) return;
+  try {
+    const where = {};
+    const q = String(req.query.q || "").trim();
+    if (q) where.OR = t.search.map((k) => ({ [k]: { contains: q } }));
+    const and = [];
+    for (const flt of t.filters || []) {
+      const v = String(req.query[flt.key] || "").trim();
+      if (v) and.push({ [flt.key]: { contains: v } });
+    }
+    if (and.length) where.AND = and;
+    let rows = await prisma[t.model].findMany({ where, orderBy: t.orderBy, take: 2000 });
+    if (req.params.table === "callReports") rows = await withParcelCalls(rows, q, req.query.result);
+    res.json({ rows });
+  } catch (err) { fail(res, err); }
+}
+
+// تغییر در جدول محصولات پاکشوما باید فوراً در نام‌گذاری اقلام فاکس‌پرو اثر کند.
+const afterMutation = (t) => { if (t.model === "pakshomaProduct") require("../utils/productCatalog").refreshProductCatalog().catch(() => {}); };
+
+// «گزارشات تماس»: علاوه بر ردیف‌های دستی، تماس‌هایی که کارمندان در CRM/ERM روی هر گیرنده ثبت می‌کنند هم نمایش داده می‌شود
+// (فقط‌خواندنی؛ ویرایش از خود CRM/ERM).
+async function withParcelCalls(manualRows, q, result) {
+  const where = {};
+  if (["ANSWERED", "NO_ANSWER", "NOT_RECEIVED", "WRONG_NUMBER"].includes(result)) where.result = result;
+  if (q) where.OR = [{ text: { contains: q } }, { caller: { contains: q } }, { parcel: { receiverName: { contains: q } } }, { parcel: { trackingCode: { contains: q } } }, { parcel: { receiverPhone: { contains: q } } }];
+  const calls = await prisma.parcelCall.findMany({ where, orderBy: { callDate: "desc" }, take: 2000, include: { parcel: { select: { receiverName: true, receiverPhone: true, trackingCode: true } } } });
+  const iso = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(d);
+  const derived = calls.map((c) => ({
+    id: `call-${c.id}`, readOnly: true, callDate: iso(c.callDate), result: c.result, receiverName: c.parcel?.receiverName || "",
+    phone: c.parcel?.receiverPhone || "", trackingCode: c.parcel?.trackingCode || "", caller: c.caller || "", note: c.text || "",
+  }));
+  return [...derived, ...manualRows].sort((a, b) => String(b.callDate || "").localeCompare(String(a.callDate || "")));
+}
+
+// ---------- ورود / خروج اکسل ----------
+const ExcelJS = require("exceljs");
+const { Readable } = require("stream");
+
+const FA = "۰۱۲۳۴۵۶۷۸۹"; const AR = "٠١٢٣٤٥٦٧٨٩";
+const enDigits = (v) => String(v ?? "").replace(/[۰-۹]/g, (d) => FA.indexOf(d)).replace(/[٠-٩]/g, (d) => AR.indexOf(d));
+const normHead = (v) => enDigits(v).replace(/[‌‏‎]/g, " ").replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\*/g, "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+function jalaliToIso(jy, jm, jd) {
+  jy += 1595;
+  let days = -355668 + 365 * jy + Math.floor(jy / 33) * 8 + Math.floor(((jy % 33) + 3) / 4) + jd + (jm < 7 ? (jm - 1) * 31 : (jm - 7) * 30 + 186);
+  let gy = 400 * Math.floor(days / 146097); days %= 146097;
+  if (days > 36524) { gy += 100 * Math.floor(--days / 36524); days %= 36524; if (days >= 365) days++; }
+  gy += 4 * Math.floor(days / 1461); days %= 1461;
+  if (days > 365) { gy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
+  let gd = days + 1;
+  const leap = (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0;
+  const m = [0, 31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let gm = 0; while (gm < 13 && gd > m[gm]) gd -= m[gm++];
+  return `${gy}-${String(gm).padStart(2, "0")}-${String(gd).padStart(2, "0")}`;
+}
+
+// مقدار یک سلول اکسل -> رشته (یا null)
+function cellText(cell) {
+  let v = cell?.value;
+  if (v === null || v === undefined) return null;
+  if (v instanceof Date) return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(v);
+  if (typeof v === "object") {
+    if (v.richText) v = v.richText.map((r) => r.text).join("");
+    else if (v.result !== undefined) v = v.result;
+    else if (v.text !== undefined) v = v.text;
+    else v = String(v);
+  }
+  if (v instanceof Date) return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(v);
+  if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(v);
+  const t = String(v).trim();
+  return t === "" ? null : t;
+}
+
+function fixValue(fd, raw) {
+  if (raw === null) return null;
+  if (fd.type === "int" || fd.type === "float") return enDigits(raw);
+  if (fd.type === "date") {
+    const t = enDigits(raw).trim().replace(/\//g, "-");
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+    if (!m) return t;
+    const y = Number(m[1]);
+    return y < 1700 ? jalaliToIso(y, Number(m[2]), Number(m[3])) : `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  }
+  if (fd.type === "enum") {
+    const n = normHead(raw);
+    const o = fd.options.find((x) => normHead(x.value) === n || normHead(x.label) === n);
+    return o ? o.value : raw;
+  }
+  return fd.unique ? enDigits(raw) : raw;
+}
+
+const importKeyOf = (t) => t.importKey || t.fields.filter((f) => f.unique).map((f) => f.key).slice(0, 1);
+
+async function sendWorkbook(res, filename, wb) {
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  await wb.xlsx.write(res);
+  res.end();
+}
+
+function buildWorkbook(t, rows) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("داده‌ها", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
+  ws.columns = t.fields.map((f) => ({ header: f.required ? `${f.label} *` : f.label, key: f.key, width: Math.max(14, Math.min(40, f.label.length + 6)) }));
+  ws.getRow(1).font = { bold: true };
+  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8EEF7" } };
+  for (const r of rows) {
+    const row = {};
+    for (const f of t.fields) {
+      let v = r[f.key];
+      if (f.type === "enum") v = f.options.find((o) => o.value === v)?.label ?? v;
+      row[f.key] = v ?? "";
+    }
+    ws.addRow(row);
+  }
+  const help = wb.addWorksheet("راهنما", { views: [{ rightToLeft: true }] });
+  help.columns = [{ width: 34 }, { width: 80 }];
+  help.addRow(["ستون", "توضیح"]).font = { bold: true };
+  for (const f of t.fields) {
+    const notes = [f.required ? "الزامی" : "اختیاری"];
+    if (f.type === "int" || f.type === "float") notes.push("عدد");
+    if (f.type === "date") notes.push("تاریخ شمسی (۱۴۰۵/۸/۱) یا میلادی (2026-10-23)");
+    if (f.type === "enum") notes.push(`یکی از: ${f.options.map((o) => o.label).join("، ")}`);
+    if (f.unique) notes.push("یکتا (اگر قبلاً باشد، همان ردیف به‌روز می‌شود)");
+    help.addRow([f.label, notes.join(" — ")]);
+  }
+  const key = importKeyOf(t);
+  if (key.length) help.addRow(["", `ردیفی که «${key.map((k) => t.fields.find((f) => f.key === k)?.label || k).join(" + ")}» یکسان داشته باشد به‌روز می‌شود؛ بقیه ردیف‌ها اضافه می‌شوند. خانه‌ی خالی، مقدار قبلی را پاک نمی‌کند.`]);
+  return wb;
+}
+
+// GET /:table/template  یا  /:table/export
+async function template(req, res) {
+  const t = tableOr404(req, res); if (!t) return;
+  try { await sendWorkbook(res, `قالب-${t.title}.xlsx`, buildWorkbook(t, [])); } catch (err) { fail(res, err); }
+}
+async function exportRows(req, res) {
+  const t = tableOr404(req, res); if (!t) return;
+  try {
+    const rows = await prisma[t.model].findMany({ orderBy: t.orderBy, take: 20000 });
+    await sendWorkbook(res, `${t.title}.xlsx`, buildWorkbook(t, rows));
+  } catch (err) { fail(res, err); }
+}
+
+// POST /:table/import  (multipart: file)
+async function importExcel(req, res) {
+  const t = tableOr404(req, res); if (!t) return;
+  if (!req.file) return res.status(400).json({ error: "فایل اکسل را انتخاب کنید." });
+  try {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.read(Readable.from(req.file.buffer));
+    const ws = wb.worksheets[0];
+    if (!ws || ws.rowCount < 2) return res.status(400).json({ error: "فایل خالی است یا ردیف داده ندارد." });
+
+    // نگاشت ستون‌ها: عنوان ستون = «برچسب فارسی» یا «کلید انگلیسی» فیلد
+    const byName = new Map();
+    for (const f of t.fields) { byName.set(normHead(f.label), f); byName.set(normHead(f.key), f); }
+    const colMap = {};
+    ws.getRow(1).eachCell((cell, col) => { const f = byName.get(normHead(cellText(cell))); if (f) colMap[col] = f; });
+    if (!Object.keys(colMap).length) return res.status(400).json({ error: "عنوان ستون‌ها شناخته نشد. از «دانلود قالب» استفاده کنید." });
+    const missingReq = t.fields.filter((f) => f.required && !Object.values(colMap).includes(f)).map((f) => f.label);
+    if (missingReq.length) return res.status(400).json({ error: `ستون‌های الزامی در فایل نیست: ${missingReq.join("، ")}` });
+
+    const keys = importKeyOf(t);
+    const out = { created: 0, updated: 0, skipped: 0, errors: [] };
+    const last = Math.min(ws.rowCount, 5001);
+    for (let r = 2; r <= last; r += 1) {
+      const row = ws.getRow(r);
+      const obj = {};
+      for (const [col, f] of Object.entries(colMap)) {
+        const v = fixValue(f, cellText(row.getCell(Number(col))));
+        if (v !== null) obj[f.key] = v;
+      }
+      if (!Object.keys(obj).length) { out.skipped += 1; continue; }
+      try {
+        let existing = null;
+        if (keys.length && keys.every((k) => k in obj || !t.fields.find((f) => f.key === k)?.required)) {
+          const w = {};
+          for (const k of keys) w[k] = k in obj ? coerce(t, { ...obj, id: 1 })[k] : null;
+          existing = await prisma[t.model].findFirst({ where: w });
+        }
+        if (existing) {
+          await prisma[t.model].update({ where: { id: existing.id }, data: coerce(t, { ...obj, id: 1 }) });
+          out.updated += 1;
+        } else {
+          await prisma[t.model].create({ data: coerce(t, obj) });
+          out.created += 1;
+        }
+      } catch (err) {
+        if (out.errors.length < 50) out.errors.push({ row: r, message: err?.code === "P2002" ? "کد تکراری" : err?.message || "خطا" });
+        out.skipped += 1;
+      }
+    }
+    afterMutation(t);
+    res.json(out);
+  } catch (err) { fail(res, err); }
+}
+
+async function create(req, res) {
+  const t = tableOr404(req, res); if (!t) return;
+  try {
+    const row = await prisma[t.model].create({ data: coerce(t, req.body || {}) });
+    afterMutation(t);
+    res.status(201).json({ row });
+  } catch (err) { fail(res, err); }
+}
+
+async function update(req, res) {
+  const t = tableOr404(req, res); if (!t) return;
+  try {
+    const data = coerce(t, { ...(req.body || {}), id: 1 });
+    const row = await prisma[t.model].update({ where: { id: Number(req.params.id) }, data });
+    afterMutation(t);
+    res.json({ row });
+  } catch (err) { fail(res, err); }
+}
+
+async function remove(req, res) {
+  const t = tableOr404(req, res); if (!t) return;
+  try {
+    await prisma[t.model].delete({ where: { id: Number(req.params.id) } });
+    afterMutation(t);
+    res.json({ ok: true });
+  } catch (err) { fail(res, err); }
+}
+
+module.exports = { meta, list, create, update, remove, template, exportRows, importExcel };

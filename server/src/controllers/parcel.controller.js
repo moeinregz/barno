@@ -1,0 +1,527 @@
+const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
+const prisma = require("../config/prisma");
+const { generateTrackingCode } = require("../utils/trackingCode");
+const { stageLabel, isValidStage, stageCountFor, shouldNotifyStageChange } = require("../utils/stages");
+const { isLeftWarehouse, leftWarehouseWhere } = require("../utils/warehouseStatus");
+const { upsertReceiverFromShipment } = require("./receiver.controller");
+const { buildParcelCreateData } = require("./invoice.controller");
+const { stringifyItems, withParsedItems } = require("../utils/parcelItems");
+const { computeMainPrice, computeParcelTotal } = require("../utils/pricing");
+const { normalizeRef } = require("../utils/refs");
+const { computeAutoStage, autoStageNote } = require("../utils/autoStage");
+const { notifyStageChange, notifyParcelsRegistered } = require("../services/sms.service");
+const { havalePatchForExisting } = require("../utils/havale");
+const { resolveNearestWarehouse } = require("./warehouse.controller");
+const { buildLabel } = require("../utils/label");
+const pakshoma = require("../services/pakshoma.service");
+const { enrichItemsWithPakshomaCodes } = require("../utils/pakshomaCodes");
+
+const { paymentLabel, usesPayerLabels, showsPakshomaCodes, showsReceiverConfirm } = require("../utils/freightLabels");
+const DELIVERY_LABEL = { AT_TERMINAL: "تحویل در باربری", AT_ADDRESS: "تحویل در محل" };
+
+// partnerCompanyId: شرکتِ صاحب فاکتور (برای برچسب نوع کرایه: «شرکت/مشتری» یا «پیش‌کرایه/پس‌کرایه»). اگر پاس داده نشود از parcel.invoice خوانده می‌شود.
+function decorateParcel(parcel, partnerCompanyId = parcel.invoice?.partnerCompanyId) {
+  const withItems = withParsedItems(parcel);
+  const freight = withItems.agreedFreightCost ?? withItems.freightCost ?? 0;
+  const insurance = withItems.insuranceCost ?? 0;
+  const city = withItems.agreedCityCost ?? withItems.declaredCityCost ?? 0;
+  const other = withItems.otherCosts ?? 0;
+
+  return {
+    ...withItems,
+    stageLabel: stageLabel(withItems.stage, withItems.isReturnLoad),
+    stageCount: stageCountFor(withItems.isReturnLoad),
+    paymentMethodLabel: paymentLabel(withItems.paymentMethod, partnerCompanyId),
+    payerLabels: usesPayerLabels(partnerCompanyId),
+    pakshomaCodes: showsPakshomaCodes(partnerCompanyId),
+    receiverConfirmShown: showsReceiverConfirm(partnerCompanyId),
+    receiverConfirmedIp: undefined,
+    ...(showsPakshomaCodes(partnerCompanyId) ? { items: enrichItemsWithPakshomaCodes(withItems.items) } : {}),
+    deliveryMethodLabel: DELIVERY_LABEL[withItems.deliveryMethod],
+    leftWarehouse: isLeftWarehouse(withItems),
+    totalAmount: computeParcelTotal(withItems),
+    mainPrice: computeMainPrice(withItems),
+  };
+}
+
+// Adds one more receiver/parcel to an existing invoice.
+async function addParcel(req, res) {
+  const invoiceId = Number(req.params.invoiceId);
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId } });
+  if (!invoice) return res.status(404).json({ error: "فاکتور پیدا نشد." });
+
+  if (!req.body.receiverName) return res.status(400).json({ error: "نام گیرنده الزامی است." });
+
+  const trackingCode = await generateTrackingCode();
+  const data = await buildParcelCreateData(req.body, trackingCode);
+
+  const parcel = await prisma.parcel.create({ data: { ...data, invoiceId } });
+  await upsertReceiverFromShipment(parcel);
+  if (invoice.approvalStatus === "APPROVED" && !invoice.pendingFoxproEntry) notifyParcelsRegistered(prisma, [parcel]);
+
+  res.status(201).json({ parcel: decorateParcel(parcel, invoice.partnerCompanyId) });
+}
+
+async function getParcel(req, res) {
+  const id = Number(req.params.id);
+  const parcel = await prisma.parcel.findUnique({
+    where: { id },
+    include: { history: { orderBy: { changedAt: "asc" } }, invoice: true },
+  });
+  if (!parcel) return res.status(404).json({ error: "مرسوله پیدا نشد." });
+  if (req.user.role === "COMPANY" && parcel.invoice.partnerCompanyId !== req.user.partnerCompanyId) {
+    return res.status(403).json({ error: "شما اجازه دسترسی به این مرسوله را ندارید." });
+  }
+  res.json({ parcel: decorateParcel(parcel) });
+}
+
+const DATE_FIELDS = ["promisedDeliveryDate", "dispatchDate", "actualDeliveryDate"];
+const NUMBER_FIELDS = [
+  "goodsQuantity", "goodsValue", "freightCost", "insuranceCost", "otherCosts", "declaredCityCost", "agreedFreightCost", "agreedCityCost",
+  "extraFreightCost", "outOfCityExtraFreightCost", "vatCost", "loadingCost", "discount", "damageCost",
+  "carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost",
+  "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra", "postInsuranceCost", "postFreightCost",
+];
+const EDITABLE_FIELDS = [
+  "receiverName", "receiverPhone", "receiverCity", "receiverAddress",
+  "content", "goodsQuantity", "goodsValue", "items",
+  "paymentMethod", "deliveryMethod", "destinationHub",
+  "promisedDeliveryDate", "promisedDeliveryNote", "actualDeliveryDate", "arrivedAtDestination", "isSend", "isTahvil",
+  "havaleNumber", "customerCode", "carrierName", "tehranAgentPhone", "receiptNumber", "dispatchDate", "vehiclePlate", "isReturnLoad",
+  "currency", "freightCost", "insuranceCost", "insuranceType", "otherCosts", "declaredCityCost",
+  "agreedFreightCost", "agreedCityCost", "bijakNumber", "checkinTime", "checkoutTime",
+  "extraFreightCost", "outOfCityExtraFreightCost", "vatCost", "loadingCost", "discount", "damageCost",
+  "carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost",
+  "goodsPhotoUrl", "carrierReceiptUrl", "deliveryProofPhotoUrl",
+  "hasIssue", "issueDescription", "issuePhotoUrl", "notes",
+  "receiverTel", "vehicleType", "outOfCity", "settleByUnloader", "receivedFromReceiver", "carrierSettled", "carrierSettleDate", "carrierSettleBy",
+  "unloadSettled", "unloadSettleDate", "unloadSettleBy", "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra",
+  "postInsuranceCost", "postFreightCost",
+];
+
+const INSURANCE_RATE = { NORMAL: 1000, GOLDEN: 1500 };
+
+async function updateParcel(req, res) {
+  const id = Number(req.params.id);
+  const existing = await prisma.parcel.findUnique({ where: { id } });
+  if (!existing) return res.status(404).json({ error: "مرسوله پیدا نشد." });
+
+  const body = { ...req.body };
+  // اگر نوع بیمه عوض شده (یا ارزش کالا تغییر کرده) و insuranceCost صریحاً
+  // نیامده، دوباره طبق فرمول ثابت محاسبه‌اش می‌کنیم.
+  // مرسوله‌ی فاکس‌پرو: مبلغ بیمه از FactorsPool.Bimeh می‌آید و با ویرایش دستی
+  // فرم (که نوع بیمه را می‌فرستد) نباید دوباره با فرمول بازنویسی شود.
+  if (!existing.foxproRowId && body.insuranceCost === undefined && body.insuranceType) {
+    const rate = INSURANCE_RATE[body.insuranceType];
+    const goodsValue = Number(body.goodsValue !== undefined ? body.goodsValue : existing.goodsValue) || 0;
+    if (rate && goodsValue) {
+      body.insuranceCost = Math.round((goodsValue / 1000000) * rate);
+    }
+  }
+
+  const data = {};
+  for (const field of EDITABLE_FIELDS) {
+    if (body[field] === undefined) continue;
+    let value = body[field];
+    if (value === "") value = null;
+    if (value !== null && DATE_FIELDS.includes(field)) value = new Date(value);
+    if (value !== null && NUMBER_FIELDS.includes(field)) value = Number(value);
+    if (field === "items") value = stringifyItems(value);
+    data[field] = value;
+  }
+  // همان باگ «صفر/مقدار واقعی با پیش‌کرایه پاک می‌شد» که در
+  // normalizeParcelFields (invoice.controller.js) رفع شد، اینجا هم بود:
+  // هر ویرایش روی یک مرسوله‌ی پیش‌کرایه (even ویرایشی که ربطی به هزینه‌ها
+  // نداشت، مثلاً فقط تغییر مرحله) باعث می‌شد کرایه شهری/توافقی از قبل
+  // ثبت‌شده (مثلاً از FoxPro sync) پاک شود. حالا فقط وقتی خودِ درخواست
+  // صریحاً مقداری برای این دو فیلد نفرستاده، پیش‌فرض null گذاشته می‌شود.
+  if (data.paymentMethod === "PREPAID") {
+    if (body.declaredCityCost === undefined) data.declaredCityCost = null;
+    if (body.agreedCityCost === undefined) data.agreedCityCost = null;
+  }
+
+  // شماره حواله دستی عوض شده؟ اگر شرکت «حواله = کد رهگیری» دارد، کد رهگیری هم همراهش عوض می‌شود.
+  if (data.havaleNumber !== undefined) {
+    const inv = await prisma.invoice.findUnique({ where: { id: existing.invoiceId }, select: { invoiceNumber: true, partnerCompany: true } });
+    const patch = await havalePatchForExisting(inv?.partnerCompany, existing, { havaleNumber: data.havaleNumber, invoiceNumber: inv?.invoiceNumber });
+    if (patch.havaleNumber !== undefined) data.havaleNumber = patch.havaleNumber;
+    if (patch.trackingCode) data.trackingCode = patch.trackingCode;
+  }
+
+  // مرحله به‌صورت پیش‌فرض خودکار است: هر بار مرسوله ویرایش می‌شود، از روی
+  // مجموعه‌ی مقادیر فعلی (قبلی + همین ویرایش) دوباره محاسبه می‌شود.
+  // اگر ادمین مرحله را دستی گذاشته باشد (stageManual)، ویرایش‌های معمولی
+  // آن را تغییر نمی‌دهند؛ فقط وقتی تیک «رسیدن به مقصد» یا «تحویل» عوض شود،
+  // یعنی ادمین عمداً وضعیت را عوض کرده، دوباره به حالت خودکار برمی‌گردد.
+  const merged = { ...existing, ...data };
+  let autoStage = existing.stage;
+  if (existing.stageManual) {
+    const explicitChange =
+      Boolean(merged.arrivedAtDestination) !== Boolean(existing.arrivedAtDestination) ||
+      Boolean(merged.isTahvil || merged.actualDeliveryDate) !== Boolean(existing.isTahvil || existing.actualDeliveryDate) ||
+      Boolean(merged.isReturnLoad) !== Boolean(existing.isReturnLoad);
+    if (explicitChange) {
+      autoStage = computeAutoStage(merged);
+      data.stageManual = false;
+    }
+  } else {
+    autoStage = computeAutoStage(merged);
+  }
+  if (autoStage !== existing.stage) {
+    data.stage = autoStage;
+    data.history = { create: { stage: autoStage, note: autoStageNote(autoStage, merged.isReturnLoad) } };
+  }
+
+  const parcel = await prisma.parcel.update({
+    where: { id },
+    data,
+    include: { invoice: { select: { partnerCompanyId: true } } },
+  });
+  await upsertReceiverFromShipment(parcel);
+
+  // پلاک یا تاریخ ارسال عوض شده (یا هنوز ارسال موفقی نداشته)؟ در پس‌زمینه به پاکشوما می‌فرستیم؛
+  // نتیجه روی خود مرسوله (pakshomaSentAt / pakshomaError) ذخیره می‌شود و ذخیره‌ی مرسوله را کند/خراب نمی‌کند.
+  if (data.vehiclePlate !== undefined || data.dispatchDate !== undefined || parcel.vehiclePlate) {
+    pakshoma.syncParcelVehicle(prisma, parcel).catch((err) => console.error("🚚 پاکشوما:", err.message));
+  }
+
+  // هر بار مرحله واقعاً عوض شده باشد (نه فقط ذخیره‌ی دوباره‌ی همون مرحله)،
+  // طبق پنل SMS برای همون مرحله + همون شرکت (یا پیش‌فرض کلی) پیامک می‌رود.
+  if (shouldNotifyStageChange(existing, parcel)) {
+    notifyStageChange(prisma, parcel, autoStage).catch((err) => console.error("📱 پیامک مرحله:", err.message));
+  }
+
+  res.json({ parcel: decorateParcel(parcel) });
+}
+
+// ---- اطلاعات انبار (کشوی صفحه‌ی «رسید خروج از انبار») ----
+// بیجک، ساعت ورود/خروج، نوع ماشین و پلاک مشترک کل فاکتورند (با تیک «اعمال روی کل فاکتور»)؛
+// باربری، شماره رسید باربری و بدهی‌های باربری مخصوص همین گیرنده‌اند. بدهی‌ها فقط توسط ادمین ثبت می‌شوند.
+// قانون: اگر بیجک وارد شده باشد، ساعت ورود و ساعت خروج اجباری است.
+const WAREHOUSE_VEHICLES = ["NISSAN", "KHAVAR", "TAK", "TEN_WHEEL", "TRAILER"];
+const WAREHOUSE_SHARED = ["bijakNumber", "checkinTime", "checkoutTime", "vehicleType", "vehiclePlate"];
+const WAREHOUSE_OWN = ["carrierName", "receiptNumber", "notes", "promisedDeliveryNote"];
+const WAREHOUSE_BOOL = ["settleByUnloader"]; // تیکی‌ها
+const WAREHOUSE_COSTS = ["carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost"];
+const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
+async function updateWarehouseInfo(req, res) {
+  const id = Number(req.params.id);
+  const existing = await prisma.parcel.findUnique({ where: { id } });
+  if (!existing) return res.status(404).json({ error: "مرسوله پیدا نشد." });
+
+  const clean = (v) => { const t = String(v ?? "").trim(); return t === "" ? null : t; };
+  const b = req.body || {};
+  const shared = {};
+  for (const k of WAREHOUSE_SHARED) if (b[k] !== undefined) shared[k] = clean(b[k]);
+  const own = {};
+  for (const k of WAREHOUSE_OWN) if (b[k] !== undefined) own[k] = clean(b[k]);
+  for (const k of WAREHOUSE_BOOL) if (b[k] !== undefined) own[k] = Boolean(b[k]);
+  if (req.user?.role === "ADMIN") {
+    for (const k of WAREHOUSE_COSTS) {
+      if (b[k] === undefined) continue;
+      if (b[k] === null || String(b[k]).trim() === "") { own[k] = null; continue; }
+      const n = Number(String(b[k]).replace(/,/g, ""));
+      if (!Number.isFinite(n)) return res.status(400).json({ error: "مبلغ هزینه‌ها باید عدد باشد." });
+      own[k] = n;
+    }
+  }
+
+  const final = { ...existing, ...shared };
+  // بیجک/ساعت‌ها دیگر از صفحه‌ی انبار ویرایش نمی‌شوند؛ شرط فقط وقتی بررسی می‌شود که همین درخواست آن‌ها را بفرستد.
+  const touchesBijak = b.bijakNumber !== undefined || b.checkinTime !== undefined || b.checkoutTime !== undefined;
+  if (touchesBijak && final.bijakNumber && (!final.checkinTime || !final.checkoutTime)) {
+    return res.status(400).json({ error: "وقتی شماره بیجک وارد شده، ساعت ورود و ساعت خروج اجباری است." });
+  }
+  for (const k of ["checkinTime", "checkoutTime"]) {
+    if (final[k] && !TIME_RE.test(String(final[k]))) return res.status(400).json({ error: "ساعت را به شکل 14:30 وارد کنید." });
+  }
+  if (shared.vehicleType && !WAREHOUSE_VEHICLES.includes(shared.vehicleType)) return res.status(400).json({ error: "نوع ماشین نامعتبر است." });
+
+  const targets = b.applyToInvoice && Object.keys(shared).length
+    ? (await prisma.parcel.findMany({ where: { invoiceId: existing.invoiceId }, select: { id: true } })).map((x) => x.id)
+    : [id];
+  if (!targets.includes(id)) targets.push(id);
+
+  let mine = null;
+  for (const tid of targets) {
+    const body = tid === id ? { ...shared, ...own } : { ...shared };
+    if (!Object.keys(body).length) continue;
+    // همان مسیر ویرایش مرسوله (محاسبه‌ی مرحله، ارسال پلاک به پاکشوما و ...)
+    let status = 200; let payload = null;
+    const fakeRes = { status(c) { status = c; return fakeRes; }, json(v) { payload = v; return fakeRes; } };
+    await updateParcel({ params: { id: String(tid) }, body, user: req.user }, fakeRes);
+    if (status >= 400) return res.status(status).json(payload || { error: "ذخیره نشد." });
+    if (tid === id) mine = payload;
+  }
+  res.json({ updated: targets.length, parcel: mine?.parcel || null });
+}
+
+async function deleteParcel(req, res) {
+  const id = Number(req.params.id);
+  const count = await prisma.parcel.count({ where: { invoiceId: (await prisma.parcel.findUnique({ where: { id } }))?.invoiceId } });
+  if (count <= 1) {
+    return res.status(400).json({ error: "حداقل یک مرسوله باید در فاکتور باقی بماند." });
+  }
+  await prisma.parcel.delete({ where: { id } });
+  res.json({ ok: true });
+}
+
+// تغییر دستی مرحله توسط ادمین (وقتی سیستم خودکار مرحله را عوض نکرده).
+// body: { stage: 1..4 (برای بار برگشتی 1..5), note?, sendSms? }  یا  { auto: true } برای بازگشت به
+// محاسبه‌ی خودکار. مرحله‌ی دستی "چسبنده" است (stageManual) تا ویرایش بعدی یا
+// sync فاکسپرو آن را برنگرداند.
+async function updateParcelStatus(req, res) {
+  const id = Number(req.params.id);
+  const { stage, note, auto, sendSms } = req.body;
+
+  const existing = await prisma.parcel.findUnique({
+    where: { id },
+    include: { invoice: { select: { senderName: true, companyName: true, partnerCompanyId: true, partnerCompany: { select: { name: true } } } } },
+  });
+  if (!existing) return res.status(404).json({ error: "مرسوله پیدا نشد." });
+
+  let stageNum;
+  let data;
+
+  if (auto === true) {
+    stageNum = computeAutoStage(existing);
+    data = {
+      stage: stageNum,
+      stageManual: false,
+      history: { create: { stage: stageNum, note: note || "بازگشت به محاسبه‌ی خودکار مرحله" } },
+    };
+  } else {
+    stageNum = Number(stage);
+    if (!isValidStage(stageNum, existing.isReturnLoad)) {
+      return res.status(400).json({ error: `مرحله باید عددی بین ۱ تا ${stageCountFor(existing.isReturnLoad)} باشد.` });
+    }
+    data = {
+      stage: stageNum,
+      stageManual: true,
+      history: { create: { stage: stageNum, note: note || "تغییر دستی مرحله توسط ادمین" } },
+    };
+    // فلگ‌ها و تاریخ‌های وابسته را هم هم‌خوان می‌کنیم تا با مرحله‌ی انتخاب‌شده
+    // تناقض نداشته باشند (مثلاً مرحله ۳ یعنی ارسال‌شده + رسیده، ولی تحویل‌نشده).
+    // بار برگشتی ۵ مرحله دارد: ۳ = ارسال، ۴ = رسید به مقصد، ۵ = تحویل (عادی: ۲، ۳، ۴).
+    const sentAt = existing.isReturnLoad ? 3 : 2;
+    const arrivedAt = sentAt + 1;
+    const doneAt = sentAt + 2;
+    data.isSend = stageNum >= sentAt;
+    data.arrivedAtDestination = stageNum >= arrivedAt;
+    data.isTahvil = stageNum >= doneAt;
+    if (stageNum === doneAt) {
+      if (!existing.actualDeliveryDate) data.actualDeliveryDate = new Date();
+    } else {
+      data.actualDeliveryDate = null;
+    }
+    if (stageNum < sentAt) data.dispatchDate = null;
+  }
+
+  if (stageNum === stageCountFor(existing.isReturnLoad) && !existing.isTahvil && isPakshomaInvoice(existing.invoice) && !existing.deliveryProofPhotoUrl) {
+    return res.status(400).json({ error: "برای تحویل بار پاکشوما ابتدا رسید تحویل را در CRM / ERM بارگذاری کنید." });
+  }
+
+  const parcel = await prisma.parcel.update({
+    where: { id },
+    data,
+    include: { invoice: { select: { partnerCompanyId: true } } },
+  });
+
+  // فقط وقتی مرحله واقعاً عوض شده و ادمین پیامک را خاموش نکرده، طبق پنل SMS
+  // برای همون مرحله + همون شرکت پیامک می‌رود.
+  if (stageNum !== existing.stage && sendSms !== false) {
+    // تغییر دستی توسط ادمین عمدی است (و تیک «ارسال پیامک» دارد)، پس شرط «فاکتور قدیمی
+    // فاکس‌پرو» برایش اعمال نمی‌شود؛ فقط کلید اصلی پنل SMS و قالب مرحله حکم می‌کند.
+    notifyStageChange(prisma, parcel, stageNum, { manual: true }).catch((err) => console.error("📱 پیامک مرحله:", err.message));
+  }
+
+  res.json({ parcel: decorateParcel(parcel) });
+}
+
+// Powers "مشاهده رسید" per receiver - a standalone printable receipt for
+// just this one parcel (used by the receipt print page).
+async function getParcelReceipt(req, res) {
+  const id = Number(req.params.id);
+  const parcel = await prisma.parcel.findUnique({
+    where: { id },
+    include: { invoice: true },
+  });
+  if (!parcel) return res.status(404).json({ error: "مرسوله پیدا نشد." });
+  if (req.user.role === "COMPANY" && parcel.invoice.partnerCompanyId !== req.user.partnerCompanyId) {
+    return res.status(403).json({ error: "شما اجازه دسترسی به این رسید را ندارید." });
+  }
+
+  // شرکت طرف قرارداد فقط یک‌بار اجازه‌ی مشاهده/چاپ رسید را دارد.
+  if (req.user.role === "COMPANY") {
+    if (parcel.receiptViewedByCompanyAt) {
+      return res.status(403).json({
+        error: "شما قبلاً یک‌بار این رسید را مشاهده و چاپ کرده‌اید. برای دریافت مجدد با ادمین تماس بگیرید.",
+      });
+    }
+    await prisma.parcel.update({ where: { id }, data: { receiptViewedByCompanyAt: new Date() } });
+  }
+
+  res.json({ parcel: decorateParcel(parcel) });
+}
+
+async function listCarrierNames(req, res) {
+  const rows = await prisma.parcel.findMany({
+    where: { carrierName: { not: null } },
+    select: { carrierName: true },
+    distinct: ["carrierName"],
+    orderBy: { carrierName: "asc" },
+  });
+  res.json({ carriers: rows.map((r) => r.carrierName) });
+}
+
+// Flat cross-invoice parcel list, used by the warehouse-exit receipt page
+// (which needs to sort/filter parcels regardless of which invoice they
+// belong to) and any future per-parcel reporting.
+async function listParcels(req, res) {
+  const { search, city, carrierName, leftWarehouse, sort, noHub, returnLoad, havale, paymentMethod, deliveryMethod } = req.query;
+  const page = Math.max(Number(req.query.page) || 1, 1);
+  const pageSize = Math.min(Number(req.query.pageSize) || 20, 200);
+  const where = { AND: [] };
+
+  if (req.user.role === "COMPANY") {
+    where.AND.push({ invoice: { partnerCompanyId: req.user.partnerCompanyId } });
+  }
+
+  if (search) {
+    where.AND.push({
+      OR: [
+        { trackingCode: { contains: search } },
+        { receiverName: { contains: search } },
+        { receiverPhone: { contains: search } },
+        { receiverCity: { contains: search } },
+        { bijakNumber: { contains: search } },
+        // شماره حواله / شماره رسید (ارقام فارسی هم قبول می‌شود)
+        { havaleNumber: { contains: normalizeRef(search) || search } },
+        { receiptNumber: { contains: normalizeRef(search) || search } },
+        { invoice: { invoiceNumber: { contains: search } } },
+      ],
+    });
+  }
+  // فیلترهای جدا: شماره حواله، نوع کرایه، نحوه‌ی تحویل
+  if (havale) where.AND.push({ havaleNumber: { contains: normalizeRef(havale) || String(havale) } });
+  if (paymentMethod === "PREPAID" || paymentMethod === "POSTPAID") where.AND.push({ paymentMethod });
+  if (deliveryMethod === "AT_TERMINAL" || deliveryMethod === "AT_ADDRESS") where.AND.push({ deliveryMethod });
+  if (carrierName) where.AND.push({ carrierName: { contains: carrierName } });
+  if (city) {
+    where.AND.push({
+      OR: [
+        { receiverCity: { contains: city } },
+        { destinationHub: { contains: city } },
+      ],
+    });
+  }
+  if (leftWarehouse === "true" || leftWarehouse === "false") {
+    where.AND.push(leftWarehouseWhere(leftWarehouse));
+  }
+  // فقط بارهای برگشتی (returnLoad=true) یا فقط غیربرگشتی‌ها (returnLoad=false)
+  if (returnLoad === "true") where.AND.push({ isReturnLoad: true });
+  else if (returnLoad === "false") where.AND.push({ isReturnLoad: false });
+  // فقط مرسوله‌هایی که هنوز «انبار تخلیه بار» برایشان انتخاب نشده
+  if (noHub === "true") {
+    where.AND.push({ OR: [{ destinationHub: null }, { destinationHub: "" }] });
+  }
+
+  // مرتب‌سازی سمت سرور (چون لیست صفحه‌بندی دارد). تاریخ ارسال به‌صورت نزولی:
+  // اول جدیدترین‌ها، و مرسوله‌های بدون تاریخ ارسال آخر لیست.
+  // هم‌روزها: به ترتیب عدد شماره‌ی فاکتور؛ و گیرنده‌های یک فاکتور به ترتیب ثبت.
+  let orderBy = [{ createdAt: "desc" }, { invoice: { invoiceSeq: "desc" } }, { id: "asc" }];
+  if (sort === "dispatchDate") orderBy = [{ dispatchDate: "desc" }, { id: "desc" }];
+  else if (sort === "senderName") orderBy = [{ invoice: { senderName: "asc" } }, { id: "desc" }];
+
+  const finalWhere = where.AND.length ? where : {};
+  const [parcels, total] = await Promise.all([
+    prisma.parcel.findMany({
+      where: finalWhere,
+      orderBy,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: { invoice: { select: { id: true, invoiceNumber: true, companyName: true, senderName: true, partnerCompanyId: true, registeredAt: true } } },
+    }),
+    prisma.parcel.count({ where: finalWhere }),
+  ]);
+
+  res.json({
+    items: parcels.map((p) => decorateParcel(p)),
+    total,
+    page,
+    pageSize,
+    totalPages: Math.ceil(total / pageSize),
+  });
+}
+
+// «اطلاعات حمل» / برچسب بیجک یک مرسوله (JSON) - همان فیلدهای چاپ بیجک.
+async function getParcelLabel(req, res) {
+  const parcel = await prisma.parcel.findUnique({ where: { id: Number(req.params.id) }, include: { invoice: true } });
+  if (!parcel) return res.status(404).json({ error: "مرسوله پیدا نشد." });
+  if (req.user.role === "COMPANY" && parcel.invoice.partnerCompanyId !== req.user.partnerCompanyId) {
+    return res.status(403).json({ error: "این مرسوله مربوط به شرکت شما نیست." });
+  }
+  // چاپ برچسب هر گیرنده برای غیرادمین فقط یک‌بار؛ ادمین هر چند بار.
+  const { claimLabels } = require("./labels.controller");
+  const { blocked } = await claimLabels([parcel.id], req.user);
+  if (blocked.length) return res.status(403).json({ error: "برچسب این گیرنده قبلاً چاپ شده و فقط ادمین می‌تواند دوباره چاپ کند." });
+  res.json({ label: buildLabel(parcel, parcel.invoice) });
+}
+
+// پر کردن خودکار «انبار تخلیه بار» برای مرسوله‌هایی که هنوز خالی است (جدیدترین‌ها
+// اول). هر بار حداکثر limit مرسوله (پیش‌فرض ۱۰۰) تا سهمیه‌ی map.ir یک‌جا مصرف نشود.
+async function autoFillWarehouses(req, res) {
+  const limit = Math.min(Number(req.body?.limit) || 100, 300);
+  const emptyHub = [{ destinationHub: null }, { destinationHub: "" }];
+  const hasPlace = [{ receiverCity: { not: null } }, { receiverAddress: { not: null } }];
+  const where = { AND: [{ OR: emptyHub }, { OR: hasPlace }, { invoice: { approvalStatus: "APPROVED" } }] };
+
+  const parcels = await prisma.parcel.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: { id: true, receiverAddress: true, receiverCity: true },
+  });
+
+  let filled = 0;
+  let failed = 0;
+  for (const p of parcels) {
+    try {
+      const result = await resolveNearestWarehouse({ address: p.receiverAddress, city: p.receiverCity });
+      if (result.warehouse) {
+        await prisma.parcel.update({ where: { id: p.id }, data: { destinationHub: `${result.warehouse.province} - ${result.warehouse.city}` } });
+        filled += 1;
+      } else {
+        failed += 1;
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+  const remaining = await prisma.parcel.count({ where });
+  res.json({ checked: parcels.length, filled, failed, remaining });
+}
+
+// ارسال (یا ارسال مجدد) دستی پلاک این مرسوله به پاکشوما - فقط ادمین.
+//   POST /api/parcels/:id/pakshoma-send
+async function sendParcelToPakshoma(req, res) {
+  const id = Number(req.params.id);
+  const parcel = await prisma.parcel.findUnique({ where: { id }, include: { invoice: { select: { partnerCompanyId: true } } } });
+  if (!parcel) return res.status(404).json({ error: "مرسوله پیدا نشد." });
+  if (!pakshoma.isConfigured()) return res.status(400).json({ error: "ارسال به پاکشوما فعال نیست؛ متغیرهای PAKSHOMA_* در .env تنظیم نشده‌اند." });
+  if (!pakshoma.isPakshomaPartner(parcel.invoice?.partnerCompanyId)) return res.status(400).json({ error: "این مرسوله مربوط به شرکتی نیست که ارسال پلاک برایش فعال است (PAKSHOMA_PARTNER_IDS)." });
+  if (!parcel.vehiclePlate || !parcel.dispatchDate) return res.status(400).json({ error: "برای ارسال، هم «پلاک ماشین» و هم «تاریخ ارسال» باید پر باشد." });
+
+  const result = await pakshoma.syncParcelVehicle(prisma, parcel, { force: true });
+  const fresh = await prisma.parcel.findUnique({ where: { id }, include: { invoice: true } });
+  const status = result.status === "failed" ? 502 : 200;
+  res.status(status).json({ result, parcel: decorateParcel(fresh), ...(result.error ? { error: result.error } : {}) });
+}
+
+module.exports = {
+  sendParcelToPakshoma,
+  autoFillWarehouses,
+  getParcelLabel,
+  addParcel, getParcel, updateParcel, updateWarehouseInfo, deleteParcel, updateParcelStatus,
+  getParcelReceipt, listCarrierNames, listParcels, decorateParcel,
+};

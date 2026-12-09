@@ -1,0 +1,28 @@
+const router = require("express").Router();
+const {
+  addParcel, getParcel, updateParcel, updateWarehouseInfo, deleteParcel, updateParcelStatus, getParcelReceipt, getParcelLabel, autoFillWarehouses, listParcels, sendParcelToPakshoma,
+} = require("../controllers/parcel.controller");
+const { verifyToken, requireRole } = require("../middleware/auth");
+
+router.use(verifyToken, requireRole("ADMIN", "EMPLOYEE", "COMPANY"));
+
+// Read access: shared (COMPANY scoped to its own parcels in the controller).
+router.get("/", listParcels);
+router.get("/:id", getParcel);
+router.get("/:id/label", getParcelLabel);
+// رسید مالی است؛ کارمند اجازه‌ی مشاهده/چاپ آن را ندارد.
+router.get("/:id/receipt", requireRole("ADMIN", "COMPANY"), getParcelReceipt);
+
+// Write access: only ADMIN can add, edit, delete, or change a parcel's stage.
+router.post("/invoices/:invoiceId/parcels", requireRole("ADMIN"), addParcel);
+// پر کردن خودکار «انبار تخلیه بار» برای مرسوله‌های خالی (رسید خروج از انبار)
+router.post("/auto-hub", requireRole("ADMIN", "EMPLOYEE"), autoFillWarehouses);
+// اطلاعات انبار: کارمند هم می‌تواند وارد کند
+router.put("/:id/warehouse-info", requireRole("ADMIN", "EMPLOYEE"), updateWarehouseInfo);
+router.put("/:id", requireRole("ADMIN"), updateParcel);
+router.delete("/:id", requireRole("ADMIN"), deleteParcel);
+router.patch("/:id/status", requireRole("ADMIN"), updateParcelStatus);
+// ارسال/ارسال مجدد پلاک ماشین به وب‌سرویس پاکشوما
+router.post("/:id/pakshoma-send", requireRole("ADMIN"), sendParcelToPakshoma);
+
+module.exports = router;

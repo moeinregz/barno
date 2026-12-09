@@ -1,0 +1,614 @@
+[
+{
+"groupCode": 101,
+"groupTitle": "لباسشویی پاکشوما",
+"subGroupCode": 10101,
+"subGroupTitle": "لباسشویی اتومات پاکشوما"
+},
+{
+"groupCode": 101,
+"groupTitle": "لباسشویی پاکشوما",
+"subGroupCode": 10102,
+"subGroupTitle": "لباسشویی دوقلو پاکشوما"
+},
+{
+"groupCode": 101,
+"groupTitle": "لباسشویی پاکشوما",
+"subGroupCode": 10103,
+"subGroupTitle": "لباسشویی درب از بالا پاکشوما"
+},
+{
+"groupCode": 101,
+"groupTitle": "لباسشویی پاکشوما",
+"subGroupCode": 10104,
+"subGroupTitle": "لباسشویی اتومات فایتر پاکشوما"
+},
+{
+"groupCode": 102,
+"groupTitle": "ظرفشویی پاکشوما",
+"subGroupCode": 10201,
+"subGroupTitle": "ظرفشویی ایستاده پاکشوما"
+},
+{
+"groupCode": 102,
+"groupTitle": "ظرفشویی پاکشوما",
+"subGroupCode": 10202,
+"subGroupTitle": "ظرفشویی رومیزی پاکشوما"
+},
+{
+"groupCode": 103,
+"groupTitle": "جارو پاکشوما",
+"subGroupCode": 10301,
+"subGroupTitle": "جارو شارژی پاکشوما"
+},
+{
+"groupCode": 103,
+"groupTitle": "جارو پاکشوما",
+"subGroupCode": 10302,
+"subGroupTitle": "جارو برقی پاکشوما"
+},
+{
+"groupCode": 104,
+"groupTitle": "یخچال و فریزر پاکشوما",
+"subGroupCode": 10401,
+"subGroupTitle": "یخچال ساید پاکشوما"
+},
+{
+"groupCode": 104,
+"groupTitle": "یخچال و فریزر پاکشوما",
+"subGroupCode": 10403,
+"subGroupTitle": "فریزر بالای کمبی پاکشوما"
+},
+{
+"groupCode": 104,
+"groupTitle": "یخچال و فریزر پاکشوما",
+"subGroupCode": 10404,
+"subGroupTitle": "فریزر پایین کمبی پاکشوما"
+},
+{
+"groupCode": 104,
+"groupTitle": "یخچال و فریزر پاکشوما",
+"subGroupCode": 10405,
+"subGroupTitle": "فریزر دوقلو پاکشوما"
+},
+{
+"groupCode": 104,
+"groupTitle": "یخچال و فریزر پاکشوما",
+"subGroupCode": 10406,
+"subGroupTitle": "یخچال دوقلو پاکشوما"
+},
+{
+"groupCode": 104,
+"groupTitle": "یخچال و فریزر پاکشوما",
+"subGroupCode": 10407,
+"subGroupTitle": "یخچال و فریزر 4 درب پاکشوما"
+},
+{
+"groupCode": 201,
+"groupTitle": "لباسشویی کرال",
+"subGroupCode": 20101,
+"subGroupTitle": "لباسشویی اتومات کرال"
+},
+{
+"groupCode": 201,
+"groupTitle": "لباسشویی کرال",
+"subGroupCode": 20102,
+"subGroupTitle": "لباسشویی دوقلو کرال"
+},
+{
+"groupCode": 201,
+"groupTitle": "لباسشویی کرال",
+"subGroupCode": 20103,
+"subGroupTitle": "لباسشویی درب از بالا کرال"
+},
+{
+"groupCode": 201,
+"groupTitle": "لباسشویی کرال",
+"subGroupCode": 20104,
+"subGroupTitle": "لباسشویی اتومات فایتر کرال"
+},
+{
+"groupCode": 202,
+"groupTitle": "ظرفشویی کرال",
+"subGroupCode": 20201,
+"subGroupTitle": "ظرفشویی ایستاده کرال"
+},
+{
+"groupCode": 202,
+"groupTitle": "ظرفشویی کرال",
+"subGroupCode": 20202,
+"subGroupTitle": "ظرفشویی رومیزی کرال"
+},
+{
+"groupCode": 203,
+"groupTitle": "جارو کرال",
+"subGroupCode": 20301,
+"subGroupTitle": "جارو شارژی کرال"
+},
+{
+"groupCode": 203,
+"groupTitle": "جارو کرال",
+"subGroupCode": 20302,
+"subGroupTitle": "جارو برقی کرال"
+},
+{
+"groupCode": 204,
+"groupTitle": "یخچال کرال",
+"subGroupCode": 20401,
+"subGroupTitle": "یخچال ساید کرال"
+},
+{
+"groupCode": 204,
+"groupTitle": "یخچال کرال",
+"subGroupCode": 20402,
+"subGroupTitle": "یخچال و فریزر 4 درب کرال"
+},
+{
+"groupCode": 204,
+"groupTitle": "یخچال کرال",
+"subGroupCode": 20403,
+"subGroupTitle": "یخچال دوقلو کرال"
+},
+{
+"groupCode": 204,
+"groupTitle": "یخچال کرال",
+"subGroupCode": 20404,
+"subGroupTitle": "فریرز دوقلو کرال"
+},
+{
+"groupCode": 204,
+"groupTitle": "یخچال کرال",
+"subGroupCode": 20405,
+"subGroupTitle": "فریزر پایین کمبی کرال"
+},
+{
+"groupCode": 204,
+"groupTitle": "یخچال کرال",
+"subGroupCode": 20406,
+"subGroupTitle": "فریزر بالای کمبی کرال"
+},
+{
+"groupCode": 301,
+"groupTitle": "لباسشویی کروپ",
+"subGroupCode": 30101,
+"subGroupTitle": "لباسشویی اتومات کروپ"
+},
+{
+"groupCode": 301,
+"groupTitle": "لباسشویی کروپ",
+"subGroupCode": 30102,
+"subGroupTitle": "لباسشویی دوقلو کروپ"
+},
+{
+"groupCode": 301,
+"groupTitle": "لباسشویی کروپ",
+"subGroupCode": 30103,
+"subGroupTitle": "لباسشویی درب از بالا کروپ"
+},
+{
+"groupCode": 301,
+"groupTitle": "لباسشویی کروپ",
+"subGroupCode": 30104,
+"subGroupTitle": "لباسشویی اتومات فایتر کروپ"
+},
+{
+"groupCode": 302,
+"groupTitle": "ظرفشویی کروپ",
+"subGroupCode": 30201,
+"subGroupTitle": "ظرفشویی ایستاده کروپ"
+},
+{
+"groupCode": 302,
+"groupTitle": "ظرفشویی کروپ",
+"subGroupCode": 30202,
+"subGroupTitle": "ظرفشویی رومیزی کروپ"
+},
+{
+"groupCode": 303,
+"groupTitle": "جارو کروپ",
+"subGroupCode": null,
+"subGroupTitle": null
+},
+{
+"groupCode": 304,
+"groupTitle": "یخچال و فریزر کروپ",
+"subGroupCode": 30401,
+"subGroupTitle": "یخچال و فریزر ساید کروپ"
+},
+{
+"groupCode": 304,
+"groupTitle": "یخچال و فریزر کروپ",
+"subGroupCode": 30402,
+"subGroupTitle": "یخچال کمبی کروپ"
+},
+{
+"groupCode": 304,
+"groupTitle": "یخچال و فریزر کروپ",
+"subGroupCode": 30403,
+"subGroupTitle": "فریزر بالای کمبی کروپ"
+},
+{
+"groupCode": 304,
+"groupTitle": "یخچال و فریزر کروپ",
+"subGroupCode": 30404,
+"subGroupTitle": "فریزر پایین کمبی کروپ"
+},
+{
+"groupCode": 304,
+"groupTitle": "یخچال و فریزر کروپ",
+"subGroupCode": 30405,
+"subGroupTitle": "فریزر دوقلو کروپ"
+},
+{
+"groupCode": 304,
+"groupTitle": "یخچال و فریزر کروپ",
+"subGroupCode": 30406,
+"subGroupTitle": "یخچال دوقلو کروپ"
+},
+{
+"groupCode": 304,
+"groupTitle": "یخچال و فریزر کروپ",
+"subGroupCode": 30407,
+"subGroupTitle": "یخچال و فریزر 4 درب کروپ"
+},
+{
+"groupCode": 401,
+"groupTitle": "لباسشویی میدیا",
+"subGroupCode": 40101,
+"subGroupTitle": "لباسشویی اتومات میدیا"
+},
+{
+"groupCode": 401,
+"groupTitle": "لباسشویی میدیا",
+"subGroupCode": 40102,
+"subGroupTitle": "لیاسشویی دوقلو میدیا"
+},
+{
+"groupCode": 401,
+"groupTitle": "لباسشویی میدیا",
+"subGroupCode": 40103,
+"subGroupTitle": "لباسشویی درب از بالا میدیا"
+},
+{
+"groupCode": 401,
+"groupTitle": "لباسشویی میدیا",
+"subGroupCode": 40104,
+"subGroupTitle": "لباسشویی اتومات فایتر میدیا"
+},
+{
+"groupCode": 402,
+"groupTitle": "ظرفشویی میدیا",
+"subGroupCode": 40201,
+"subGroupTitle": "ظرفشویی ایستاده میدیا"
+},
+{
+"groupCode": 402,
+"groupTitle": "ظرفشویی میدیا",
+"subGroupCode": 40202,
+"subGroupTitle": "ظرفشویی رومیزی میدیا"
+},
+{
+"groupCode": 403,
+"groupTitle": "جارو میدیا",
+"subGroupCode": null,
+"subGroupTitle": null
+},
+{
+"groupCode": 404,
+"groupTitle": "یخچال و فریزر مدیا",
+"subGroupCode": 40401,
+"subGroupTitle": "یخچال و فریزر ساید مدیا"
+},
+{
+"groupCode": 501,
+"groupTitle": "لباسشویی جنرال",
+"subGroupCode": 50101,
+"subGroupTitle": "لباسشویی اتومات جنرال"
+},
+{
+"groupCode": 501,
+"groupTitle": "لباسشویی جنرال",
+"subGroupCode": 50102,
+"subGroupTitle": "لباسشویی دوقلو جنرال"
+},
+{
+"groupCode": 501,
+"groupTitle": "لباسشویی جنرال",
+"subGroupCode": 50103,
+"subGroupTitle": "لباسشویی درب از بالا جنرال"
+},
+{
+"groupCode": 501,
+"groupTitle": "لباسشویی جنرال",
+"subGroupCode": 50104,
+"subGroupTitle": "لباسشویی فایتر جنرال"
+},
+{
+"groupCode": 502,
+"groupTitle": "ظرفشویی جنرال",
+"subGroupCode": 50201,
+"subGroupTitle": "ظرفشویی ایستاده جنرال"
+},
+{
+"groupCode": 502,
+"groupTitle": "ظرفشویی جنرال",
+"subGroupCode": 50202,
+"subGroupTitle": "ظرفشویی رومیزی جنرال"
+},
+{
+"groupCode": 503,
+"groupTitle": "جارو جنرال",
+"subGroupCode": null,
+"subGroupTitle": null
+},
+{
+"groupCode": 504,
+"groupTitle": "یخچال و فریزر جنرال",
+"subGroupCode": null,
+"subGroupTitle": null
+},
+{
+"groupCode": 601,
+"groupTitle": "لباسشویی کندی",
+"subGroupCode": 60101,
+"subGroupTitle": "لباسشویی اتومات کندی"
+},
+{
+"groupCode": 601,
+"groupTitle": "لباسشویی کندی",
+"subGroupCode": 60102,
+"subGroupTitle": "لباسشویی دوقلو کندی"
+},
+{
+"groupCode": 601,
+"groupTitle": "لباسشویی کندی",
+"subGroupCode": 60103,
+"subGroupTitle": "لباسشویی درب از بالا کندی"
+},
+{
+"groupCode": 601,
+"groupTitle": "لباسشویی کندی",
+"subGroupCode": 60104,
+"subGroupTitle": "لباسشویی اتومات فایتر کندی"
+},
+{
+"groupCode": 602,
+"groupTitle": "ظرفشویی کندی",
+"subGroupCode": 60201,
+"subGroupTitle": "ظرفشویی ایستاده کندی"
+},
+{
+"groupCode": 602,
+"groupTitle": "ظرفشویی کندی",
+"subGroupCode": 60202,
+"subGroupTitle": "ظرفشویی رومیزی کندی"
+},
+{
+"groupCode": 603,
+"groupTitle": "جارو کندی",
+"subGroupCode": 60301,
+"subGroupTitle": "جارو شارژی کندی"
+},
+{
+"groupCode": 603,
+"groupTitle": "جارو کندی",
+"subGroupCode": 60302,
+"subGroupTitle": "جارو برقی کندی"
+},
+{
+"groupCode": 604,
+"groupTitle": "یخچال و فریزر کندی",
+"subGroupCode": 60401,
+"subGroupTitle": "یخچال و فریزر ساید کندی"
+},
+{
+"groupCode": 604,
+"groupTitle": "یخچال و فریزر کندی",
+"subGroupCode": 60403,
+"subGroupTitle": "فریزر بالای کمبی کندی"
+},
+{
+"groupCode": 604,
+"groupTitle": "یخچال و فریزر کندی",
+"subGroupCode": 60404,
+"subGroupTitle": "فریزر پایین کمبی کندی"
+},
+{
+"groupCode": 604,
+"groupTitle": "یخچال و فریزر کندی",
+"subGroupCode": 60404,
+"subGroupTitle": "فریزر دوقلو کندی"
+},
+{
+"groupCode": 604,
+"groupTitle": "یخچال و فریزر کندی",
+"subGroupCode": 60406,
+"subGroupTitle": "یخچال دوقلو کندی"
+},
+{
+"groupCode": 604,
+"groupTitle": "یخچال و فریزر کندی",
+"subGroupCode": 60407,
+"subGroupTitle": "یخچال و فریزر 4 درب کندی"
+},
+{
+"groupCode": 701,
+"groupTitle": "لباسشویی زیرووات",
+"subGroupCode": 70101,
+"subGroupTitle": "لباسشویی اتومات زیرووات"
+},
+{
+"groupCode": 701,
+"groupTitle": "لباسشویی زیرووات",
+"subGroupCode": 70102,
+"subGroupTitle": "لباسشویی دوقلو زیرووات"
+},
+{
+"groupCode": 701,
+"groupTitle": "لباسشویی زیرووات",
+"subGroupCode": 70103,
+"subGroupTitle": "لباسشویی درب از بالا زیرووات"
+},
+{
+"groupCode": 701,
+"groupTitle": "لباسشویی زیرووات",
+"subGroupCode": 70104,
+"subGroupTitle": "لباسشویی اتومات فایتر زیرووات"
+},
+{
+"groupCode": 702,
+"groupTitle": "ظرفشویی زیرووات",
+"subGroupCode": 70201,
+"subGroupTitle": "ظرفشویی ایستاده زیرووات"
+},
+{
+"groupCode": 702,
+"groupTitle": "ظرفشویی زیرووات",
+"subGroupCode": 70202,
+"subGroupTitle": "ظرفشویی رومیزی زیرووات"
+},
+{
+"groupCode": 703,
+"groupTitle": "جارو زیرووات",
+"subGroupCode": 70301,
+"subGroupTitle": "جارو شارژی زیرووات"
+},
+{
+"groupCode": 703,
+"groupTitle": "جارو زیرووات",
+"subGroupCode": 70302,
+"subGroupTitle": "جارو برقی زیرووات"
+},
+{
+"groupCode": 704,
+"groupTitle": "یخچال و فریزر زیرووات",
+"subGroupCode": 70401,
+"subGroupTitle": "یخچال و فریزر ساید زیرووات"
+},
+{
+"groupCode": 704,
+"groupTitle": "یخچال و فریزر زیرووات",
+"subGroupCode": 70403,
+"subGroupTitle": "فریزر بالای کمبی زیرووات"
+},
+{
+"groupCode": 704,
+"groupTitle": "یخچال و فریزر زیرووات",
+"subGroupCode": 70404,
+"subGroupTitle": "فریزر پایین کمبی زیرووات"
+},
+{
+"groupCode": 704,
+"groupTitle": "یخچال و فریزر زیرووات",
+"subGroupCode": 70405,
+"subGroupTitle": "فریزر دوقلو زیرووات"
+},
+{
+"groupCode": 704,
+"groupTitle": "یخچال و فریزر زیرووات",
+"subGroupCode": 70406,
+"subGroupTitle": "یخچال دوقلو زیرووات"
+},
+{
+"groupCode": 704,
+"groupTitle": "یخچال و فریزر زیرووات",
+"subGroupCode": 70407,
+"subGroupTitle": "یخچال و فریزر 4 درب زیرووات"
+},
+{
+"groupCode": 801,
+"groupTitle": "لباسشویی",
+"subGroupCode": 80101,
+"subGroupTitle": "لباسشویی صادراتی اتومات"
+},
+{
+"groupCode": 801,
+"groupTitle": "لباسشویی",
+"subGroupCode": 80102,
+"subGroupTitle": "لباسشویی صادراتی دوقلو"
+},
+{
+"groupCode": 901,
+"groupTitle": "لباسشویی کنوود",
+"subGroupCode": 90101,
+"subGroupTitle": "لباسشویی اتومات کنوود"
+},
+{
+"groupCode": 901,
+"groupTitle": "لباسشویی کنوود",
+"subGroupCode": 90102,
+"subGroupTitle": "لباسشویی دوقلو کنوود"
+},
+{
+"groupCode": 901,
+"groupTitle": "لباسشویی کنوود",
+"subGroupCode": 90103,
+"subGroupTitle": "لباسشویی درب از بالا کنوود"
+},
+{
+"groupCode": 901,
+"groupTitle": "لباسشویی کنوود",
+"subGroupCode": 90104,
+"subGroupTitle": "لباسشویی اتومات فایتر کنوود"
+},
+{
+"groupCode": 902,
+"groupTitle": "ظرفشویی کنوود",
+"subGroupCode": 90201,
+"subGroupTitle": "ظرفشویی ایستاده کنوود"
+},
+{
+"groupCode": 902,
+"groupTitle": "ظرفشویی کنوود",
+"subGroupCode": 90202,
+"subGroupTitle": "ظرفشویی رومیزی کنوود"
+},
+{
+"groupCode": 903,
+"groupTitle": "جارو کنوود",
+"subGroupCode": 90301,
+"subGroupTitle": "جارو شارژی کنوود"
+},
+{
+"groupCode": 903,
+"groupTitle": "جارو کنوود",
+"subGroupCode": 90302,
+"subGroupTitle": "جارو برقی کنوود"
+},
+{
+"groupCode": 904,
+"groupTitle": "یخچال و فریزر کنوود",
+"subGroupCode": 90401,
+"subGroupTitle": "یخچال و فریزر ساید کنوود"
+},
+{
+"groupCode": 904,
+"groupTitle": "یخچال و فریزر کنوود",
+"subGroupCode": 90403,
+"subGroupTitle": "فریزر بالای کمبی کنوود"
+},
+{
+"groupCode": 904,
+"groupTitle": "یخچال و فریزر کنوود",
+"subGroupCode": 90404,
+"subGroupTitle": "فریزر پایین کمبی کنوود"
+},
+{
+"groupCode": 904,
+"groupTitle": "یخچال و فریزر کنوود",
+"subGroupCode": 90405,
+"subGroupTitle": "فریزر دوقلو کنوود"
+},
+{
+"groupCode": 904,
+"groupTitle": "یخچال و فریزر کنوود",
+"subGroupCode": 90406,
+"subGroupTitle": "یخچال دوقلو کنوود"
+},
+{
+"groupCode": 904,
+"groupTitle": "یخچال و فریزر کنوود",
+"subGroupCode": 90407,
+"subGroupTitle": "یخچال و فریزر 4 درب کنوود"
+}
+]
