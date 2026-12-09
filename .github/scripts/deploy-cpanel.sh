@@ -78,5 +78,19 @@ mkdir -p tmp
 touch tmp/restart.txt
 REMOTE
 
+asset=$(sed -nE 's#.*src="(/assets/[^"]+\.js)".*#\1#p' client/dist/index.html)
+[[ $asset =~ ^/assets/[A-Za-z0-9._-]+\.js$ ]] || { echo "Frontend entry bundle not found" >&2; exit 1; }
+
 curl --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 4 --max-time 15 \
   https://www.barnoexpress.ir/api/health
+for attempt in {1..8}; do
+  if page=$(curl --fail --silent --show-error --max-time 15 "https://www.barnoexpress.ir/?deploy=${asset##*/}") &&
+    [[ $page == *"$asset"* ]]; then
+    echo
+    echo "Production is serving $asset"
+    exit 0
+  fi
+  sleep 4
+done
+echo "The homepage did not reference the newly deployed bundle." >&2
+exit 1
