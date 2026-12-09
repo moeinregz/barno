@@ -184,24 +184,20 @@
   width: min(100%, calc(100vw - 3rem));
   padding: 0.3rem;
 }
-.recipient-table-scroll {
-  overflow-x: auto;
-  @apply rounded-md border border-line-strong bg-white;
-}
 .recipient-fields {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  @apply rounded-md border border-line-strong bg-line;
 }
 .recipient-field {
-  min-width: 6rem;
+  flex: 1 1 6rem;
+  min-width: 0;
+  max-width: 100%;
   padding: 0.23rem 0.4rem;
-  vertical-align: middle;
-  @apply border-b border-e border-line;
+  @apply bg-white;
 }
-.recipient-fields tr:last-child .recipient-field { border-bottom: 0; }
-.recipient-fields td:last-child { border-inline-end: 0; }
-.recipient-field-wide { min-width: 10rem; }
+.recipient-field-wide { flex-basis: 10rem; }
 .recipient-label {
   @apply text-[10px] font-medium leading-4 text-ink-soft;
 }
@@ -217,13 +213,13 @@
   font-size: 0.75rem;
   line-height: 1.35;
 }
-.recipient-value [dir="ltr"].flex { gap: 0.15rem; }
+.recipient-value [dir="ltr"].flex { flex-wrap: wrap; gap: 0.15rem; }
 .recipient-value select[aria-label] { padding-inline: 0.2rem !important; }
 .recipient-inline {
-  @apply flex w-max items-center gap-1.5 whitespace-nowrap;
+  @apply flex min-w-0 flex-wrap items-center gap-1.5;
 }
 .recipient-actions {
-  @apply mt-1 flex items-center gap-1.5 overflow-x-auto px-0.5 whitespace-nowrap;
+  @apply mt-1 flex flex-wrap items-center gap-1.5 px-0.5;
 }
 .recipient-actions > * { flex-shrink: 0; }
 .warehouse-filters .input {
