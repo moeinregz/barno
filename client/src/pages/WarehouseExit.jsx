@@ -1,0 +1,327 @@
+import { useEffect, useRef, useState, useCallback } from "react";
+import { Link } from "react-router-dom";
+import { Printer, ArrowRight, Save, Pencil, ChevronRight, ChevronLeft, Wand2 } from "lucide-react";
+import Layout from "../components/Layout";
+import api from "../api/axios";
+import { useAuth } from "../context/AuthContext";
+import { formatDate } from "../stages";
+import { PRINT_FIELD_LABELS } from "../printFields";
+import ParcelFormModal from "../components/ParcelFormModal";
+import { useLiveRefresh } from "../hooks/useLiveRefresh";
+import { useSort, SortTh } from "../components/SortHeader";
+
+const PAGE_SIZE_OPTIONS = [50, 100, 200];
+
+// انبار تخلیه بار با همین قالب روی مرسوله ذخیره می‌شود (مثل مسیریاب خودکار).
+const hubLabel = (w) => `${w.province} - ${w.city}`;
+
+export default function WarehouseExit() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [loading, setLoading] = useState(true);
+  const [sortBy, setSortBy] = useState("createdAt"); // createdAt | dispatchDate | senderName (مرتب‌سازی سمت سرور)
+  const [search, setSearch] = useState("");
+  const [city, setCity] = useState("");
+  const [carrierName, setCarrierName] = useState("");
+  const [onlyNoHub, setOnlyNoHub] = useState(false);
+  const [warehouses, setWarehouses] = useState([]); // انبارهای تخلیه بار برای انتخاب
+  const [savingHubId, setSavingHubId] = useState(null);
+  const [autoFilling, setAutoFilling] = useState(false);
+  const [autoFillMsg, setAutoFillMsg] = useState("");
+  const [defaultCarrierName, setDefaultCarrierName] = useState("");
+  const [savingDefault, setSavingDefault] = useState(false);
+  const [editingParcel, setEditingParcel] = useState(null);
+
+  useEffect(() => {
+    api
+      .get("/warehouses/default-carrier-name")
+      .then(({ data }) => setDefaultCarrierName(data.defaultCarrierName || ""))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    api
+      .get("/warehouses")
+      .then(({ data }) => setWarehouses(data.warehouses || []))
+      .catch(() => {});
+  }, []);
+
+  async function saveDefaultCarrierName() {
+    setSavingDefault(true);
+    try {
+      await api.put("/warehouses/default-carrier-name", { defaultCarrierName });
+    } catch (err) {
+      alert(err.response?.data?.error || "ذخیره ناموفق بود.");
+    } finally {
+      setSavingDefault(false);
+    }
+  }
+
+  // همه‌ی مرسوله‌ها (گیرنده‌های فاکتورها) از همان لحظه‌ی ثبت فاکتور در این لیست
+  // هستند؛ هیچ شرطی (باربری / شماره رسید / تاریخ ارسال) مانع نمی‌شود. تاریخ
+  // ارسال و بقیه‌ی مقدارها وقتی در دیتابیس فاکس‌پرو ثبت شوند، با sync خودکار
+  // اضافه می‌شوند.
+  const load = useCallback(
+    async ({ silent } = {}) => {
+      if (!silent) setLoading(true);
+      try {
+        const { data } = await api.get("/parcels", {
+          params: {
+            page,
+            pageSize,
+            sort: sortBy,
+            search: search || undefined,
+            city: city || undefined,
+            carrierName: carrierName || undefined,
+            noHub: onlyNoHub ? "true" : undefined,
+          },
+        });
+        setItems(data.items);
+        setTotal(data.total);
+        setTotalPages(data.totalPages || 1);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [page, pageSize, sortBy, search, city, carrierName, onlyNoHub]
+  );
+
+  // با عوض‌شدن فیلترها به صفحه‌ی اول برگرد.
+  useEffect(() => {
+    setPage(1);
+  }, [pageSize, sortBy, search, city, carrierName, onlyNoHub]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // بلادرنگ: با هر تغییر مرتبط در سیستم، بدون رفرش و بدون چشمک‌زدن به‌روز می‌شود.
+  useLiveRefresh(["parcels", "invoices"], () => load({ silent: true }));
+
+  // پیدا کردن خودکار نزدیک‌ترین انبار برای ردیف‌هایی که هنوز خالی‌اند (هر بار تا ۱۰۰ تا).
+  async function autoFillEmpty() {
+    setAutoFilling(true);
+    setAutoFillMsg("");
+    try {
+      const { data } = await api.post("/parcels/auto-hub", { limit: 100 });
+      setAutoFillMsg(
+        data.checked === 0
+          ? "مرسوله‌ی خالی‌ای که شهر یا آدرس داشته باشد باقی نمانده."
+          : `${data.filled.toLocaleString("en-US")} مرسوله پر شد` +
+              (data.failed ? `، ${data.failed.toLocaleString("en-US")} مورد پیدا نشد` : "") +
+              (data.remaining ? `؛ ${data.remaining.toLocaleString("en-US")} مورد خالی دیگر مانده (دوباره بزنید).` : ".")
+      );
+      await load({ silent: true });
+    } catch (err) {
+      setAutoFillMsg(err.response?.data?.error || "پر کردن خودکار ناموفق بود.");
+    } finally {
+      setAutoFilling(false);
+    }
+  }
+
+  // انبار تخلیه بار خودکار تعیین می‌شود: هر وقت لیست ردیفِ خالی (با شهر یا آدرس) داشته باشد، یک‌بار خودکار پر می‌شود.
+  const autoTried = useRef(false);
+  useEffect(() => {
+    if (loading || autoFilling) return;
+    const needs = items.some((p) => !p.destinationHub && (p.receiverCity || p.receiverAddress));
+    if (!needs) { autoTried.current = false; return; }
+    if (autoTried.current) return;
+    autoTried.current = true;
+    autoFillEmpty();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, loading]);
+
+  // انتخاب انبار تخلیه بار برای یک مرسوله (فقط ادمین)؛ خالی = برداشتن انتخاب.
+  async function changeHub(parcel, value) {
+    setSavingHubId(parcel.id);
+    try {
+      await api.put(`/parcels/${parcel.id}`, { destinationHub: value || null });
+      setItems((list) => list.map((p) => (p.id === parcel.id ? { ...p, destinationHub: value || null } : p)));
+    } catch (err) {
+      alert(err.response?.data?.error || "ذخیره‌ی انبار تخلیه بار ناموفق بود.");
+    } finally {
+      setSavingHubId(null);
+    }
+  }
+
+  const warehouseOptions = warehouses.map(hubLabel);
+  // مرتب‌سازی با کلیک روی سرستون (روی ردیف‌های همین صفحه)؛ انتخاب «مرتب‌سازی» بالا همچنان سمت سرور است.
+  const { sorted, sort, onSort } = useSort(items, {
+    sender: (p) => p.invoice?.senderName, date: (p) => p.invoice?.registeredAt || p.createdAt, invoice: (p) => p.invoice?.invoiceNumber, track: (p) => p.trackingCode,
+    name: (p) => p.receiverName, city: (p) => p.receiverCity, carrier: (p) => p.carrierName, address: (p) => p.receiverAddress, hub: (p) => p.destinationHub,
+  });
+
+  return (
+    <Layout>
+      <div className="flex items-center justify-between mb-6 print:hidden">
+        <div>
+          <Link to="/dashboard" className="inline-flex items-center gap-1.5 text-sm text-ink-soft hover:text-navy mb-2">
+            <ArrowRight size={16} /> بازگشت به داشبورد
+          </Link>
+          <h1 className="text-2xl font-extrabold text-navy">رسید خروج از انبار</h1>
+        </div>
+        <button onClick={() => window.print()} className="btn-primary">
+          <Printer size={16} /> چاپ رسید
+        </button>
+      </div>
+
+      <div className="card p-4 mb-4 flex flex-wrap gap-3 items-center print:hidden">
+        <input className="input w-auto min-w-[220px]" placeholder="جستجو: شماره فاکتور، کد رهگیری، نام یا شماره گیرنده" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select className="input w-auto" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+          <option value="createdAt">مرتب‌سازی: جدیدترین ثبت</option>
+          <option value="dispatchDate">مرتب‌سازی: تاریخ ارسال</option>
+          <option value="senderName">مرتب‌سازی: فرستنده</option>
+        </select>
+        <input className="input w-auto min-w-[160px]" placeholder="فیلتر بر اساس شهر مقصد" value={city} onChange={(e) => setCity(e.target.value)} />
+        <input className="input w-auto min-w-[160px]" placeholder="فیلتر بر اساس باربری" value={carrierName} onChange={(e) => setCarrierName(e.target.value)} />
+        <label className="flex items-center gap-2 text-sm text-navy cursor-pointer">
+          <input type="checkbox" className="h-4 w-4 accent-brand" checked={onlyNoHub} onChange={(e) => setOnlyNoHub(e.target.checked)} />
+          فقط بدون انبار تخلیه بار
+        </label>
+        {isAdmin && (
+          <button type="button" onClick={autoFillEmpty} disabled={autoFilling} className="btn-ghost border border-line disabled:opacity-50" title="برای ردیف‌های خالی، نزدیک‌ترین انبار را از روی شهر و آدرس گیرنده پیدا و پر می‌کند">
+            <Wand2 size={15} /> {autoFilling ? "در حال پیدا کردن..." : "پیدا کردن خودکار انبار برای خالی‌ها"}
+          </button>
+        )}
+        {autoFillMsg && <span className="text-xs text-navy font-bold">{autoFillMsg}</span>}
+        <p className="text-xs text-ink-soft w-full">
+          همه‌ی گیرنده‌های فاکتورها از لحظه‌ی ثبت در این لیست‌اند. تاریخ ارسال و نام باربری هر وقت در دیتابیس ثبت شد، خودکار اینجا اضافه می‌شود. نزدیک‌ترین انبار تخلیه بار موقع ثبت گیرنده خودکار پیدا و نوشته می‌شود؛ هر وقت خواستید از لیست عوضش کنید.
+        </p>
+      </div>
+
+      {isAdmin && (
+        <div className="card p-4 mb-4 flex flex-wrap gap-2 items-center print:hidden">
+          <label className="label !mb-0 shrink-0">نام باربری پیش‌فرض</label>
+          <input
+            className="input w-auto min-w-[200px]"
+            placeholder="مثلاً باربری ایران‌پیک"
+            value={defaultCarrierName}
+            onChange={(e) => setDefaultCarrierName(e.target.value)}
+          />
+          <button onClick={saveDefaultCarrierName} disabled={savingDefault} className="btn-secondary text-xs">
+            <Save size={14} /> ذخیره
+          </button>
+          <p className="text-[11px] text-ink-soft w-full">
+            وقتی مرسوله‌ای بدون نام باربری ثبت می‌شود، همین مقدار جایش پر می‌شود؛ برای یک مرسوله‌ی خاص همیشه می‌توانید از فرم ویرایش مرسوله مقدار متفاوتی برایش بگذارید.
+          </p>
+        </div>
+      )}
+
+      <div className="card p-6 overflow-x-auto print:shadow-none print:border-0">
+        <h2 className="font-bold text-navy mb-1 hidden print:block">رسید خروج از انبار</h2>
+        <p className="text-xs text-ink-soft mb-4 hidden print:block">تاریخ چاپ: {formatDate(new Date())}</p>
+
+        {loading ? (
+          <p className="text-ink-soft text-sm">در حال بارگذاری...</p>
+        ) : (
+          <table className="w-full text-sm border-collapse">
+            <thead>
+              <tr className="border-b-2 border-navy text-right">
+                <SortTh id="sender" sort={sort} onSort={onSort} className="py-2 px-2">فرستنده</SortTh>
+                <SortTh id="date" sort={sort} onSort={onSort} className="py-2 px-2">تاریخ ثبت</SortTh>
+                <SortTh id="invoice" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.invoiceNumber}</SortTh>
+                <SortTh id="track" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.trackingCode}</SortTh>
+                <SortTh id="name" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.receiverName}</SortTh>
+                <SortTh id="city" sort={sort} onSort={onSort} className="py-2 px-2">مقصد</SortTh>
+                <SortTh id="carrier" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.carrierName}</SortTh>
+                <SortTh id="address" sort={sort} onSort={onSort} className="py-2 px-2">آدرس کامل گیرنده</SortTh>
+                <SortTh id="hub" sort={sort} onSort={onSort} className="py-2 px-2">انبار تخلیه بار</SortTh>
+                <th className="py-2 px-2 print:hidden"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((p) => {
+                const hasCustom = p.destinationHub && !warehouseOptions.includes(p.destinationHub);
+                return [
+                  <tr key={p.id} className="border-b border-line align-top hover:bg-accent-soft/60">
+                    <td className="py-2 px-2">{p.invoice?.senderName || "—"}</td>
+                    <td className="py-2 px-2 whitespace-nowrap">{formatDate(p.invoice?.registeredAt || p.createdAt) || "—"}</td>
+                    <td className="py-2 px-2 whitespace-nowrap">{p.invoice?.invoiceNumber || "—"}</td>
+                    <td className="py-2 px-2 whitespace-nowrap tracking-code">{p.trackingCode || "—"}</td>
+                    <td className="py-2 px-2">{p.receiverName || "—"}</td>
+                    <td className="py-2 px-2">{p.receiverCity || "—"}</td>
+                    <td className="py-2 px-2">{p.carrierName || "—"}</td>
+                    <td className="py-2 px-2 min-w-[240px] max-w-[360px] leading-6">{p.receiverAddress || "—"}</td>
+                    <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
+                      {isAdmin ? (
+                        <>
+                          <select
+                            className="input !py-1.5 text-xs min-w-[170px] print:hidden"
+                            value={p.destinationHub || ""}
+                            disabled={savingHubId === p.id}
+                            onChange={(e) => changeHub(p, e.target.value)}
+                          >
+                            <option value="">{autoFilling && !p.destinationHub ? "در حال تعیین خودکار..." : "— انتخاب نشده —"}</option>
+                            {hasCustom && <option value={p.destinationHub}>{p.destinationHub}</option>}
+                            {warehouseOptions.map((label) => (
+                              <option key={label} value={label}>{label}</option>
+                            ))}
+                          </select>
+                          <span className="hidden print:inline">{p.destinationHub || "—"}</span>
+                        </>
+                      ) : (
+                        <span className="font-bold text-navy">{p.destinationHub || (autoFilling ? "در حال تعیین..." : "—")}</span>
+                      )}
+                    </td>
+                    <td className="py-2 px-2 print:hidden whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      {isAdmin && (
+                        <button onClick={() => setEditingParcel(p)} className="text-ink-soft hover:text-navy" title="ویرایش این رسید">
+                          <Pencil size={15} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>,
+                ];
+              })}
+              {sorted.length === 0 && (
+                <tr>
+                  <td colSpan={10} className="py-8 text-center text-ink-soft">
+                    مرسوله‌ای با این فیلتر پیدا نشد.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+
+        {!loading && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm print:hidden">
+            <p className="text-ink-soft">
+              {total.toLocaleString("en-US")} مرسوله · صفحه {page.toLocaleString("en-US")} از {totalPages.toLocaleString("en-US")}
+            </p>
+            <div className="flex items-center gap-2">
+              <select className="input !w-auto !py-1.5 text-xs" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
+                {PAGE_SIZE_OPTIONS.map((n) => (
+                  <option key={n} value={n}>{n.toLocaleString("en-US")} در صفحه</option>
+                ))}
+              </select>
+              <button className="btn-ghost border border-line !py-1.5" disabled={page <= 1} onClick={() => setPage((x) => x - 1)}>
+                <ChevronRight size={16} /> قبلی
+              </button>
+              <button className="btn-ghost border border-line !py-1.5" disabled={page >= totalPages} onClick={() => setPage((x) => x + 1)}>
+                بعدی <ChevronLeft size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {isAdmin && editingParcel && (
+        <ParcelFormModal
+          invoiceId={editingParcel.invoice?.id}
+          parcel={editingParcel}
+          onClose={() => setEditingParcel(null)}
+          onSaved={() => {
+            setEditingParcel(null);
+            load();
+          }}
+        />
+      )}
+    </Layout>
+  );
+}

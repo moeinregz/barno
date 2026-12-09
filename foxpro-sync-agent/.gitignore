@@ -1,0 +1,5 @@
+node_modules/
+.env
+state.json
+companies-cache.json
+new-company-logins.csv

@@ -1,0 +1,50 @@
+[
+ {
+  "province": "اردبیل",
+  "city": "مشگین شهر",
+  "cityId": 602,
+  "pakshomaCity": "مشکین شهر"
+ },
+ {
+  "province": "اصفهان",
+  "city": "بوئین میاندشت",
+  "cityId": 627,
+  "pakshomaCity": "بویین و میاندشت"
+ },
+ {
+  "province": "خراسان جنوبی",
+  "city": "قائن",
+  "cityId": 874,
+  "pakshomaCity": "قائنات"
+ },
+ {
+  "province": "آذربایجان غربی",
+  "city": "قره ضیاءالدین",
+  "cityId": 559,
+  "pakshomaCity": "قره ضیاالدین"
+ },
+ {
+  "province": "ایلام",
+  "city": "ایوان غرب",
+  "cityId": 1171,
+  "pakshomaCity": "ایوان"
+ },
+ {
+  "province": "فارس",
+  "city": "قیر کارزین",
+  "cityId": 1264,
+  "pakshomaCity": "قیروکارزین"
+ },
+ {
+  "province": "لرستان",
+  "city": "رومشگان",
+  "cityId": 1642,
+  "pakshomaCity": "رومشکان"
+ },
+ {
+  "province": "همدان",
+  "city": "درجزین",
+  "cityId": 1804,
+  "pakshomaCity": "قروه درجزین"
+ }
+]

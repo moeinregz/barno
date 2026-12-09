@@ -1,0 +1,261 @@
+const prisma = require("../config/prisma");
+const { invoiceTotals } = require("../utils/invoiceTotals");
+
+// طلب و بدهی مشتریان (فرستندگان)، باربری‌ها و تخلیه بارها.
+//  مشتری:   «پرداختی/سفارش» = جمع فاکتورهای تاییدشده‌ی فرستنده در بازه (خودکار) + سفارش دستی؛
+//           «دریافتی» = دریافت‌ها − پرداخت‌ها ؛ طلب بارنو = پرداختی/سفارش − دریافتی (مثبت)، بدهی بارنو = قدر مطلق منفی.
+//  باربری/تخلیه بار: «دریافت/سفارش» = بدهی سفارش‌ها (ثبت دستی)، «پرداخت» = پرداخت‌ها − دریافت‌ها ؛
+//           مانده بدهی = دریافت/سفارش − پرداخت (مثبت)، مانده طلب = قدر مطلق منفی.
+const KINDS = { customers: "CUSTOMER", carriers: "CARRIER", unloadings: "UNLOADING" };
+const ENTRY_TYPES = ["ACCRUAL", "RECEIPT", "PAYMENT"];
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const trim = (v) => String(v ?? "").trim();
+
+function range(q) {
+  const from = ISO.test(q.from || "") ? q.from : "0000-01-01";
+  const to = ISO.test(q.to || "") ? q.to : "9999-12-31";
+  return { from, to };
+}
+
+async function ledgerByParty(kind, from, to) {
+  const entries = await prisma.baseLedgerEntry.findMany({ where: { kind, entryDate: { gte: from, lte: to } } });
+  const map = new Map();
+  for (const e of entries) {
+    const m = map.get(e.partyKey) || { accrual: 0, receipt: 0, payment: 0, entries: 0 };
+    if (e.entryType === "ACCRUAL") m.accrual += e.amount;
+    else if (e.entryType === "RECEIPT") m.receipt += e.amount;
+    else m.payment += e.amount;
+    m.entries += 1;
+    map.set(e.partyKey, m);
+  }
+  return map;
+}
+
+// ---- ساخت ردیف‌ها ----
+async function customerRows(from, to) {
+  const [customers, ledger] = await Promise.all([
+    prisma.baseCustomer.findMany({ orderBy: { code: "asc" } }),
+    ledgerByParty("CUSTOMER", from, to),
+  ]);
+  // سفارش‌های خودکار از فاکتورها: بازه بر اساس تاریخ ثبت فاکتور (به وقت تهران، حدود روز).
+  const gteDate = new Date(`${from === "0000-01-01" ? "2000-01-01" : from}T00:00:00+03:30`);
+  const lteDate = new Date(`${to === "9999-12-31" ? "2999-12-31" : to}T23:59:59+03:30`);
+  const invoices = await prisma.invoice.findMany({
+    where: { approvalStatus: "APPROVED", registeredAt: { gte: gteDate, lte: lteDate } },
+    select: { senderName: true, parcels: true },
+  });
+  const auto = new Map();
+  for (const inv of invoices) {
+    const name = trim(inv.senderName);
+    if (!name) continue;
+    auto.set(name, (auto.get(name) || 0) + invoiceTotals(inv.parcels).totalAmount);
+  }
+  const used = new Set();
+  const rows = customers.map((c) => {
+    used.add(c.name.trim());
+    return { key: `c:${c.id}`, code: c.code, name: c.name, orderAuto: auto.get(c.name.trim()) || 0 };
+  });
+  for (const [name, total] of auto) {
+    if (!used.has(name)) rows.push({ key: `n:${name}`, code: "—", name, orderAuto: total });
+  }
+  return rows.map((r) => {
+    const l = ledger.get(r.key) || { accrual: 0, receipt: 0, payment: 0, entries: 0 };
+    const accrual = r.orderAuto + l.accrual;
+    const settled = l.receipt - l.payment;
+    const balance = accrual - settled;
+    return { key: r.key, code: r.code, name: r.name, accrual, autoAccrual: r.orderAuto, settled, claim: Math.max(balance, 0), debt: Math.max(-balance, 0), entries: l.entries };
+  });
+}
+
+async function carrierLikeRows(kind, from, to) {
+  const ledger = await ledgerByParty(kind, from, to);
+  const cities = await prisma.baseCity.findMany();
+  const cityCode = new Map(cities.map((c) => [c.name.trim(), c.code]));
+  let base;
+  if (kind === "CARRIER") {
+    const list = await prisma.baseCarrier.findMany({ orderBy: { code: "asc" } });
+    base = list.map((c) => ({ key: `k:${c.id}`, code: c.code, name: c.name, cityName: c.cityName, cityCode: cityCode.get(c.cityName.trim()) || "—" }));
+  } else {
+    const list = await prisma.baseUnloading.findMany({ orderBy: { id: "asc" } });
+    base = list.map((u) => ({
+      key: `u:${u.id}`, code: String(u.id), name: u.unloadCarrierName || u.originCarrier, unloadName: u.unloadName,
+      cityName: u.destCity, cityCode: cityCode.get(u.destCity.trim()) || "—",
+    }));
+  }
+  return base.map((r) => {
+    const l = ledger.get(r.key) || { accrual: 0, receipt: 0, payment: 0, entries: 0 };
+    const settled = l.payment - l.receipt;
+    const balance = l.accrual - settled;
+    return { ...r, accrual: l.accrual, settled, debt: Math.max(balance, 0), claim: Math.max(-balance, 0), entries: l.entries };
+  });
+}
+
+async function summary(req, res) {
+  const kind = KINDS[req.params.kind];
+  if (!kind) return res.status(404).json({ error: "نوع حساب نامعتبر است." });
+  try {
+    const { from, to } = range(req.query);
+    const rows = kind === "CUSTOMER" ? await customerRows(from, to) : await carrierLikeRows(kind, from, to);
+    const totals = rows.reduce((t, r) => ({
+      accrual: t.accrual + r.accrual, settled: t.settled + r.settled, claim: t.claim + r.claim, debt: t.debt + r.debt,
+    }), { accrual: 0, settled: 0, claim: 0, debt: 0 });
+    res.json({ rows, totals, from, to });
+  } catch (err) {
+    if (/does not exist|P2021|no such table/i.test(String(err?.message))) {
+      return res.status(500).json({ error: "جدول دفتر مالی ساخته نشده؛ روی سرور «npx prisma db push» و «npx prisma generate» بزنید." });
+    }
+    console.error("finance summary:", err);
+    res.status(500).json({ error: "خطای سرور." });
+  }
+}
+
+async function listEntries(req, res) {
+  const kind = KINDS[req.params.kind];
+  const partyKey = trim(req.query.partyKey);
+  if (!kind || !partyKey) return res.status(400).json({ error: "حساب نامعتبر است." });
+  const { from, to } = range(req.query);
+  const receiptNo = trim(req.query.receiptNo);
+  const entries = await prisma.baseLedgerEntry.findMany({
+    where: { kind, partyKey, entryDate: { gte: from, lte: to }, ...(receiptNo ? { receiptNo: { contains: receiptNo } } : {}) },
+    orderBy: [{ entryDate: "desc" }, { id: "desc" }],
+    take: 500,
+  });
+  res.json({ entries });
+}
+
+async function addEntry(req, res) {
+  const kind = KINDS[req.params.kind];
+  const b = req.body || {};
+  const amount = Number(String(b.amount ?? "").replace(/[,\s]/g, ""));
+  if (!kind) return res.status(404).json({ error: "نوع حساب نامعتبر است." });
+  if (!trim(b.partyKey) || !trim(b.partyName)) return res.status(400).json({ error: "طرف حساب مشخص نیست." });
+  if (!ENTRY_TYPES.includes(b.entryType)) return res.status(400).json({ error: "نوع ثبت نامعتبر است." });
+  if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "مبلغ باید عددی بزرگ‌تر از صفر باشد." });
+  if (!ISO.test(trim(b.entryDate))) return res.status(400).json({ error: "تاریخ معتبر نیست." });
+  const entry = await prisma.baseLedgerEntry.create({
+    data: {
+      kind, partyKey: trim(b.partyKey).slice(0, 120), partyName: trim(b.partyName).slice(0, 300),
+      entryType: b.entryType, amount, entryDate: trim(b.entryDate), note: trim(b.note).slice(0, 2000) || null,
+      receiptNo: trim(b.receiptNo).slice(0, 60) || null, trackingCode: trim(b.trackingCode).slice(0, 60) || null,
+      createdByUserId: req.user?.id ?? null,
+    },
+  });
+  res.status(201).json({ entry });
+}
+
+async function removeEntry(req, res) {
+  try {
+    await prisma.baseLedgerEntry.delete({ where: { id: Number(req.params.id) } });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(err?.code === "P2025" ? 404 : 500).json({ error: "ردیف پیدا نشد." });
+  }
+}
+
+// فهرست سبک طرف‌حساب‌ها برای انتخابگر (صفحه‌ی «امور مالی»)
+async function parties(req, res) {
+  const kind = KINDS[req.params.kind];
+  if (!kind) return res.status(404).json({ error: "نوع حساب نامعتبر است." });
+  const out = [];
+  if (kind === "CUSTOMER") {
+    for (const c of await prisma.baseCustomer.findMany({ orderBy: { code: "asc" } })) out.push({ key: `c:${c.id}`, code: c.code, name: c.name });
+  } else if (kind === "CARRIER") {
+    for (const c of await prisma.baseCarrier.findMany({ orderBy: { code: "asc" } })) out.push({ key: `k:${c.id}`, code: c.code, name: `${c.name} - ${c.cityName}` });
+  } else {
+    for (const u of await prisma.baseUnloading.findMany({ orderBy: { id: "asc" } })) out.push({ key: `u:${u.id}`, code: String(u.id), name: `${u.unloadName} - ${u.destCity}` });
+  }
+  res.json({ parties: out });
+}
+
+// دفتر حساب: ردیف‌های بدهکار/بستانکار از دید بارنو با مانده‌ی جاری.
+//  مشتری: سفارش/فاکتور و پرداخت = بدهکار ؛ دریافت = بستانکار.   باربری/تخلیه بار: سفارش و دریافت = بستانکار ؛ پرداخت = بدهکار.
+const SIDE = {
+  CUSTOMER: { ACCRUAL: "debit", PAYMENT: "debit", RECEIPT: "credit" },
+  CARRIER: { ACCRUAL: "credit", RECEIPT: "credit", PAYMENT: "debit" },
+  UNLOADING: { ACCRUAL: "credit", RECEIPT: "credit", PAYMENT: "debit" },
+};
+const TYPE_TEXT = { ACCRUAL: "سفارش", RECEIPT: "دریافت", PAYMENT: "پرداخت" };
+const KIND_TEXT = { CUSTOMER: "مشتری", CARRIER: "باربری", UNLOADING: "تخلیه بار" };
+const tehranDay = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(d);
+
+async function ledger(req, res) {
+  try {
+    const q = req.query;
+    const { from, to } = range(q);
+    const kindParam = KINDS[q.kind] || null; // null = حساب کل (همه‌ی انواع)
+    const partyKey = trim(q.partyKey);
+    const where = { entryDate: { lte: to } };
+    if (kindParam) where.kind = kindParam;
+    if (partyKey) where.partyKey = partyKey;
+    const entries = await prisma.baseLedgerEntry.findMany({ where, orderBy: [{ entryDate: "asc" }, { id: "asc" }], take: 20000 });
+    const txs = entries.map((e) => ({
+      date: e.entryDate, docNo: e.receiptNo || `E${e.id}`, party: e.partyName, kind: KIND_TEXT[e.kind],
+      desc: `${TYPE_TEXT[e.entryType]}${e.note ? ` - ${e.note}` : ""}${e.trackingCode ? ` (رهگیری ${e.trackingCode})` : ""}`,
+      side: SIDE[e.kind][e.entryType], amount: e.amount, order: e.id,
+    }));
+
+    // فاکتورهای مشتریان (سفارش خودکار) = بدهکار
+    if (!kindParam || kindParam === "CUSTOMER") {
+      let name = null;
+      if (partyKey.startsWith("c:")) name = (await prisma.baseCustomer.findUnique({ where: { id: Number(partyKey.slice(2)) } }))?.name;
+      else if (partyKey.startsWith("n:")) name = partyKey.slice(2);
+      if (!partyKey || name) {
+        const invoices = await prisma.invoice.findMany({
+          where: { approvalStatus: "APPROVED", registeredAt: { lte: new Date(`${to}T23:59:59+03:30`) }, ...(name ? { senderName: name } : {}) },
+          select: { invoiceNumber: true, senderName: true, registeredAt: true, parcels: true },
+          take: 20000,
+        });
+        for (const inv of invoices) {
+          const amount = invoiceTotals(inv.parcels).totalAmount;
+          if (amount > 0) txs.push({ date: tehranDay(inv.registeredAt), docNo: String(inv.invoiceNumber), party: inv.senderName, kind: "مشتری", desc: "فاکتور حمل", side: "debit", amount, order: 0 });
+        }
+      }
+    }
+    txs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.order - b.order));
+
+    let open = 0;
+    const inRange = [];
+    for (const t of txs) {
+      const signed = t.side === "debit" ? t.amount : -t.amount;
+      if (t.date < from) open += signed;
+      else inRange.push({ ...t, signed });
+    }
+    let run = open;
+    for (const t of inRange) { run += t.signed; t.balance = run; }
+
+    const min = Number(q.minAmount) > 0 ? Number(q.minAmount) : 0;
+    const max = Number(q.maxAmount) > 0 ? Number(q.maxAmount) : Infinity;
+    const showDebit = q.showDebit !== "0";
+    const showCredit = q.showCredit !== "0";
+    let rows = inRange.filter((t) => (t.side === "debit" ? showDebit : showCredit) && t.amount >= min && t.amount <= max);
+    const sorters = {
+      "asc-credit": (a, b) => (a.side === "credit" ? a.amount : 0) - (b.side === "credit" ? b.amount : 0),
+      "desc-credit": (a, b) => (b.side === "credit" ? b.amount : 0) - (a.side === "credit" ? a.amount : 0),
+      "asc-debit": (a, b) => (a.side === "debit" ? a.amount : 0) - (b.side === "debit" ? b.amount : 0),
+      "desc-debit": (a, b) => (b.side === "debit" ? b.amount : 0) - (a.side === "debit" ? a.amount : 0),
+    };
+    if (sorters[q.order]) rows = [...rows].sort(sorters[q.order]);
+
+    const debit = rows.reduce((s, t) => s + (t.side === "debit" ? t.amount : 0), 0);
+    const credit = rows.reduce((s, t) => s + (t.side === "credit" ? t.amount : 0), 0);
+    const finalNet = open + debit - credit;
+    res.json({
+      opening: { debit: Math.max(open, 0), credit: Math.max(-open, 0) },
+      rows: rows.slice(0, 5000).map((t) => ({
+        date: t.date, docNo: t.docNo, party: t.party, kind: t.kind, desc: t.desc,
+        debit: t.side === "debit" ? t.amount : 0, credit: t.side === "credit" ? t.amount : 0, balance: t.balance,
+      })),
+      truncated: rows.length > 5000,
+      totals: { debit, credit },
+      final: { debit: Math.max(finalNet, 0), credit: Math.max(-finalNet, 0) },
+      from, to,
+    });
+  } catch (err) {
+    console.error("finance ledger:", err);
+    res.status(500).json({ error: "خطای سرور (آیا prisma db push و generate زده شده؟)." });
+  }
+}
+
+module.exports = { summary, listEntries, addEntry, removeEntry, parties, ledger };

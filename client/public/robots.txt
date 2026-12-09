@@ -1,0 +1,23 @@
+# barnoexpress.ir - robots.txt
+# صفحات معرفی/محتوایی (صفحه اصلی، خدمات، مقالات، رهگیری عمومی) برای موتورهای
+# جستجو باز هستند. بخش‌های داخلی پنل (نیازمند ورود) بسته شده‌اند چون محتوای
+# یکتا/قابل ایندکس ندارند و فقط بودجه‌ی خزش (crawl budget) را هدر می‌دهند.
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /forgot-password
+Disallow: /dashboard
+Disallow: /invoices
+Disallow: /parcels
+Disallow: /payment-requests
+Disallow: /my-requests
+Disallow: /warehouse-exit
+Disallow: /tickets
+Disallow: /fund
+Disallow: /partners
+Disallow: /employees
+Disallow: /leads
+Disallow: /warehouses
+Disallow: /driver
+
+Sitemap: https://www.barnoexpress.ir/sitemap.xml

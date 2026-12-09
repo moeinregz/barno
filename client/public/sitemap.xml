@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  sitemap.xml برای barnoexpress.ir
+
+  نکته‌ی مهم برای نگهداری: چون این پروژه یک SPA (تک‌صفحه‌ای React) است و
+  سیستم مدیریت محتوای خودکار ندارد، این فایل باید دستی به‌روزرسانی شود -
+  هر وقت صفحه‌ی عمومی جدیدی (خدمات جدید، مقاله‌ی جدید) اضافه شد، یک <url>
+  جدید اینجا اضافه کنید و از پنل Google Search Console دوباره «Sitemap را
+  ارسال کن» را بزنید تا Google سریع‌تر بفهمد.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://www.barnoexpress.ir/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://www.barnoexpress.ir/track</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://www.barnoexpress.ir/services</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.barnoexpress.ir/services/corporate-freight</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.barnoexpress.ir/services/nationwide-delivery</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.barnoexpress.ir/services/shipment-tracking</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.barnoexpress.ir/services/warehousing</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.barnoexpress.ir/blog</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.barnoexpress.ir/blog/choosing-a-corporate-freight-partner</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://www.barnoexpress.ir/blog/why-cargo-insurance-matters</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.6</priority>
+  </url>
+</urlset>

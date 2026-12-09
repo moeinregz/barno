@@ -1,0 +1,145 @@
+import { Grid, Cell } from "./DetailGrid";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Save, Loader2, Lock } from "lucide-react";
+import api from "../api/axios";
+import JalaliDateInput from "./JalaliDateInput";
+import MoneyInput from "./MoneyInput";
+
+// کشوی انبار: با یک کلیک روی هر گیرنده در «انبار» زیر همان ردیف باز می‌شود (مثل CRM).
+// باربری، شماره رسید باربری، توضیحات، «ارسال شده به مقصد» (با تاریخ)، شماره بیجک و بدهی‌های باربری.
+// ماشین (نوع، پلاک، ساعت ورود/خروج) در «ثبت فاکتور» ثبت می‌شود؛ رسیدن به مقصد و تحویل به گیرنده از CRM/ERM.
+const COSTS = ["carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost"];
+
+
+const toIso = (v) => (v ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date(v)) : "");
+const todayIso = () => toIso(new Date());
+const num = (v) => Number(String(v ?? "").replace(/,/g, "")) || 0;
+const fmt = (n) => Math.round(Number(n) || 0).toLocaleString("en-US");
+const str = (v) => (v === null || v === undefined ? "" : String(v));
+
+const draftOf = (p) => ({
+  carrierName: str(p.carrierName), receiptNumber: str(p.receiptNumber), notes: str(p.notes), settleByUnloader: Boolean(p.settleByUnloader),
+  promisedDeliveryNote: str(p.promisedDeliveryNote),
+  ...Object.fromEntries(COSTS.map((k) => [k, str(p[k])])),
+});
+
+export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onSaved }) {
+  const sig = JSON.stringify(draftOf(p));
+  const orig = useMemo(() => draftOf(p), [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [draft, setDraft] = useState(orig);
+  const prevOrig = useRef(orig);
+  const [sendSms, setSendSms] = useState(true);
+  const [unlock, setUnlock] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState(null);
+
+  // وقتی اطلاعات ردیف از سرور تازه شد، فقط اگر کاربر چیزی را تغییر نداده باشد فرم به‌روز می‌شود.
+  useEffect(() => {
+    setDraft((d) => (JSON.stringify(d) === JSON.stringify(prevOrig.current) ? orig : d));
+    prevOrig.current = orig;
+  }, [orig]);
+
+  const fromFoxpro = p.foxproRowId != null;
+  const locked = fromFoxpro && !(unlock && isAdmin);
+  const [sendDate, setSendDate] = useState(() => toIso(p.dispatchDate) || todayIso());
+  useEffect(() => { setSendDate(toIso(p.dispatchDate) || todayIso()); }, [p.dispatchDate]);
+  const changed = Object.keys(draft).filter((k) => draft[k] !== orig[k]);
+  const dirty = (k) => (changed.includes(k) ? "ring-1 ring-gold" : "");
+  const set = (k, v) => { setDraft((x) => ({ ...x, [k]: v })); setMsg(null); };
+
+  const carrierTotal = num(draft.carrierFreightCost) + num(draft.carrierOtherCosts) + num(draft.carrierCityCost);
+  const declaredTotal = num(draft.declaredCarrierFreightCost) + num(draft.declaredCarrierOtherCosts) + num(draft.declaredCarrierCityCost);
+  async function save(e) {
+    e?.preventDefault();
+    if (!changed.length) return;
+    setSaving(true); setMsg(null);
+    try {
+      const fields = ["carrierName", "receiptNumber", "notes", "promisedDeliveryNote", "settleByUnloader", ...(isAdmin ? COSTS : [])];
+      const infoKeys = fields.filter((key) => changed.includes(key));
+      if (infoKeys.length) {
+        const body = {};
+        for (const k of infoKeys) body[k] = draft[k];
+        await api.put(`/parcels/${p.id}/warehouse-info`, body);
+      }
+      await onSaved?.();
+      setMsg({ ok: true, text: "ذخیره شد." });
+    } catch (er) {
+      setMsg({ ok: false, text: er.response?.data?.error || "ذخیره نشد." });
+    } finally { setSaving(false); }
+  }
+
+  async function confirmDispatch() {
+    if (!sendDate || locked || saving) return;
+    setSaving(true); setMsg(null);
+    try {
+      await api.put(`/crm/parcels/${p.id}/flags`, { isSend: true, dispatchDate: sendDate, sendSms, allowFoxpro: unlock && isAdmin });
+      await onSaved?.();
+      setMsg({ ok: true, text: "تاریخ ارسال ثبت شد." });
+    } catch (error) {
+      setMsg({ ok: false, text: error.response?.data?.error || "تاریخ ارسال ثبت نشد." });
+    } finally { setSaving(false); }
+  }
+
+  const inp = (k, ph, ltr = false) => (
+    <input className={`input h-8 w-full ${dirty(k)}`} dir={ltr ? "ltr" : undefined} placeholder={ph} value={draft[k]} onChange={(e) => set(k, e.target.value)} />
+  );
+  const cost = (k, label) => (
+    <Cell label={label}>
+      {isAdmin
+        ? <MoneyInput className={`input h-8 w-full ${dirty(k)}`} value={draft[k]} onChange={(e) => set(k, e.target.value)} />
+        : <span dir="ltr">{draft[k] === "" ? "" : fmt(draft[k])}</span>}
+    </Cell>
+  );
+
+  return (
+    <form onSubmit={save} className="compact space-y-1.5 px-3 py-2">
+      <Grid>
+        <Cell label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"} span={2}>
+          <div className={locked ? "pointer-events-none opacity-50" : ""}><JalaliDateInput value={sendDate} onChange={setSendDate} /></div>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-primary h-7 px-2 text-xs" disabled={saving || locked || !sendDate || (p.isSend && sendDate === toIso(p.dispatchDate))} onClick={confirmDispatch}>تأیید ارسال</button>
+            <label className="inline-flex items-center gap-1"><input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} /> پیامک</label>
+          </div>
+          {fromFoxpro && (
+            <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-normal text-amber-800">
+              <Lock size={11} /> گیرنده‌ی فاکس‌پرو
+              {isAdmin && <label className="inline-flex items-center gap-1 text-danger"><input type="checkbox" checked={unlock} onChange={(e) => setUnlock(e.target.checked)} /> باز کردن قفل</label>}
+            </span>
+          )}
+        </Cell>
+        <Cell label="نام باربری" span={2}>
+          <input className={`input h-8 w-full ${dirty("carrierName")}`} list="wh-drawer-carriers" value={draft.carrierName} onChange={(e) => set("carrierName", e.target.value)} />
+          <datalist id="wh-drawer-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
+        </Cell>
+        <Cell label="شماره رسید باربری" span={2}>{inp("receiptNumber", "", true)}</Cell>
+
+        <Cell label="توضیحات" span={2}>{inp("notes", "")}</Cell>
+        <Cell label="توضیحات موعود" span={2}>{inp("promisedDeliveryNote", "")}</Cell>
+        <Cell label="تسویه" span={2} tone={draft.settleByUnloader ? "bg-gold-soft" : ""}>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 font-bold text-navy">
+            <input type="checkbox" className="h-3.5 w-3.5" checked={draft.settleByUnloader} onChange={(e) => set("settleByUnloader", e.target.checked)} /> این مورد توسط تخلیه بار تسویه می‌شود
+          </label>
+        </Cell>
+
+        {cost("carrierFreightCost", "کرایه باربری")}
+        {cost("carrierOtherCosts", "سایر هزینه‌ها")}
+        {cost("carrierCityCost", "خرج شهری")}
+        <Cell label="جمع بدهی این رسید" span={3} tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
+
+        {cost("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
+        {cost("declaredCarrierOtherCosts", "سایر هزینه‌های اعلامی")}
+        {cost("declaredCarrierCityCost", "خرج شهری اعلامی")}
+        <Cell label="جمع بدهی اعلامی" span={3} tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
+      </Grid>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="submit" disabled={!changed.length || saving} className="btn-primary h-8 px-4 text-xs disabled:opacity-40">
+          {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} ذخیره{changed.length ? ` (${changed.length})` : ""}
+        </button>
+        {changed.length > 0 && <button type="button" onClick={() => setDraft(orig)} className="btn-ghost h-8 border border-line-strong px-3 text-xs">انصراف</button>}
+        {msg && <span className={`text-[11px] font-bold ${msg.ok ? "text-success" : "text-danger"}`}>{msg.text}</span>}
+        <span className="text-[10.5px] text-ink-soft">ماشین در «ثبت فاکتور»؛ رسیدن و تحویل از «CRM / ERM».</span>
+      </div>
+    </form>
+  );
+}

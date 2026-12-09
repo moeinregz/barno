@@ -1,0 +1,288 @@
+import { stepsOf } from "../utils/steps";
+import { Grid, Cell } from "../components/DetailGrid";
+import { useSort, SortTh } from "../components/SortHeader";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { PackageCheck, Search, Loader2, Lock, ChevronRight, ChevronLeft, RotateCcw, PhoneCall, AlertTriangle, CheckCheck, Undo2 } from "lucide-react";
+import Layout from "../components/Layout";
+import JalaliDateInput from "../components/JalaliDateInput";
+import ParcelCallsModal from "../components/ParcelCallsModal";
+import api from "../api/axios";
+import { useAuth } from "../context/AuthContext";
+import { formatDate } from "../stages";
+
+// «وضعیت رسیدن محموله به مقصد» (معادل فرم فاکس‌پرو): گیرنده‌هایی که ارسال شده‌اند و هنوز به مقصد نرسیده‌اند،
+// با «روز از ارسال» و هشدار تاخیر نسبت به «حداکثر زمان رسیدن» شهر (اطلاعات پایه ← شهرها).
+// تیک «مقصد» (تکی یا گروهی) همان منطق CRM/ERM را دارد؛ مرسوله‌های فاکس‌پرو قفل‌اند مگر ادمین قفل را باز کند.
+const BASE = { from: "", to: "", invoiceFrom: "", invoiceTo: "", sender: "", receiver: "", city: "", carrier: "", bijak: "", search: "",
+  sent: "1", arrived: "0", delivered: "", hasIssue: "", issueResolved: "", payment: "", late: "", sort: "" };
+const TABS = [
+  { key: "waiting", label: "منتظر رسیدن", patch: { sent: "1", arrived: "0", delivered: "", late: "" } },
+  { key: "late", label: "تاخیر دارند", patch: { sent: "1", arrived: "0", delivered: "", late: "1" } },
+  { key: "arrived", label: "رسیده، تحویل نشده", patch: { sent: "", arrived: "1", delivered: "0", late: "" } },
+  { key: "delivered", label: "تحویل شده", patch: { sent: "", arrived: "", delivered: "1", late: "" } },
+  { key: "sent", label: "همه‌ی ارسال‌شده‌ها", patch: { sent: "1", arrived: "", delivered: "", late: "" } },
+];
+const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date());
+const Chip = ({ label, children }) => (children === undefined || children === null || children === "" ? null : (
+  <span className="inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-white px-1.5 py-0.5">
+    <span className="text-[10.5px] text-ink-soft">{label}:</span><b className="font-semibold text-navy">{children}</b>
+  </span>
+));
+
+export default function ArrivalStatus() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
+  const [tab, setTab] = useState("waiting");
+  const [f, setF] = useState(BASE);
+  const [applied, setApplied] = useState(BASE);
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState({ rows: [], total: 0, pageSize: 50, summary: null });
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState("");
+  const [notice, setNotice] = useState(null);
+  const [sel, setSel] = useState(() => new Set());
+  const [markDate, setMarkDate] = useState(todayIso());
+  const [sendSms, setSendSms] = useState(true);
+  const [unlock, setUnlock] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [openId, setOpenId] = useState(null);
+  const [details, setDetails] = useState({});
+  const [callsFor, setCallsFor] = useState(null);
+  const clickTimer = useRef(null);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+
+  const load = useCallback(async (opts) => {
+    if (!opts?.silent) setLoading(true); // بعد از ثبت تغییر، بی‌رفرش به‌روز می‌شود
+    setErr("");
+    try {
+      const params = Object.fromEntries(Object.entries(applied).filter(([, v]) => v !== ""));
+      const { data: d } = await api.get("/arrivals", { params: { ...params, page, pageSize: 50 } });
+      setData(d);
+    } catch (e) { setErr(e.response?.data?.error || "بارگذاری نشد."); }
+    finally { setLoading(false); }
+  }, [applied, page]);
+  useEffect(() => { load(); }, [load]);
+
+  const pickTab = (t) => { setTab(t.key); const n = { ...f, ...t.patch }; setF(n); setApplied(n); setPage(1); setSel(new Set()); };
+  const search = (e) => { e?.preventDefault(); setPage(1); setApplied(f); setSel(new Set()); };
+  const reset = () => { const n = { ...BASE }; setTab("waiting"); setF(n); setApplied(n); setPage(1); setSel(new Set()); };
+
+  const loadDetail = useCallback(async (id) => {
+    try { const { data: d } = await api.get(`/crm/parcels/${id}`); setDetails((m) => ({ ...m, [id]: d.parcel })); } catch { /* ignore */ }
+  }, []);
+  const rowClick = (id) => { clearTimeout(clickTimer.current); clickTimer.current = setTimeout(() => { setOpenId((c) => (c === id ? null : id)); loadDetail(id); }, 220); };
+  const rowDouble = (id) => { clearTimeout(clickTimer.current); setCallsFor(id); };
+
+  const ARR_COLS = [["#"], ["فرستنده", "sender"], ["فاکتور", "invoice"], ["گیرنده", "name"], ["شماره گیرنده", "phone"], ["شهر مقصد", "city"], ["باربری", "carrier"], ["رسید/بیجک", "receipt"], ["تاریخ ارسال", "send"], ["روز از ارسال", "days"], ["مقصد (رسید)", "arrived"], ["تحویل", "tahvil"], ["ایراد", "issue"], [""]];
+  const { sorted: rows, sort, onSort } = useSort(data.rows, {
+    sender: (r) => r.sender, invoice: (r) => r.invoiceNumber, name: (r) => r.receiverName, phone: (r) => r.phone, city: (r) => r.city, carrier: (r) => r.carrierName, receipt: (r) => r.bijakNumber || r.receiptNumber,
+    send: (r) => (r.isSend ? r.dispatchDate : null), days: (r) => (r.waiting ? r.daysSinceDispatch : null), arrived: (r) => (stepsOf(r).arrived ? r.arrivedDate || "0001-01-02" : null),
+    tahvil: (r) => (stepsOf(r).delivered ? r.actualDeliveryDate || "0001-01-02" : null), issue: (r) => (r.hasIssue ? 1 : 0),
+  });
+  const allOnPage = rows.length > 0 && rows.every((r) => sel.has(r.id));
+  const toggleAll = () => setSel((s) => { const n = new Set(s); if (allOnPage) rows.forEach((r) => n.delete(r.id)); else rows.forEach((r) => n.add(r.id)); return n; });
+  const toggleOne = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+
+  async function tickOne(r, arrived, date) {
+    setErr(""); setNotice(null);
+    try {
+      await api.put(`/crm/parcels/${r.id}/flags`, { arrivedAtDestination: arrived, arrivedDate: arrived ? (date || markDate) : undefined, sendSms, allowFoxpro: unlock && isAdmin });
+      await load({ silent: true });
+      if (openId === r.id) await loadDetail(r.id);
+    } catch (e) { setErr(e.response?.data?.error || "ثبت تیک انجام نشد."); }
+  }
+
+  async function bulk(arrived) {
+    if (!sel.size) return;
+    const txt = arrived ? `رسیدن ${sel.size} گیرنده به مقصد (تاریخ ${formatDate(markDate)}) ثبت شود؟${sendSms ? " پیامک مرحله برای گیرنده‌ها ارسال می‌شود." : ""}` : `تیک رسیدن ${sel.size} گیرنده برداشته شود؟`;
+    if (!window.confirm(txt)) return;
+    setBusy(true); setErr(""); setNotice(null);
+    try {
+      const { data: r } = await api.post("/arrivals/mark", { ids: Array.from(sel), arrived, arrivedDate: arrived ? markDate : undefined, sendSms, allowFoxpro: unlock && isAdmin });
+      setNotice({ ok: r.failed === 0 && r.locked === 0, text: `${r.done} گیرنده ثبت شد${r.locked ? `، ${r.locked} مورد از فاکس‌پرو قفل است` : ""}${r.failed ? `، ${r.failed} مورد ناموفق` : ""}.` });
+      setSel(new Set());
+      await load({ silent: true });
+    } catch (e) { setErr(e.response?.data?.error || "ثبت گروهی انجام نشد."); }
+    finally { setBusy(false); }
+  }
+
+  const pages = Math.max(Math.ceil(data.total / data.pageSize), 1);
+  const sm = data.summary;
+  const txt = (ph, key, w = "w-[92px]") => <input className={`input ${w}`} placeholder={ph} title={ph} value={f[key]} onChange={(e) => set(key, e.target.value)} />;
+  const th = "whitespace-nowrap px-1.5 py-1.5 text-right font-bold";
+  const td = "px-1.5 py-1 whitespace-nowrap";
+  const cols = 15;
+
+  return (
+    <Layout wide>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-navy text-white"><PackageCheck size={16} /></div>
+        <h1 className="text-lg font-extrabold text-navy">وضعیت رسیدن محموله به مقصد</h1>
+        <span className="text-[11px] text-ink-soft">یک کلیک روی ردیف: اطلاعات • دو کلیک: تماس‌ها</span>
+        <span className="me-auto" />
+        {sm && (
+          <div className="flex flex-wrap gap-1.5 text-[11.5px]">
+            <span className="rounded-lg border border-line-strong bg-white px-2 py-1">ارسال‌شده <b className="text-navy">{sm.sent}</b></span>
+            <span className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1">منتظر رسیدن <b className="text-amber-800">{sm.waiting}</b></span>
+            <span className="rounded-lg border border-danger/40 bg-danger/10 px-2 py-1">تاخیردار <b className="text-danger">{sm.late}</b></span>
+            <span className="rounded-lg border border-line-strong bg-white px-2 py-1">رسیده <b className="text-navy">{sm.arrived}</b></span>
+            <span className="rounded-lg border border-line-strong bg-white px-2 py-1">تحویل‌شده <b className="text-navy">{sm.delivered}</b></span>
+          </div>
+        )}
+      </div>
+
+      <div className="mb-2 flex flex-wrap gap-1.5">
+        {TABS.map((t) => (
+          <button key={t.key} type="button" onClick={() => pickTab(t)}
+            className={`rounded-full border px-3 py-1 text-xs font-bold ${tab === t.key ? "border-navy bg-navy text-white" : "border-line-strong bg-white text-navy hover:bg-accent-soft"}`}>{t.label}</button>
+        ))}
+      </div>
+
+      <form onSubmit={search} className="card compact mb-2 p-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1 text-[11px] font-bold text-ink-soft">از<JalaliDateInput value={f.from} onChange={(v) => set("from", v)} /></div>
+          <div className="flex items-center gap-1 text-[11px] font-bold text-ink-soft">تا<JalaliDateInput value={f.to} onChange={(v) => set("to", v)} /></div>
+          {txt("از فاکتور", "invoiceFrom", "w-[78px]")}{txt("تا فاکتور", "invoiceTo", "w-[78px]")}
+          {txt("فرستنده", "sender")}{txt("گیرنده", "receiver")}{txt("شهر مقصد", "city", "w-[96px]")}{txt("باربری", "carrier", "w-[84px]")}{txt("رسید باربری / بیجک", "bijak", "w-[120px]")}
+          <select className="input w-auto" title="ایراد" value={f.hasIssue} onChange={(e) => set("hasIssue", e.target.value)}>
+            <option value="">ایراد: همه</option><option value="1">ایراددار</option><option value="0">بدون ایراد</option>
+          </select>
+          <select className="input w-auto" title="ایراد برطرف" value={f.issueResolved} onChange={(e) => set("issueResolved", e.target.value)}>
+            <option value="">برطرف: همه</option><option value="1">ایراد برطرف شده</option><option value="0">ایراد برطرف نشده</option>
+          </select>
+          <select className="input w-auto" title="کرایه" value={f.payment} onChange={(e) => set("payment", e.target.value)}>
+            <option value="">کرایه: همه</option><option value="PREPAID">پیش‌کرایه</option><option value="POSTPAID">پس‌کرایه</option>
+          </select>
+          <select className="input w-auto" title="مرتب‌سازی" value={f.sort} onChange={(e) => set("sort", e.target.value)}>
+            <option value="">قدیمی‌ترین ارسال اول</option><option value="latest">جدیدترین ارسال اول</option>
+          </select>
+          <button type="submit" className="btn-primary h-8 px-3 text-xs"><Search size={13} /> جستجو</button>
+          <button type="button" onClick={reset} className="btn-ghost h-8 border border-line-strong px-2 text-xs" title="پاک کردن فیلترها"><RotateCcw size={13} /></button>
+          {isAdmin && (
+            <label className="flex items-center gap-1 text-[11px] text-danger" title="مرسوله‌های فاکس‌پرو مرحله را از فاکس‌پرو می‌گیرند؛ با باز کردن قفل، تیک دستی روی آن‌ها هم ثبت می‌شود.">
+              <input type="checkbox" checked={unlock} onChange={(e) => setUnlock(e.target.checked)} /> باز کردن قفل فاکس‌پرو
+            </label>
+          )}
+        </div>
+      </form>
+
+      <div className="card compact mb-2 flex flex-wrap items-center gap-2 p-2 text-xs">
+        <b className="text-navy">{sel.size ? `${sel.size} گیرنده انتخاب شده` : "برای ثبت گروهی، ردیف‌ها را تیک بزنید"}</b>
+        <div className="flex items-center gap-1 text-[11px] font-bold text-ink-soft">تاریخ رسیدن<JalaliDateInput value={markDate} onChange={setMarkDate} /></div>
+        <label className="flex items-center gap-1 text-[11px]"><input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} /> پیامک با ثبت</label>
+        <button type="button" disabled={!sel.size || busy} onClick={() => bulk(true)} className="btn-primary h-8 px-3 text-xs disabled:opacity-50">
+          {busy ? <Loader2 size={13} className="animate-spin" /> : <CheckCheck size={13} />} ثبت رسید به مقصد
+        </button>
+        <button type="button" disabled={!sel.size || busy} onClick={() => bulk(false)} className="btn-ghost h-8 border border-line-strong px-3 text-xs disabled:opacity-50"><Undo2 size={13} /> برداشتن رسیدن</button>
+        {sel.size > 0 && <button type="button" onClick={() => setSel(new Set())} className="text-[11px] text-ink-soft underline">لغو انتخاب</button>}
+        <span className="me-auto" />
+        <span className="font-bold text-navy">{data.total} گیرنده</span>
+      </div>
+
+      {err && <div className="mb-2 rounded-lg bg-danger/10 p-2 text-sm text-danger">{err}</div>}
+      {notice && <div className={`mb-2 rounded-lg p-2 text-sm ${notice.ok ? "bg-success/10 text-success" : "bg-amber-50 text-amber-800"}`}>{notice.text}</div>}
+
+      <div className="card overflow-hidden">
+        <div className="max-h-[calc(100vh-290px)] overflow-auto">
+          <table className="w-full text-[11.5px]">
+            <thead className="sticky top-0 z-10 bg-accent-soft text-navy">
+              <tr>
+                <th className={th}><input type="checkbox" className="h-3.5 w-3.5" checked={allOnPage} onChange={toggleAll} title="انتخاب همه‌ی این صفحه" /></th>
+                {ARR_COLS.map(([h, id], i) => (id ? <SortTh key={i} id={id} sort={sort} onSort={onSort} className={th}>{h}</SortTh> : <th key={i} className={th}>{h}</th>))}
+              </tr>
+            </thead>
+            <tbody>
+              {loading && <tr><td colSpan={cols} className="py-6 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>}
+              {!loading && rows.map((r, i) => {
+                const locked = r.fromFoxpro && !(unlock && isAdmin);
+                const open = openId === r.id;
+                const d = details[r.id];
+                return [
+                  <tr key={r.id} onClick={() => rowClick(r.id)} onDoubleClick={() => rowDouble(r.id)} title="یک کلیک: اطلاعات • دو کلیک: تماس‌ها"
+                    className={`cursor-pointer border-t border-line-strong ${r.lateDays > 0 ? "bg-danger/5" : ""} ${open ? "bg-gold-soft" : "hover:bg-accent-soft/60"}`}>
+                    <td className={td} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" className="h-3.5 w-3.5" checked={sel.has(r.id)} onChange={() => toggleOne(r.id)} />
+                    </td>
+                    <td className={td}>{(page - 1) * data.pageSize + i + 1}</td>
+                    <td className={`${td} max-w-[120px] truncate`} title={r.sender}>{r.sender}</td>
+                    <td className={td} dir="ltr">{r.invoiceNumber}</td>
+                    <td className={`${td} max-w-[150px] truncate font-semibold`} title={r.receiverName}>{r.receiverName}{r.isReturnLoad ? " (برگشتی)" : ""}</td>
+                    <td className={td} dir="ltr">{r.phone || "—"}</td>
+                    <td className={td}>{r.city}</td>
+                    <td className={`${td} max-w-[110px] truncate`} title={r.carrierName}>{r.carrierName}</td>
+                    <td className={td} dir="ltr">{r.bijakNumber || r.receiptNumber}</td>
+                    <td className={td}>{r.isSend ? formatDate(r.dispatchDate) : "—"}</td>
+                    <td className={td}>
+                      {r.waiting && r.daysSinceDispatch != null ? (
+                        <span className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-bold ${r.lateDays > 0 ? "bg-danger/15 text-danger" : "bg-gray-100 text-ink"}`}
+                          title={r.maxDays != null ? `حداکثر مجاز این شهر: ${r.maxDays} روز` : "برای این شهر «حداکثر زمان رسیدن» ثبت نشده"}>
+                          {r.daysSinceDispatch} روز{r.maxDays != null ? ` / ${r.maxDays}` : ""}{r.lateDays > 0 ? ` (+${r.lateDays})` : ""}
+                        </span>
+                      ) : "—"}
+                    </td>
+                    <td className={td} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                      <span className="inline-flex items-center gap-1">
+                        <input type="checkbox" className="h-3.5 w-3.5" checked={stepsOf(r).arrived} onChange={(e) => tickOne(r, e.target.checked)} />
+                        <span className="text-[10.5px] text-ink-soft">{stepsOf(r).arrived && r.arrivedDate ? formatDate(r.arrivedDate) : ""}</span>
+                      </span>
+                    </td>
+                    <td className={td}>{stepsOf(r).delivered ? <span className="whitespace-nowrap text-[10.5px] font-bold text-success">✔{r.actualDeliveryDate ? ` ${formatDate(r.actualDeliveryDate)}` : ""}</span> : <span className="text-ink-soft">—</span>}</td>
+                    <td className={td}>{r.hasIssue ? <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10.5px] ${r.issueResolved ? "bg-success/10 text-success" : "bg-danger/10 text-danger"}`}><AlertTriangle size={10} />{r.issueResolved ? "برطرف" : "ایراد"}</span> : ""}</td>
+                    <td className={td}>{locked && <Lock size={11} className="inline text-ink-soft" title="مرحله از فاکس‌پرو می‌آید" />}</td>
+                  </tr>,
+                  open && (
+                    <tr key={`${r.id}-d`} className="border-t border-gold bg-gold-soft/40">
+                      <td colSpan={cols} className="p-0">
+                        {!d ? <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div> : (
+                          <div className="space-y-1.5 px-3 py-2">
+                            <Grid>
+                              <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
+                              <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
+                              <Cell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</Cell>
+                              <Cell label="نام و شماره متصدی" span={2}>{d.operatorContact}</Cell>
+                              <Cell label="انبار تخلیه">{d.destinationHub}</Cell>
+
+                              <Cell label="کالا" span={3}>{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>
+                              <Cell label="خارج از شهر">{d.outOfCity ? "بله" : "خیر"}</Cell>
+                              <Cell label="هزینه اضافه خارج از شهر">{d.outOfCity && d.outOfCityExtraFreightCost != null ? d.outOfCityExtraFreightCost.toLocaleString("fa-IR") : "—"}</Cell>
+                              <Cell label="آدرس گیرنده" span={2}>{d.receiverAddress}</Cell>
+
+                              <Cell label="رسیده به مقصد (از اینجا تیک بزنید)" span={2} tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <label className="inline-flex cursor-pointer items-center gap-1 font-bold text-navy"><input type="checkbox" className="h-3.5 w-3.5" checked={stepsOf(r).arrived} onChange={(e) => tickOne(r, e.target.checked)} /> {stepsOf(r).arrived ? "رسیده" : "رسیده؟"}</label>
+                                  {stepsOf(r).arrived && <JalaliDateInput value={r.arrivedDate ? String(r.arrivedDate).slice(0, 10) : ""} onChange={(v) => v && tickOne(r, true, v)} />}
+                                </span>
+                              </Cell>
+                              <Cell label="ارسال"><span className="font-normal">{stepsOf(r).sent ? `✔${r.dispatchDate ? ` ${formatDate(r.dispatchDate)}` : ""}` : ""}</span></Cell>
+                              <Cell label="تحویل به گیرنده"><span className="font-normal">{stepsOf(r).delivered ? `✔${r.actualDeliveryDate ? ` ${formatDate(r.actualDeliveryDate)}` : ""}` : ""}</span></Cell>
+                              <Cell label="سفیر">{d.ambassador}</Cell>
+                              <Cell label="توضیح سفیر" span={2}>{d.ambassadorNote}</Cell>
+                              <Cell label="توضیح فرستنده" span={3}>{d.senderNote}</Cell>
+                              <Cell label="توضیح تخلیه بار" span={3}>{d.unloadNote}</Cell>
+                              {r.issueDescription && <Cell label="ایراد" span={6} tone="bg-danger-soft">{r.issueDescription}</Cell>}
+                            </Grid>
+                            <div className="flex">
+                              <button type="button" onClick={() => setCallsFor(r.id)} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
+                            </div>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ),
+                ];
+              })}
+              {!loading && !rows.length && <tr><td colSpan={cols} className="py-8 text-center text-ink-soft">گیرنده‌ای پیدا نشد.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center justify-center gap-3 border-t border-line-strong p-1.5 text-xs">
+          <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="btn-ghost border border-line-strong px-2 py-0.5"><ChevronRight size={14} /></button>
+          صفحه {page} از {pages}
+          <button type="button" disabled={page >= pages} onClick={() => setPage(page + 1)} className="btn-ghost border border-line-strong px-2 py-0.5"><ChevronLeft size={14} /></button>
+        </div>
+      </div>
+
+      {callsFor && <ParcelCallsModal parcelId={callsFor} onClose={() => { const id = callsFor; setCallsFor(null); if (openId === id) loadDetail(id); load({ silent: true }); }} />}
+    </Layout>
+  );
+}

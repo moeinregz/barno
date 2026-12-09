@@ -1,0 +1,271 @@
+// صفحه‌ی CRM / ERM (کارمند و ادمین): لیست گیرنده‌ها با فیلتر، جزئیات هر گیرنده و تیک مراحل (ارسال / رسیده / تحویل).
+// مرسوله‌های فاکس‌پرو مرحله را از خود فاکس‌پرو می‌گیرند و تیک دستی برایشان قفل است (مگر ادمین عمداً باز کند)؛
+// مرسوله‌هایی که از خود سایت ثبت شده‌اند، مرحله را فقط از همین تیک‌ها می‌گیرند.
+const prisma = require("../config/prisma");
+const { computeAutoStage } = require("../utils/autoStage");
+const { stageLabel } = require("../utils/stages");
+const { parseItems } = require("../utils/parcelItems");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { uploadDir } = require("./upload.controller");
+const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
+const { normalizeRef } = require("../utils/refs");
+const { notifyStageChange, notifyReceiverStage } = require("../services/sms.service");
+const { buildParcelUpdateData } = require("./invoice.controller");
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const trim = (v) => String(v ?? "").trim();
+const tri = (v) => (v === "1" || v === "true" ? true : v === "0" || v === "false" ? false : null);
+const fail = (res, err) => { console.error("crm:", err); res.status(500).json({ error: "خطای سرور در CRM/ERM." }); };
+
+function buildWhere(q) {
+  const AND = [{ invoice: { approvalStatus: "APPROVED" } }];
+  const inv = {};
+  if (ISO.test(q.from || "")) inv.registeredAt = { ...(inv.registeredAt || {}), gte: new Date(`${q.from}T00:00:00+03:30`) };
+  if (ISO.test(q.to || "")) inv.registeredAt = { ...(inv.registeredAt || {}), lte: new Date(`${q.to}T23:59:59+03:30`) };
+  if (trim(q.invoiceFrom) && Number.isFinite(Number(q.invoiceFrom))) inv.invoiceSeq = { ...(inv.invoiceSeq || {}), gte: Number(q.invoiceFrom) };
+  if (trim(q.invoiceTo) && Number.isFinite(Number(q.invoiceTo))) inv.invoiceSeq = { ...(inv.invoiceSeq || {}), lte: Number(q.invoiceTo) };
+  if (trim(q.sender)) inv.senderName = { contains: trim(q.sender) };
+  if (Object.keys(inv).length) AND.push({ invoice: inv });
+
+  if (trim(q.receiver)) AND.push({ receiverName: { contains: trim(q.receiver) } });
+  if (trim(q.city)) AND.push({ OR: [{ receiverCity: { contains: trim(q.city) } }, { destinationHub: { contains: trim(q.city) } }] });
+  if (trim(q.carrier)) AND.push({ carrierName: { contains: trim(q.carrier) } });
+  if (trim(q.phone)) AND.push({ OR: [{ receiverPhone: { contains: trim(q.phone) } }, { receiverTel: { contains: trim(q.phone) } }] });
+  if (trim(q.havale)) AND.push({ havaleNumber: { contains: normalizeRef(q.havale) || trim(q.havale) } });
+  if (trim(q.receiptFrom) || trim(q.receiptTo)) {
+    // شماره رسید متنی است؛ برای بازه‌ی عددی ابتدا با فیلتر ساده محدود می‌کنیم و بعد در حافظه دقیق‌تر می‌شود (نگاه کنید به list).
+    AND.push({ receiptNumber: { not: null } });
+  }
+  for (const [key, field] of [["sent", "isSend"], ["arrived", "arrivedAtDestination"], ["delivered", "isTahvil"], ["returnLoad", "isReturnLoad"], ["fromReceiver", "receivedFromReceiver"]]) {
+    const v = tri(q[key]);
+    if (v !== null) AND.push({ [field]: v });
+  }
+  if (q.payment === "PREPAID" || q.payment === "POSTPAID") AND.push({ paymentMethod: q.payment });
+  if (trim(q.search)) {
+    const s = trim(q.search);
+    AND.push({ OR: [{ trackingCode: { contains: s } }, { receiverName: { contains: s } }, { receiverPhone: { contains: s } }, { receiptNumber: { contains: normalizeRef(s) || s } }, { invoice: { invoiceNumber: { contains: s } } }] });
+  }
+  return { AND };
+}
+
+// «آدرس دقیق»: اگر در فیلد آدرس بیش از یک آدرس باشد (هر آدرس در یک خط، یا جداشده با | یا ||)، فقط دقیق‌ترین (بلندترین) آدرس نشان داده می‌شود.
+function exactAddressOf(addr) {
+  const parts = String(addr ?? "").split(/\r?\n|\s*\|{1,2}\s*/).map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return "";
+  return parts.reduce((a, b) => (b.length > a.length ? b : a));
+}
+
+const rowOf = (p) => ({
+  id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, sender: p.invoice?.senderName || "",
+  orderDate: p.invoice?.registeredAt || null, trackingCode: p.trackingCode, receiptNumber: p.receiptNumber || "",
+  receiverName: p.receiverName, city: p.receiverCity || "", phone: p.receiverPhone || p.receiverTel || "",
+  paymentMethod: p.paymentMethod, isReturnLoad: p.isReturnLoad, promisedDeliveryDate: p.promisedDeliveryDate,
+  isSend: p.isSend, dispatchDate: p.dispatchDate, arrivedAtDestination: p.arrivedAtDestination, arrivedDate: p.arrivedDate,
+  isTahvil: p.isTahvil, actualDeliveryDate: p.actualDeliveryDate, receivedFromReceiver: p.receivedFromReceiver,
+  stage: p.stage, stageLabel: stageLabel(p.stage, p.isReturnLoad), fromFoxpro: p.foxproRowId != null, hasIssue: p.hasIssue,
+  confirmedAt: p.receiverConfirmedAt || null,
+  destinationHub: p.destinationHub || "", outOfCity: Boolean(p.outOfCity), exactAddress: exactAddressOf(p.receiverAddress),
+});
+
+async function list(req, res) {
+  try {
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const pageSize = Math.min(Number(req.query.pageSize) || 50, 200);
+    const where = buildWhere(req.query);
+    const include = { invoice: { select: { invoiceNumber: true, senderName: true, registeredAt: true } } };
+    const orderBy = [{ invoice: { invoiceSeq: "desc" } }, { id: "asc" }];
+    const rf = trim(req.query.receiptFrom) === "" ? null : Number(normalizeRef(req.query.receiptFrom) || req.query.receiptFrom);
+    const rt = trim(req.query.receiptTo) === "" ? null : Number(normalizeRef(req.query.receiptTo) || req.query.receiptTo);
+    let parcels; let total;
+    if (rf !== null || rt !== null) {
+      // شماره رسید متنی است؛ بازه‌ی عددی در حافظه اعمال می‌شود.
+      const all = (await prisma.parcel.findMany({ where, orderBy, include, take: 8000 })).filter((p) => {
+        const n = Number(p.receiptNumber);
+        return Number.isFinite(n) && (rf === null || n >= rf) && (rt === null || n <= rt);
+      });
+      total = all.length;
+      parcels = all.slice((page - 1) * pageSize, page * pageSize);
+    } else {
+      [parcels, total] = await Promise.all([
+        prisma.parcel.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, include }),
+        prisma.parcel.count({ where }),
+      ]);
+    }
+    res.json({ rows: parcels.map(rowOf), total, page, pageSize });
+  } catch (err) { fail(res, err); }
+}
+
+async function detail(req, res) {
+  try {
+    const p = await prisma.parcel.findUnique({
+      where: { id: Number(req.params.id) },
+      include: { invoice: { select: { invoiceNumber: true, senderName: true, senderPhone: true, registeredAt: true, companyName: true, partnerCompanyId: true, partnerCompany: { select: { name: true } } } }, _count: { select: { calls: true, issues: true } } },
+    });
+    if (!p) return res.status(404).json({ error: "گیرنده پیدا نشد." });
+    // توضیحات «اطلاعات پایه»: توضیح فرستنده (مشتریان) و توضیح تخلیه بار (تخلیه بارهای همان شهر مقصد؛ اگر باربری مبدا هم‌نام بود همان‌ها)
+    const sName = String(p.invoice?.senderName || "").trim();
+    const city = String(p.receiverCity || "").trim();
+    const [cust, unl, cities] = await Promise.all([
+      sName ? prisma.baseCustomer.findFirst({ where: { name: sName } }) : null,
+      city ? prisma.baseUnloading.findMany({ orderBy: { id: "asc" } }) : [],
+      city ? prisma.baseCity.findMany({ select: { name: true, ambassador: true, ambassadorNote: true } }) : [],
+
+    ]);
+    const carrier = String(p.carrierName || "").trim();
+    const norm = (v) => trim(v).replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/\s+/g, " ");
+    const cityKey = norm(city);
+    const sameCity = (rows, key) => {
+      const exact = rows.filter((entry) => norm(entry[key]) === cityKey);
+      if (exact.length || !cityKey) return exact;
+      const short = cityKey.split(" - ")[0];
+      const candidates = rows.filter((entry) => norm(entry[key]).split(" - ")[0] === short);
+      return new Set(candidates.map((entry) => norm(entry[key]))).size === 1 ? candidates : [];
+    };
+    const cityUnloadings = sameCity(unl, "destCity");
+    const sameCarrier = cityUnloadings.filter((u) => carrier && norm(u.originCarrier) === norm(carrier));
+    const unloadings = sameCarrier.length ? sameCarrier : cityUnloadings;
+    const contacts = [...new Set(unloadings.map((u) => [u.tehranOperatorName, u.tehranOperatorMobile || u.tehranOperatorPhone].filter(Boolean).join(" · ")).filter(Boolean))];
+    const cityRows = sameCity(cities, "name");
+    const cityInfo = cityRows.length === 1 ? cityRows[0] : null;
+    const unloadNote = unloadings.filter((u) => (u.shortDesc || "").trim())
+      .map((u) => `${u.unloadName}: ${u.shortDesc.trim()}`).join(" | ");
+    res.json({
+      parcel: {
+        senderNote: (cust?.notes || "").trim(), unloadNote,
+        unloadAddress: [...new Set(unloadings.map((u) => trim(u.address)).filter(Boolean))].join(" | "),
+        operatorContact: contacts.join(" | ") || p.tehranAgentPhone || "",
+        ambassador: cityInfo?.ambassador, ambassadorNote: cityInfo?.ambassadorNote,
+        waitingCost: p.waitingCost, waitingNote: p.waitingNote,
+        requiresDeliveryReceipt: isPakshomaInvoice(p.invoice), deliveryProofPhotoUrl: p.deliveryProofPhotoUrl,
+        ...rowOf(p), items: parseItems(p.items) || [], content: p.content, receiverAddress: p.receiverAddress, outOfCity: p.outOfCity, outOfCityExtraFreightCost: p.outOfCityExtraFreightCost,
+        deliveryMethod: p.deliveryMethod, carrierName: p.carrierName, tehranAgentPhone: p.tehranAgentPhone, destinationHub: p.destinationHub,
+        bijakNumber: p.bijakNumber, havaleNumber: p.havaleNumber, receiverPhone: p.receiverPhone || "", receiverTel: p.receiverTel || "", goodsQuantity: p.goodsQuantity,
+        promisedDeliveryNote: p.promisedDeliveryNote, senderPhone: p.invoice?.senderPhone || "",
+        callsCount: p._count.calls, issuesCount: p._count.issues,
+      },
+    });
+  } catch (err) { fail(res, err); }
+}
+
+const dateOrNull = (iso, fallback) => (ISO.test(iso || "") ? new Date(`${iso}T12:00:00+03:30`) : fallback);
+
+// تیک مراحل. زنجیره‌ای است: تحویل ⇒ رسیده ⇒ ارسال؛ برداشتن یک تیک، تیک‌های بعدی را هم برمی‌دارد.
+async function applyFlags(id, b, user) {
+  const existing = await prisma.parcel.findUnique({ where: { id }, include: { invoice: { select: { partnerCompanyId: true, senderName: true, companyName: true, partnerCompany: { select: { name: true } } } } } });
+  if (!existing) return { status: 404, body: { error: "گیرنده پیدا نشد." } };
+  const fromFoxpro = existing.foxproRowId != null;
+  // قفل فاکس‌پرو فقط برای تغییر «ارسال» و «تحویل از گیرنده» است؛ رسیدن به مقصد و تحویل به گیرنده (و تاریخشان) از CRM آزاد است.
+  const touchesLocked = b.isSend !== undefined || b.receivedFromReceiver !== undefined;
+  if (fromFoxpro && touchesLocked && !(b.allowFoxpro === true && user?.role === "ADMIN")) {
+    return { status: 409, body: { code: "FOXPRO_LOCKED", error: "این گیرنده از فاکس‌پرو می‌آید و مرحله‌اش را فاکس‌پرو تعیین می‌کند؛ تیک دستی برایش قفل است (ادمین می‌تواند قفل را باز کند)." } };
+  }
+
+  let isSend = b.isSend !== undefined ? Boolean(b.isSend) : existing.isSend;
+  let arrived = b.arrivedAtDestination !== undefined ? Boolean(b.arrivedAtDestination) : existing.arrivedAtDestination;
+  let delivered = b.isTahvil !== undefined ? Boolean(b.isTahvil) : existing.isTahvil;
+  // برداشتن یک تیک، تیک‌های بعدی را هم برمی‌دارد؛ گذاشتن یک تیک، تیک‌های قبلی را هم می‌گذارد.
+  if (b.isSend === false) { arrived = false; delivered = false; }
+  if (b.arrivedAtDestination === false) delivered = false;
+  if (delivered) { arrived = true; isSend = true; }
+  else if (arrived) isSend = true;
+
+  const now = new Date();
+  const data = { isSend, arrivedAtDestination: arrived, isTahvil: delivered };
+  data.dispatchDate = isSend ? dateOrNull(b.dispatchDate, existing.dispatchDate || now) : null;
+  data.arrivedDate = arrived ? dateOrNull(b.arrivedDate, existing.arrivedDate || now) : null;
+  data.actualDeliveryDate = delivered ? dateOrNull(b.actualDeliveryDate, existing.actualDeliveryDate || now) : null;
+  if (b.receivedFromReceiver !== undefined) data.receivedFromReceiver = Boolean(b.receivedFromReceiver);
+
+  if (b.isTahvil === true && isPakshomaInvoice(existing.invoice) && (!existing.isTahvil || b.deliveryProofPhotoUrl !== undefined)) {
+    if (!existing.isTahvil && !ISO.test(b.actualDeliveryDate || "")) {
+      return { status: 400, body: { error: "تاریخ تحویل بار پاکشوما را وارد کنید." } };
+    }
+    const receipt = b.deliveryProofPhotoUrl || existing.deliveryProofPhotoUrl;
+    const filename = typeof receipt === "string" && /^\/uploads\/([\w-]+\.(?:jpe?g|png|gif|webp|pdf))$/i.exec(receipt)?.[1];
+    const file = filename ? await fs.stat(path.join(uploadDir, filename)).catch(() => null) : null;
+    if (!file?.isFile()) return { status: 400, body: { error: "برای تحویل بار پاکشوما ابتدا رسید تحویل را بارگذاری کنید." } };
+    data.deliveryProofPhotoUrl = receipt;
+  }
+
+  const stage = computeAutoStage({ ...existing, ...data });
+  data.stage = stage;
+  data.stageManual = fromFoxpro; // مرسوله‌ی فاکس‌پرو با باز کردن قفل: همگام‌سازی بعدی مرحله را برنگرداند
+  if (stage !== existing.stage) data.history = { create: { stage, note: `تیک مراحل در CRM/ERM توسط ${user?.name || "کاربر"}` } };
+
+  const parcel = await prisma.parcel.update({ where: { id }, data, include: { invoice: { select: { partnerCompanyId: true, invoiceNumber: true, senderName: true, senderPhone: true } } } });
+  if (stage !== existing.stage && b.sendSms !== false) {
+    notifyStageChange(prisma, parcel, stage, { manual: true }).catch((err) => console.error("📱 پیامک مرحله (CRM):", err.message));
+  }
+  return { status: 200, body: { row: rowOf({ ...parcel, invoice: { ...parcel.invoice, registeredAt: undefined } }) } };
+}
+
+async function setFlags(req, res) {
+  try {
+    const r = await applyFlags(Number(req.params.id), req.body || {}, req.user);
+    res.status(r.status).json(r.body);
+  } catch (err) { fail(res, err); }
+}
+
+
+// ویرایش اطلاعات ورودی هر گیرنده از کشوی CRM (فقط فیلدهای غیرمالی؛ هزینه‌ها از صفحه‌ی مالی).
+const INFO_FIELDS = [
+  "receiverCity", "receiverAddress", "destinationHub", "paymentMethod", "deliveryMethod",
+  "outOfCity", "outOfCityExtraFreightCost", "carrierName", "tehranAgentPhone", "bijakNumber", "receiptNumber",
+  "promisedDeliveryDate", "promisedDeliveryNote",
+];
+async function setInfo(req, res) {
+  try {
+    const id = Number(req.params.id);
+    const existing = await prisma.parcel.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: "گیرنده پیدا نشد." });
+    const b = req.body || {};
+    const input = {};
+    for (const k of INFO_FIELDS) if (b[k] !== undefined) input[k] = typeof b[k] === "string" ? b[k].trim() : b[k];
+    if (input.paymentMethod !== undefined && !["PREPAID", "POSTPAID"].includes(input.paymentMethod)) return res.status(400).json({ error: "نوع کرایه نامعتبر است." });
+    if (input.deliveryMethod !== undefined && !["AT_TERMINAL", "AT_ADDRESS"].includes(input.deliveryMethod)) return res.status(400).json({ error: "محل تحویل نامعتبر است." });
+    // اگر نوع کرایه عوض نشده، نفرستیمش تا کرایه‌ی شهری (پس‌کرایه) به‌خاطر منطق پیش‌کرایه پاک نشود.
+    if (input.paymentMethod === existing.paymentMethod) delete input.paymentMethod;
+    if (existing.foxproRowId != null) input.foxproRowId = existing.foxproRowId; // بیمه‌ی فاکس‌پرو دوباره محاسبه نشود
+    const data = await buildParcelUpdateData(input, existing);
+    delete data.foxproRowId;
+    if (b.waitingCost !== undefined) {
+      const raw = String(b.waitingCost ?? "").trim().replace(/,/g, "");
+      const cost = Number(raw);
+      if (raw && (!Number.isFinite(cost) || cost < 0)) return res.status(400).json({ error: "هزینه معطلی باید عددی نامنفی باشد." });
+      data.waitingCost = raw ? cost : null;
+    }
+    if (b.waitingNote !== undefined) data.waitingNote = trim(b.waitingNote) || null;
+    if (!Object.keys(data).length) return res.json({ ok: true, unchanged: true });
+    await prisma.parcel.update({ where: { id }, data });
+    res.json({ ok: true });
+  } catch (err) { fail(res, err); }
+}
+
+const RESEND_REASON = {
+  INVALID_PHONE: "شماره‌ی موبایل گیرنده معتبر نیست؛ ابتدا شماره را اصلاح کنید.",
+  GATE: "پیامک این فاکتور (قدیمی/خارج از تاریخ شروع) ارسال نمی‌شود.",
+  SAME_AS_SENDER: "شماره‌ی گیرنده با شماره‌ی فرستنده یا شرکت یکی است.",
+  NO_TEMPLATE: "برای مرحله‌ی فعلی متن فعالی در «پنل SMS» نیست.",
+  ENV_DISABLED: "ارسال پیامک در سرور خاموش است (SMS_ENABLED).",
+  NO_API_KEY: "کلید ایران‌پیامک در سرور تنظیم نشده است.",
+  PANEL_DISABLED: "کلید اصلی پیامک در «پنل SMS» خاموش است.",
+  NO_PHONE: "شماره‌ی گیرنده خالی است.",
+  API_ERROR: "ایران‌پیامک خطا داد.",
+};
+
+// ارسال مجدد پیامک «مرحله‌ی فعلی» برای همین گیرنده (وقتی پیامک نرفته یا به دستش نرسیده). شرط «فاکتور قدیمی» اعمال نمی‌شود.
+async function resendSms(req, res) {
+  try {
+    const parcel = await prisma.parcel.findUnique({ where: { id: Number(req.params.id) }, include: { invoice: { select: { partnerCompanyId: true, senderName: true, senderPhone: true } } } });
+    if (!parcel) return res.status(404).json({ error: "گیرنده پیدا نشد." });
+    const r = await notifyReceiverStage(prisma, parcel, parcel.stage, { manual: true });
+    if (r?.sent) {
+      await prisma.parcelStatusHistory.create({ data: { parcelId: parcel.id, stage: parcel.stage, note: `ارسال مجدد پیامک مرحله توسط ${req.user?.name || "کاربر"}` } }).catch(() => {});
+      return res.json({ sent: true, message: r.message });
+    }
+    res.json({ sent: false, reason: r?.reason || "UNKNOWN", error: RESEND_REASON[r?.reason] || "پیامک ارسال نشد.", detail: r?.detail || null });
+  } catch (err) { fail(res, err); }
+}
+
+module.exports = { list, detail, setFlags, setInfo, resendSms, applyFlags, buildWhere, rowOf };
