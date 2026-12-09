@@ -27,6 +27,10 @@ curl -fsSL https://raw.githubusercontent.com/moeinregz/barno/main/.github/script
 /bin/bash "$HOME/.barno-deploy/deploy.sh"
 ```
 
+اگر وابستگی‌های همین نسخه را قبلاً با **Setup Node.js App** نصب کرده‌اید،
+می‌توانید برای اولین اجرا گزینهٔ `--reuse-deps` را بدهید. اسکریپت وابستگی‌های
+موجود را بررسی می‌کند و Prisma Client را با مسیر صریح اسکیمای برنامه می‌سازد.
+
 در **cPanel → Cron Jobs** مقدار دقیقه را `*/5` و بقیهٔ زمان‌ها را `*` بگذارید و
 دستور زیر را ثبت کنید.
 

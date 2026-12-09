@@ -5,7 +5,7 @@ app=/home/barnoexpress/cargo-server
 state=/home/barnoexpress/.barno-deploy
 base=https://raw.githubusercontent.com/moeinregz/barno/cpanel-builds
 mode=${1:-deploy}
-[[ $mode == deploy || $mode == --check ]] || exit 2
+[[ $mode == deploy || $mode == --check || $mode == --reuse-deps ]] || exit 2
 if [[ $(id -un) != barnoexpress ]]; then
   echo 'Run the deploy script as barnoexpress.' >&2
   exit 1
@@ -26,7 +26,7 @@ download() {
 download barno-server.sha256
 read -r digest archive < "$stage/barno-server.sha256"
 [[ $digest =~ ^[a-f0-9]{64}$ && $archive == barno-server.tar.gz ]]
-if [[ $mode == deploy ]] && [[ $(cat "$state/installed.sha256" 2>/dev/null || true) == "$digest" ]]; then
+if [[ $mode != --check ]] && [[ $(cat "$state/installed.sha256" 2>/dev/null || true) == "$digest" ]]; then
   exit 0
 fi
 download barno-server.tar.gz
@@ -64,8 +64,15 @@ cp -R -- "$release/public/." public/
 
 release_hash=$(cat package.json package-lock.json prisma/schema.prisma | sha256sum | cut -d' ' -f1)
 installed_hash=$(cat tmp/cargo-deps.sha256 2>/dev/null || true)
-if [[ $installed_hash != "$release_hash" ]] || [[ ! -x node_modules/.bin/prisma ]]; then
-  npm install --omit=dev --no-audit --no-fund
+prisma_cli=$app/node_modules/prisma/build/index.js
+if [[ $installed_hash != "$release_hash" || ! -f $prisma_cli ]]; then
+  if [[ $mode == --reuse-deps ]]; then
+    npm ls --omit=dev --depth=0 >/dev/null
+  else
+    npm install --ignore-scripts --omit=dev --no-audit --no-fund
+  fi
+  test -f "$prisma_cli"
+  node "$prisma_cli" generate --schema "$app/prisma/schema.prisma"
   printf '%s\n' "$release_hash" > tmp/cargo-deps.sha256
 fi
 mv -f -- "$stage/index.html" public/index.html
