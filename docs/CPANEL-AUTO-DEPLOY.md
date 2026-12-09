@@ -1,62 +1,39 @@
-# انتشار خودکار پروژه باربری روی cPanel
+# انتشار خودکار بارنو روی cPanel
 
-گردش‌کار `Deploy cargo tracking to cPanel` روی شاخهٔ `main` اجرا می‌شود.
-مسیر برنامه `/home/barnoexpress/cargo-server` و کاربر SSH آن `barnoexpress` است.
-در cPanel همان Node.js App باید دامنهٔ سایت را سرو کند و ورودی آن `src/index.js` باشد.
+GitHub Actions با هر پوشِ مرتبط روی `main` بیلد را در شاخهٔ `cpanel-builds`
+منتشر می‌کند. در **Settings → Secrets and variables → Actions → Repository variables**
+کلید `VITE_NESHAN_WEB_KEY` باید تنظیم شده باشد. این گردش‌کار از SSH استفاده نمی‌کند.
 
-## تنظیم یک‌باره SSH
+## نصب یک‌باره روی هاست
 
-از ارائه‌دهندهٔ هاست آدرس و پورت واقعی SSH را بگیرید. حساب `barnoexpress` باید
-دسترسی SSH با شل و یک محیط Node فعال برای `cargo-server` داشته باشد.
-فایل‌ها با `tar` از طریق SSH منتقل می‌شوند.
-اگر ورود SSH روی هاست به IPهای خاص محدود است، مسیر دسترسی Runner را با همان میزبان هماهنگ کنید.
-
-در WHM Terminal، با کاربر حساب سایت یک کلید مستقل برای انتشار بسازید.
+در WHM Terminal با کاربر `barnoexpress` اجرا کنید.
 
 ```bash
 su - barnoexpress
-umask 077
-mkdir -p ~/.ssh
-test -f ~/.ssh/cargo_github_actions || ssh-keygen -t ed25519 -N '' -f ~/.ssh/cargo_github_actions
-touch ~/.ssh/authorized_keys
-chmod 700 ~/.ssh
-chmod 600 ~/.ssh/authorized_keys
-if ! grep -Fq "$(cat ~/.ssh/cargo_github_actions.pub)" ~/.ssh/authorized_keys; then
-  printf 'restrict %s\n' "$(cat ~/.ssh/cargo_github_actions.pub)" >> ~/.ssh/authorized_keys
-fi
 ```
 
-خروجی `cat ~/.ssh/cargo_github_actions` را مستقیماً در GitHub Secret قرار دهید.
-کلید خصوصی را در سورس یا چت قرار ندهید.
+پس از اینکه `whoami` خروجی `barnoexpress` داد، این دستورها را بزنید.
+گزینهٔ `--check` فقط دانلود و صحت بسته را بررسی می‌کند.
 
-برای احراز هویت **خود سرور**، در ترمینال WHM با کاربر root از
-`cat /etc/ssh/ssh_host_ed25519_key.pub` نوع کلید و بخش Base64 را بردارید.
-اگر ارائه‌دهنده مسیر یا نوع دیگری دارد، کلید عمومی فعال SSH را از او بگیرید.
-یک خط به شکل زیر بسازید. برای پورت ۲۲ از قالب اول و برای پورت دیگر از قالب دوم استفاده کنید.
-
-```text
-SSH_HOST ssh-ed25519 BASE64_HOST_KEY
-[SSH_HOST]:SSH_PORT ssh-ed25519 BASE64_HOST_KEY
+```bash
+mkdir -p "$HOME/.barno-deploy"
+curl -fsSL https://raw.githubusercontent.com/moeinregz/barno/main/.github/scripts/deploy-cpanel.sh -o "$HOME/.barno-deploy/deploy.sh" &&
+/bin/bash "$HOME/.barno-deploy/deploy.sh" --check
 ```
 
-## ثبت در GitHub
+برای اولین انتشار واقعی، این دستور را بزنید. نتیجهٔ موفق با `Deployed` شروع می‌شود.
 
-مسیر **Settings → Secrets and variables → Actions** را باز کنید.
+```bash
+/bin/bash "$HOME/.barno-deploy/deploy.sh"
+```
 
-| بخش | نام | مقدار |
-|---|---|---|
-| Variables | `CPANEL_SSH_HOST` | نام میزبان یا IPv4 واقعی SSH |
-| Variables | `CPANEL_SSH_PORT` | پورت SSH، در صورت تفاوت با ۲۲ |
-| Variables | `VITE_NESHAN_WEB_KEY` | کلید وب نشان که در بیلد قبلی استفاده شد |
-| Secrets | `CPANEL_SSH_KEY` | متن کامل کلید خصوصی اختصاصی انتشار |
-| Secrets | `CPANEL_KNOWN_HOSTS` | خط `known_hosts` ساخته‌شده با کلید عمومی سرور |
+در **cPanel → Cron Jobs** مقدار دقیقه را `*/5` و بقیهٔ زمان‌ها را `*` بگذارید و
+دستور زیر را ثبت کنید.
 
-در **Actions** تازه‌ترین اجرای شاخهٔ `main` را باز کنید و
-**Re-run jobs → Re-run all jobs** را بزنید. نتیجهٔ مرحلهٔ پایانی باید هم API و هم
-سرو شدن فایل جاوااسکریپت بیلد جدید را تأیید کند.
+```bash
+/bin/bash /home/barnoexpress/.barno-deploy/deploy.sh >> /home/barnoexpress/.barno-deploy/deploy.log 2>&1
+```
 
-## تغییرات سایت
-
-پوش تغییرات `client/` یا `server/` روی شاخهٔ `main` انتشار را شروع می‌کند.
-فایل‌های `.env` و `uploads/` روی میزبان حفظ می‌شوند. تغییر اسکیمای MySQL
-باید طبق روال جداگانهٔ بکاپ و به‌روزرسانی دیتابیس انجام شود.
+Cron فقط بستهٔ جدید را نصب می‌کند. مسیر برنامه `/home/barnoexpress/cargo-server`
+است و برنامه با فایل `tmp/restart.txt` ری‌استارت می‌شود. `.env` و `uploads/`
+حفظ می‌شوند. تغییر اسکیمای MySQL جدا از این گردش‌کار انجام می‌شود.
