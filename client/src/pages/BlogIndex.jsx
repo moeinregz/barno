@@ -7,11 +7,7 @@ import { ARTICLES } from "../data/articles";
 export default function BlogIndex() {
   return (
     <MarketingLayout>
-      <SeoHead
-        title="مقالات بارنو"
-        description="مقالات آموزشی درباره‌ی باربری شرکتی، انتخاب شریک حمل‌ونقل، بیمه‌ی مرسولات و مدیریت زنجیره‌ی حمل بار برای کسب‌وکارها."
-        path="/blog"
-      />
+      <SeoHead path="/blog" />
 
       <section className="max-w-3xl mx-auto px-5 py-16">
         <h1 className="text-3xl sm:text-4xl font-black text-[#0a1930]">مقالات بارنو</h1>

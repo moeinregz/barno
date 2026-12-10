@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Truck, Search, AlertTriangle } from "lucide-react";
+import SeoHead from "../components/SeoHead";
 import RouteStepper from "../components/RouteStepper";
 import api from "../api/axios";
 import { formatDate } from "../stages";
@@ -47,6 +48,7 @@ export default function TrackPublic() {
 
   return (
     <div className="min-h-screen bg-bg px-4 py-10">
+      <SeoHead path="/track" noindex={searchParams.has("code")} />
       <div className="max-w-xl mx-auto">
         <div className="flex flex-col items-center text-center mb-8">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-navy text-accent mb-3">

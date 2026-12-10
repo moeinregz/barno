@@ -15,18 +15,9 @@ export default function ServiceDetail() {
 
   const related = SERVICES.filter((s) => s.slug !== slug);
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Service",
-    serviceType: service.title,
-    provider: { "@type": "LocalBusiness", name: "بارنو" },
-    areaServed: "IR",
-    description: service.metaDescription,
-  };
-
   return (
     <MarketingLayout>
-      <SeoHead title={service.title} description={service.metaDescription} path={`/services/${slug}`} jsonLd={jsonLd} />
+      <SeoHead path={`/services/${slug}`} />
 
       <nav className="max-w-3xl mx-auto px-5 pt-8 text-xs text-[#55677e]" aria-label="مسیر صفحه">
         <Link to="/" className="hover:text-[#2c5490]">خانه</Link>

@@ -10,18 +10,9 @@ export default function ArticleDetail() {
 
   if (!article) return <Navigate to="/404" replace />;
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: article.title,
-    description: article.metaDescription,
-    author: { "@type": "Organization", name: "بارنو" },
-    publisher: { "@type": "Organization", name: "بارنو" },
-  };
-
   return (
     <MarketingLayout>
-      <SeoHead title={article.title} description={article.metaDescription} path={`/blog/${slug}`} jsonLd={jsonLd} />
+      <SeoHead path={`/blog/${slug}`} />
 
       <nav className="max-w-2xl mx-auto px-5 pt-8 text-xs text-[#55677e]" aria-label="مسیر صفحه">
         <Link to="/" className="hover:text-[#2c5490]">خانه</Link>

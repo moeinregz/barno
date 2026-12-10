@@ -104,11 +104,25 @@ const clientDistCandidates = [
 ];
 const clientDistPath = clientDistCandidates.find((p) => fs.existsSync(p));
 if (clientDistPath) {
-  app.use(express.static(clientDistPath));
-  // SPA fallback: any non-API, non-uploads route serves index.html so
-  // React Router can handle client-side routes like /invoices/12.
+  const publicPage = /^\/(?:track|(?:services|blog)(?:\/[a-z0-9-]+)?)\/?$/;
+  app.get(publicPage, (req, res, next) => {
+    const route = req.path.replace(/\/$/, "");
+    const file = path.join(clientDistPath, route.slice(1), "index.html");
+    if (route === "/track" && Object.hasOwn(req.query, "code")) res.set("X-Robots-Tag", "noindex, follow");
+    res.sendFile(file, (err) => {
+      if (!err) return;
+      if (err.status === 404) return next();
+      next(err);
+    });
+  });
+  app.use(express.static(clientDistPath, { redirect: false }));
+  // The protected app still uses React Router. Public URLs with unknown slugs
+  // return an actual 404, and a missing asset never returns the homepage.
   app.get("*", (req, res, next) => {
     if (req.path.startsWith("/api") || req.path.startsWith("/uploads")) return next();
+    res.set("X-Robots-Tag", "noindex, follow");
+    if (req.path.startsWith("/assets/") || path.extname(req.path)) return res.sendStatus(404);
+    if (/^\/(?:services|blog)\/.+|^\/404\/?$/.test(req.path)) res.status(404);
     res.sendFile(path.join(clientDistPath, "index.html"));
   });
 }

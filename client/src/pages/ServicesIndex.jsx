@@ -9,11 +9,7 @@ const ICONS = { "corporate-freight": Handshake, "nationwide-delivery": RouteIcon
 export default function ServicesIndex() {
   return (
     <MarketingLayout>
-      <SeoHead
-        title="خدمات باربری و حمل بار شرکتی"
-        description="خدمات بارنو: باربری شرکتی، ارسال بار به سراسر ایران، رهگیری آنلاین مرسوله و انبارداری - همه با قرارداد رسمی و بیمه‌ی کامل مرسولات."
-        path="/services"
-      />
+      <SeoHead path="/services" />
 
       <section className="max-w-6xl mx-auto px-5 py-16">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eaf3fb] text-[#2c5490] px-3.5 py-1.5 text-xs font-extrabold">
