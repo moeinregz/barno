@@ -14,6 +14,7 @@ export default function PakshomaLoadBatch({ renderItems }) {
   const [busy, setBusy] = useState("");
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
+  const [expanded, setExpanded] = useState({});
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -54,6 +55,7 @@ export default function PakshomaLoadBatch({ renderItems }) {
         const unique = [...new Map(loads.map((row) => [`${row.dateKhoroj}|${row.pelak.trim()}`, row])).values()];
         const sync = { updated: 0, unchanged: 0, unmatched: 0, ambiguous: 0 };
         setResult({ results: [], sync });
+        setExpanded({});
         setProgress({ done: 0, total: unique.length });
         for (let i = 0; i < unique.length; i += 3) {
           const batch = unique.slice(i, i + 3);
@@ -111,12 +113,18 @@ export default function PakshomaLoadBatch({ renderItems }) {
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {result && <p className="text-sm">{summary(result.sync)}</p>}
-      {result?.results.map((row) => (
-        <details key={`${row.dateKhoroj}|${row.pelak}`} className="rounded-lg border border-line p-2" open={Boolean(row.error)}>
-          <summary className="cursor-pointer text-sm font-bold"><bdi>{row.pelak} · {row.dateKhoroj}</bdi> · {row.error ? "خطا" : `${row.items.length} قلم`}</summary>
-          {row.error ? <p className="text-sm text-danger">{row.error}</p> : renderItems(row.items)}
-        </details>
-      ))}
+      {result?.results.map((row) => {
+        const key = `${row.dateKhoroj}|${row.pelak}`;
+        return (
+          <details key={key} className="rounded-lg border border-line p-2" open={row.error ? true : undefined} onToggle={(e) => {
+            const open = e.currentTarget.open;
+            if (!row.error) setExpanded((previous) => previous[key] === open ? previous : { ...previous, [key]: open });
+          }}>
+            <summary className="cursor-pointer text-sm font-bold"><bdi>{row.pelak} · {row.dateKhoroj}</bdi> · {row.error ? "خطا" : `${row.items.length} قلم`}</summary>
+            {row.error ? <p className="text-sm text-danger">{row.error}</p> : expanded[key] && renderItems(row.items)}
+          </details>
+        );
+      })}
     </section>
   );
 }
