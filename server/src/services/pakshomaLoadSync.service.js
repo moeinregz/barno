@@ -3,10 +3,10 @@ const { emitTopics } = require("../realtime");
 const { normalizeRef } = require("../utils/refs");
 const { parseItems, stringifyItems } = require("../utils/parcelItems");
 const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
-const { fetchLoad, groupByHavale, parcelFromGroup } = require("./pakshomaLoad.service");
+const { fetchLoad, parcelFromGroup } = require("./pakshomaLoad.service");
 
 const INTERVAL_MS = 10 * 60 * 1000;
-const LIMIT = 10;
+
 
 function normalizePhone(value) {
   const digits = String(normalizeRef(value) || "").replace(/\D/g, "");
@@ -15,8 +15,8 @@ function normalizePhone(value) {
 }
 
 function validateLoads(input, allowEmpty = false) {
-  if (!Array.isArray(input) || (!input.length && !allowEmpty) || input.length > LIMIT) {
-    throw Object.assign(new Error("حداکثر ۱۰ ترکیب پلاک و تاریخ خروج وارد کنید."), { status: 400 });
+  if (!Array.isArray(input) || (!input.length && !allowEmpty)) {
+    throw Object.assign(new Error("حداقل یک پلاک و تاریخ خروج وارد کنید."), { status: 400 });
   }
   const unique = new Map();
   for (const row of input) {
@@ -27,11 +27,7 @@ function validateLoads(input, allowEmpty = false) {
       !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== dateKhoroj) {
       throw Object.assign(new Error("پلاک و تاریخ خروج معتبر برای تمام ردیف‌ها لازم است."), { status: 400 });
     }
-    const exitTime = String(row.exitTime || "").trim();
-    if (exitTime && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(exitTime)) {
-      throw Object.assign(new Error("ساعت خروج باید به شکل ۱۴:۳۰ باشد."), { status: 400 });
-    }
-    unique.set(`${dateKhoroj}|${pelak}`, { pelak, dateKhoroj, exitTime });
+    unique.set(`${dateKhoroj}|${pelak}`, { pelak, dateKhoroj });
   }
   return [...unique.values()];
 }
@@ -71,32 +67,29 @@ function updatedItems(existing, incoming) {
 async function applyLoads(loads) {
   const groups = new Map();
   for (const load of loads) {
-    const byPhone = new Map();
+    const loadGroups = new Map();
     for (const row of load.items) {
-      const phone = normalizePhone(row?.telephoneGirandeh);
-      if (!phone) continue;
-      if (!byPhone.has(phone)) byPhone.set(phone, []);
-      byPhone.get(phone).push(row);
-    }
-    for (const [phone, items] of byPhone) {
-      for (const group of groupByHavale(items)) groups.set(`${phone}|${group.havale}`, { phone, group, load });
-    }
-  }
-  const candidates = new Map();
-  const phones = [...new Set([...groups.values()].map(({ phone }) => phone))];
-  for (let i = 0; i < phones.length; i += 100) {
-    const batch = new Set(phones.slice(i, i + 100));
-    const matches = [];
-    for (const phone of batch) {
-      const ending = phone.slice(-4);
-      const forms = [ending, ...["۰۱۲۳۴۵۶۷۸۹", "٠١٢٣٤٥٦٧٨٩"].map((digits) => [...ending].map((d) => digits[Number(d)]).join(""))];
-      for (const form of forms) {
-        const match = { contains: form };
-        matches.push({ receiverPhone: match }, { receiverTel: match });
+      const havale = normalizeRef(row?.OrderNumber);
+      if (!havale) continue;
+      const phone = normalizePhone(row.telephoneGirandeh);
+      const key = `${havale}|${phone}`;
+      if (!loadGroups.has(key)) {
+        loadGroups.set(key, { phone, group: { havale, head: row, rows: [] }, load });
       }
+      loadGroups.get(key).group.rows.push(row);
     }
+    for (const [key, entry] of loadGroups) groups.set(key, entry);
+  }
+
+  const candidates = new Map();
+  const havales = [...new Set([...groups.values()].map(({ group }) => group.havale))];
+  for (let i = 0; i < havales.length; i += 100) {
+    const batch = new Set(havales.slice(i, i + 100));
+    const forms = [...batch].flatMap((havale) =>
+      [havale, ...["۰۱۲۳۴۵۶۷۸۹", "٠١٢٣٤٥٦٧٨٩"].map((digits) => havale.replace(/\d/g, (digit) => digits[Number(digit)]))]
+    );
     const rows = await prisma.parcel.findMany({
-      where: { OR: matches },
+      where: { havaleNumber: { in: [...new Set(forms)] } },
       select: {
         id: true, receiverName: true, receiverPhone: true, receiverTel: true, receiverCity: true, receiverAddress: true,
         havaleNumber: true, items: true, content: true, updatedAt: true,
@@ -104,24 +97,30 @@ async function applyLoads(loads) {
       },
     });
     for (const row of rows) {
-      if (!isPakshomaInvoice(row.invoice)) continue;
-      for (const phone of new Set([normalizePhone(row.receiverPhone), normalizePhone(row.receiverTel)])) {
-        if (!batch.has(phone)) continue;
-        if (!candidates.has(phone)) candidates.set(phone, []);
-        candidates.get(phone).push(row);
-      }
+      const havale = normalizeRef(row.havaleNumber);
+      if (!batch.has(havale) || !isPakshomaInvoice(row.invoice)) continue;
+      if (!candidates.has(havale)) candidates.set(havale, []);
+      candidates.get(havale).push(row);
     }
   }
 
-  const touched = new Set();
   const stats = { updated: 0, unchanged: 0, unmatched: 0, ambiguous: 0 };
+  const matches = [];
+  const matchesById = new Map();
   for (const { phone, group, load } of groups.values()) {
-    const rows = candidates.get(phone) || [];
+    const rows = candidates.get(group.havale) || [];
     if (!rows.length) { stats.unmatched++; continue; }
-    const exact = rows.filter((row) => sameValue(row.havaleNumber, group.havale));
-    const parcel = exact.length === 1 ? exact[0] : null;
-    if (!parcel || touched.has(parcel.id)) { stats.ambiguous++; continue; }
-    touched.add(parcel.id);
+    const exact = rows.length === 1 ? rows : rows.filter((row) =>
+      phone && [row.receiverPhone, row.receiverTel].some((value) => normalizePhone(value) === phone)
+    );
+    if (exact.length !== 1) { stats.ambiguous++; continue; }
+    const parcel = exact[0];
+    matches.push({ parcel, group, load });
+    matchesById.set(parcel.id, (matchesById.get(parcel.id) || 0) + 1);
+  }
+
+  for (const { parcel, group, load } of matches) {
+    if (matchesById.get(parcel.id) !== 1) { stats.ambiguous++; continue; }
     const incoming = parcelFromGroup(group, load);
     const previousItems = parseItems(parcel.items) || [];
     const namedItems = incoming.items.map((item, index) => ({
@@ -153,9 +152,10 @@ async function applyLoads(loads) {
   return stats;
 }
 
-async function fetchBatch(loads) {
+async function fetchBatch(loads, renewLease) {
   const results = [];
   for (let i = 0; i < loads.length; i += 3) {
+    await renewLease?.();
     results.push(...await Promise.all(loads.slice(i, i + 3).map(async (load) => {
       try {
         const { raw, ...result } = await fetchLoad(load);
@@ -165,13 +165,14 @@ async function fetchBatch(loads) {
       }
     })));
   }
+  await renewLease?.();
   const sync = await applyLoads(results);
   return { results, sync };
 }
 
 function publicSchedule(row) {
   return {
-    enabled: row?.enabled || false, loads: row?.loads || [], lastRunAt: row?.lastRunAt || null,
+    enabled: row?.enabled || false, loads: (row?.loads || []).map(({ pelak, dateKhoroj }) => ({ pelak, dateKhoroj })), lastRunAt: row?.lastRunAt || null,
     nextRunAt: row?.nextRunAt || null, lastResult: row?.lastResult || null,
   };
 }
@@ -197,22 +198,33 @@ async function runDueSchedule() {
     data: { nextRunAt: until, runningUntil: until, lastRunAt: now },
   });
   if (!lock.count) return;
+  let expiresAt = until;
+  async function renewLease() {
+    if (expiresAt.getTime() - Date.now() > INTERVAL_MS / 2) return;
+    const renewed = new Date(Date.now() + INTERVAL_MS);
+    const result = await prisma.pakshomaLoadSchedule.updateMany({
+      where: { id: 1, lastRunAt: now, runningUntil: expiresAt },
+      data: { runningUntil: renewed },
+    });
+    if (!result.count) throw new Error("Pakshoma schedule lease expired.");
+    expiresAt = renewed;
+  }
   let lastResult;
   try {
     const loads = validateLoads(row.loads).filter((load) =>
-      new Date(`${load.dateKhoroj}T${load.exitTime || "00:00"}:00+03:30`) <= now
+      new Date(`${load.dateKhoroj}T00:00:00+03:30`) <= now
     );
-    const { results, sync } = await fetchBatch(loads);
+    const { results, sync } = await fetchBatch(loads, renewLease);
     lastResult = { ...sync, requested: results.length, errors: results.filter((r) => r.error).map(({ dateKhoroj, pelak, error }) => ({ dateKhoroj, pelak, error })) };
   } catch (error) {
     console.error("Pakshoma load schedule:", error.message);
     lastResult = { errors: [{ error: "به‌روزرسانی داده‌های پاکشوما ناموفق بود." }] };
   }
   await prisma.pakshomaLoadSchedule.updateMany({
-    where: { id: 1, runningUntil: until, nextRunAt: until, enabled: true },
+    where: { id: 1, lastRunAt: now, runningUntil: expiresAt, nextRunAt: until, enabled: true },
     data: { runningUntil: null, lastResult },
   });
-  await prisma.pakshomaLoadSchedule.updateMany({ where: { id: 1, runningUntil: until }, data: { runningUntil: null } });
+  await prisma.pakshomaLoadSchedule.updateMany({ where: { id: 1, lastRunAt: now, runningUntil: expiresAt }, data: { runningUntil: null } });
 }
 
 module.exports = { applyLoads, validateLoads, fetchBatch, getSchedule, saveSchedule, runDueSchedule };

@@ -5,12 +5,29 @@ import api from "../api/axios";
 import FileUploadField from "./FileUploadField";
 import ParcelItemsEditor from "./ParcelItemsEditor";
 import { paymentMethodOptions, DELIVERY_METHODS } from "../constants";
-import { itemsFromParcel, applyItemsSummary, cleanItems } from "../parcelItems";
+import { itemsFromParcel, applyItemsSummary, cleanItems, summarizeItems } from "../parcelItems";
 import { suggestNearestWarehouse } from "../nearestWarehouse";
 import AddressMapPicker from "./AddressMapPicker";
 import { formatDateTime } from "../stages";
 import JalaliDateInput from "./JalaliDateInput";
 import { todayIso } from "../utils/jalali";
+
+const additionalCosts = {
+  insuranceCost: "مبلغ بیمه", waitingCost: "هزینه معطلی", carrierFreightCost: "کرایه باربری",
+  carrierOtherCosts: "سایر هزینه‌های باربری", carrierCityCost: "خرج شهری باربری",
+  declaredCarrierFreightCost: "کرایه اعلامی باربری", declaredCarrierOtherCosts: "سایر هزینه‌های اعلامی",
+  declaredCarrierCityCost: "خرج شهری اعلامی", unloadPercent: "درصد تخلیه بار",
+  unloadCarryToSite: "هزینه حمل تا محل", unloadCarryToTrip: "هزینه حمل تا سفر",
+  unloadOutOfCityExtra: "اضافه خارج شهر تخلیه بار", postInsuranceCost: "بیمه پس‌کرایه", postFreightCost: "کرایه پس‌کرایه",
+};
+const additionalFields = {
+  waitingNote: "توضیح معطلی", carrierSettleDate: "تاریخ تسویه باربری", carrierSettleBy: "تسویه‌کننده باربری",
+  unloadSettleDate: "تاریخ تسویه تخلیه بار", unloadSettleBy: "تسویه‌کننده تخلیه بار",
+};
+const additionalFlags = {
+  outOfCity: "خارج از شهر", receivedFromReceiver: "تحویل از گیرنده", settleByUnloader: "تسویه توسط تخلیه بار",
+  carrierSettled: "تسویه باربری", unloadSettled: "تسویه تخلیه بار",
+};
 
 const empty = {
   receiverName: "", receiverPhone: "", receiverCity: "", receiverAddress: "",
@@ -70,6 +87,10 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
       issueDescription: parcel.issueDescription || "",
       issuePhotoUrl: parcel.issuePhotoUrl || "",
     };
+  });
+  const [manualContent, setManualContent] = useState(() => {
+    const saved = parcel?.content;
+    return saved && saved !== summarizeItems(itemsFromParcel(parcel)).content ? saved : null;
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -153,6 +174,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
     try {
       const payload = applyItemsSummary(form, cleanItems(form.items));
       if (isEdit) {
+        if (manualContent !== null) payload.content = manualContent.trim();
         await api.put(`/parcels/${parcel.id}`, payload);
       } else {
         await api.post(`/parcels/invoices/${invoiceId}/parcels`, payload);
@@ -166,7 +188,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
   }
 
   return (
-    <div className="fixed inset-0 bg-navy/40 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+    <div className="fixed inset-0 bg-navy/40 backdrop-blur-sm flex items-start justify-center p-4 z-50 overflow-y-auto">
       <form onSubmit={handleSubmit} className="card w-full max-w-3xl my-8 p-6 space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="font-extrabold text-navy text-lg">{isEdit ? "ویرایش مرسوله" : "افزودن گیرنده/مرسوله جدید"}</h2>
@@ -210,6 +232,10 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
               <label className="label">شماره گیرنده</label>
               <input className="input" value={form.receiverPhone} onChange={update("receiverPhone")} />
             </div>
+            {isEdit && <label>
+              <span className="label">تلفن ثابت گیرنده</span>
+              <input className="input" dir="ltr" type="tel" value={form.receiverTel ?? ""} onChange={update("receiverTel")} />
+            </label>}
             <div>
               <label className="label">شهر مقصد</label>
               <input className="input" placeholder="مثال: ری (شهری از استان تهران)" value={form.receiverCity} onChange={update("receiverCity")} onBlur={() => form.receiverAddress && suggestHub(form.receiverAddress)} />
@@ -234,7 +260,12 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
         <section>
           <h3 className="font-bold text-navy mb-3 text-sm">محتوای مرسوله</h3>
           <div className="grid sm:grid-cols-3 gap-4">
-            <ParcelItemsEditor items={form.items} onChange={(items) => set("items", items)} showProductCode={showPakshomaCodes} />
+            <ParcelItemsEditor items={form.items} onChange={(items) => set("items", items)} showProductCode={isEdit || showPakshomaCodes} />
+            {isEdit && <div className="sm:col-span-3">
+              <label className="label" htmlFor="parcel-content">محتوای مرسوله</label>
+              <textarea id="parcel-content" className="input" rows={2} value={manualContent ?? summarizeItems(form.items).content} onChange={(e) => setManualContent(e.target.value)} />
+              {manualContent !== null && <button type="button" className="text-xs text-teal underline" onClick={() => setManualContent(null)}>ساخت محتوا از روی اقلام</button>}
+            </div>}
             <div className="sm:col-span-3">
               <label className="label">مجموع ارزش مرسوله</label>
               <MoneyInput className="input" value={form.goodsValue} onChange={update("goodsValue")} />
@@ -499,6 +530,43 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
             </div>
           )}
         </section>
+
+        {isEdit && <details className="rounded-xl border border-line p-4">
+          <summary className="cursor-pointer font-bold text-navy">اطلاعات تکمیلی، هزینه‌ها و تسویه</summary>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <label>
+              <span className="label">نوع ماشین</span>
+              <select className="input" value={form.vehicleType ?? ""} onChange={update("vehicleType")}>
+                <option value="">انتخاب نوع ماشین</option>
+                {[["NISSAN", "نیسان"], ["KHAVAR", "خاور"], ["TAK", "تک"], ["TEN_WHEEL", "ده‌چرخ"], ["TRAILER", "تریلی"]].map(([value, name]) =>
+                  <option key={value} value={value}>{name}</option>
+                )}
+              </select>
+            </label>
+            <div>
+              <span className="label">تاریخ رسیدن به مقصد</span>
+              <JalaliDateInput value={form.arrivedDate?.slice(0, 10) || ""} onChange={(value) => set("arrivedDate", value)} />
+            </div>
+            {Object.entries(additionalCosts).map(([key, label]) => (
+              <label key={key}>
+                <span className="label">{label}</span>
+                <MoneyInput className="input" value={form[key] ?? ""} onChange={update(key)} />
+              </label>
+            ))}
+            {Object.entries(additionalFields).map(([key, label]) => (
+              <label key={key}>
+                <span className="label">{label}</span>
+                <input className="input" value={form[key] ?? ""} onChange={update(key)} />
+              </label>
+            ))}
+            {Object.entries(additionalFlags).map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2 text-sm text-navy">
+                <input type="checkbox" checked={Boolean(form[key])} onChange={(e) => set(key, e.target.checked)} />
+                {label}
+              </label>
+            ))}
+          </div>
+        </details>}
 
         <div>
           <label className="label">توضیحات این مرسوله</label>

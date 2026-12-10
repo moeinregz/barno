@@ -75,14 +75,16 @@ async function getParcel(req, res) {
   res.json({ parcel: decorateParcel(parcel) });
 }
 
-const DATE_FIELDS = ["promisedDeliveryDate", "dispatchDate", "actualDeliveryDate"];
+const DATE_FIELDS = ["promisedDeliveryDate", "dispatchDate", "actualDeliveryDate", "arrivedDate"];
 const NUMBER_FIELDS = [
+  "waitingCost",
   "goodsQuantity", "goodsValue", "freightCost", "insuranceCost", "otherCosts", "declaredCityCost", "agreedFreightCost", "agreedCityCost",
   "extraFreightCost", "outOfCityExtraFreightCost", "vatCost", "loadingCost", "discount", "damageCost",
   "carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost",
   "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra", "postInsuranceCost", "postFreightCost",
 ];
 const EDITABLE_FIELDS = [
+  "waitingCost", "waitingNote", "arrivedDate",
   "receiverName", "receiverPhone", "receiverCity", "receiverAddress",
   "content", "goodsQuantity", "goodsValue", "items",
   "paymentMethod", "deliveryMethod", "destinationHub",

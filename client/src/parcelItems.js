@@ -17,7 +17,8 @@ export function emptyItem() {
 // pair so older records still show up correctly when edited.
 export function itemsFromParcel(parcel) {
   if (Array.isArray(parcel?.items) && parcel.items.length) {
-    return parcel.items.map((it) => ({
+    return parcel.items.map(({ pakshomaCode, pakshomaGroupCode, pakshomaMatch, ...it }) => ({
+      ...it,
       title: it.title || "",
       quantity: it.quantity ?? "",
       receiptNumber: it.receiptNumber || "",
@@ -69,11 +70,12 @@ export function applyItemsSummary(parcel, items) {
 export function cleanItems(items) {
   return (items || [])
     .filter((it) => it.title && it.title.trim())
-    .map((it) => ({
+    .map(({ productCode, ...it }) => ({
+      ...it,
       title: it.title.trim(),
       quantity: it.quantity === "" ? null : Number(it.quantity),
       receiptNumber: it.receiptNumber && it.receiptNumber.trim() ? it.receiptNumber.trim() : null,
       goodsValue: it.goodsValue === "" ? null : Number(it.goodsValue),
-      ...(it.productCode !== undefined && String(it.productCode).trim() !== "" ? { productCode: String(it.productCode).trim() } : {}),
+      ...(productCode != null && String(productCode).trim() !== "" ? { productCode: String(productCode).trim() } : {}),
     }));
 }

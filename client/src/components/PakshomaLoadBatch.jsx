@@ -3,7 +3,7 @@ import api from "../api/axios";
 import JalaliDateInput from "./JalaliDateInput";
 import { todayIso } from "../utils/jalali";
 
-const newRow = () => ({ pelak: "", dateKhoroj: todayIso(), exitTime: "" });
+const newRow = () => ({ pelak: "", dateKhoroj: todayIso() });
 const endpoint = "/admin/pakshoma-test";
 const summary = (s) => s && `به‌روزشده ${s.updated || 0} · بدون تغییر ${s.unchanged || 0} · پیدا نشد ${s.unmatched || 0} · نیاز به بررسی ${s.ambiguous || 0}`;
 
@@ -12,6 +12,7 @@ export default function PakshomaLoadBatch({ renderItems }) {
   const [schedule, setSchedule] = useState(null);
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState("");
+  const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
 
@@ -39,12 +40,36 @@ export default function PakshomaLoadBatch({ renderItems }) {
   const loads = rows.filter((row) => row.pelak.trim());
   const valid = loads.length > 0 && loads.every((row) => row.dateKhoroj);
 
+  function removeRow(index) {
+    const row = rows[index];
+    if (row.pelak.trim() && (!window.confirm(`از حذف پلاک ${row.pelak} مطمئن هستید؟`) ||
+      !window.confirm("مطمئن هستید این مورد از فهرست دریافت گروهی پاک شود؟"))) return;
+    setRows((current) => current.filter((_, i) => i !== index));
+  }
+
   async function submit(action) {
     setBusy(action); setError("");
     try {
       if (action === "fetch") {
-        const { data } = await api.post(`${endpoint}/fetch-batch`, { loads });
-        setResult(data);
+        const unique = [...new Map(loads.map((row) => [`${row.dateKhoroj}|${row.pelak.trim()}`, row])).values()];
+        const sync = { updated: 0, unchanged: 0, unmatched: 0, ambiguous: 0 };
+        setResult({ results: [], sync });
+        setProgress({ done: 0, total: unique.length });
+        for (let i = 0; i < unique.length; i += 3) {
+          const batch = unique.slice(i, i + 3);
+          let data;
+          try {
+            ({ data } = await api.post(`${endpoint}/fetch-batch`, { loads: batch }));
+          } catch (err) {
+            const error = err.response?.data?.error || "دریافت این گروه انجام نشد.";
+            data = { results: batch.map((row) => ({ ...row, error })), sync: {} };
+          }
+          setResult((previous) => ({
+            results: [...previous.results, ...data.results],
+            sync: Object.fromEntries(Object.keys(sync).map((key) => [key, previous.sync[key] + (data.sync[key] || 0)])),
+          }));
+          setProgress({ done: i + batch.length, total: unique.length });
+        }
       } else {
         const { data } = await api.put(`${endpoint}/load-schedule`, { loads, enabled });
         setSchedule(data);
@@ -58,22 +83,19 @@ export default function PakshomaLoadBatch({ renderItems }) {
     <section className="card space-y-3 p-4">
       <h2 className="font-bold text-navy">دریافت اطلاعات بار گروهی</h2>
       {rows.map((row, index) => (
-        <div key={index} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto_auto]">
+        <div key={index} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
           <label className="block text-xs font-bold">پلاک
             <input className="input w-full" dir="ltr" value={row.pelak} onChange={(e) => setRow(index, { pelak: e.target.value })} />
           </label>
           <div className="text-xs font-bold">تاریخ خروج
             <JalaliDateInput value={row.dateKhoroj} onChange={(dateKhoroj) => setRow(index, { dateKhoroj })} />
           </div>
-          <label className="block text-xs font-bold">ساعت خروج (خودکار)
-            <input className="input w-full" type="time" value={row.exitTime || ""} onChange={(e) => setRow(index, { exitTime: e.target.value })} />
-          </label>
-          <button type="button" className="btn-ghost" disabled={rows.length === 1 || Boolean(busy)} onClick={() => setRows((current) => current.filter((_, i) => i !== index))}>حذف</button>
+          <button type="button" className="btn-ghost" disabled={Boolean(busy)} onClick={() => removeRow(index)}>حذف</button>
         </div>
       ))}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-ghost" disabled={rows.length >= 10 || Boolean(busy)} onClick={() => setRows((current) => [...current, newRow()])}>افزودن پلاک</button>
-        <button type="button" className="btn-primary" disabled={!valid || Boolean(busy)} onClick={() => submit("fetch")}>{busy === "fetch" ? "در حال دریافت…" : "دریافت اطلاعات بار گروهی"}</button>
+        <button type="button" className="btn-ghost" disabled={Boolean(busy)} onClick={() => setRows((current) => [...current, newRow()])}>افزودن پلاک</button>
+        <button type="button" className="btn-primary" disabled={!valid || Boolean(busy)} onClick={() => submit("fetch")}>{busy === "fetch" ? `دریافت ${progress?.done ?? 0} از ${progress?.total ?? loads.length}` : "دریافت اطلاعات بار گروهی"}</button>
       </div>
       <div className="space-y-2 border-t border-line pt-3">
         <div className="flex flex-wrap items-center gap-2">
