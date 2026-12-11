@@ -20,16 +20,16 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
   const [busy, setBusy] = useState(false);
   const [call, setCall] = useState({ party: "RECEIVER", result: "ANSWERED", text: "", delivered: false, hasReturn: false, hasRefund: false });
   const [issueText, setIssueText] = useState("");
-  const [info, setInfo] = useState({ causes: [], blames: [], damageAmount: "", resolved: false });
+  const [info, setInfo] = useState({ causes: [], blames: [], damageAmount: "", resolved: false, damageAccounts: {} });
   const [problem, setProblem] = useState(false); // تیک «مشکل‌دار»: فقط با آن بخش اشکال/علت/مقصر نمایش داده می‌شود
 
   const load = useCallback(async () => {
     try {
       const { data: d } = await api.get(`/parcel-calls/${parcelId}`);
       setData(d);
-      setInfo({ causes: d.info.causes, blames: d.info.blames, damageAmount: d.info.damageAmount ?? "", resolved: d.info.resolved });
+      setInfo({ causes: d.info.causes, blames: d.info.blames, damageAmount: d.info.damageAmount ?? "", resolved: d.info.resolved, damageAccounts: d.info.damageAccounts || {} });
       // اگر قبلاً اشکال/علت/مقصر/خسارتی ثبت شده، تیک «مشکل‌دار» از اول روشن است
-      if (d.issues.length || d.info.causes.length || d.info.blames.length || d.info.damageAmount) setProblem(true);
+      if (d.info.problem || d.issues.length || d.info.causes.length || d.info.blames.length || d.info.damageAmount) setProblem(true);
     } catch (e) { setErr(e.response?.data?.error || "بارگذاری نشد."); }
   }, [parcelId]);
   useEffect(() => { load(); }, [load]);
@@ -148,9 +148,21 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
                 {Object.entries(BLAMES).map(([k, v]) => chk(v, info.blames.includes(k), () => setInfo({ ...info, blames: toggle(info.blames, k) })))}
               </div>
             </div>
+            {["CARRIER", "UNLOADER"].map((role) => {
+              const choices = data?.info.accounts?.[role] || [];
+              if (!info.blames.includes(role) || choices.length < 2) return null;
+              return <label key={role} className="label mt-3">
+                حساب {BLAMES[role]}
+                <select className={inp} value={info.damageAccounts[role] || ""} onChange={(e) => setInfo({ ...info, damageAccounts: { ...info.damageAccounts, [role]: e.target.value } })}>
+                  <option value="">انتخاب حساب</option>
+                  {choices.map((choice) => <option key={choice.key} value={choice.key}>{choice.label}</option>)}
+                </select>
+              </label>;
+            })}
+            {Number(info.damageAmount) > 0 && info.blames.length > 1 && <p className="mt-2 text-xs text-ink-soft">مبلغ کل خسارت به نسبت مساوی بین مقصران تقسیم می‌شود.</p>}
             <div className="mt-3 flex flex-wrap items-center gap-4">
               <label className="flex items-center gap-2 text-sm">مبلغ کل خسارت (ریال)
-                <input className={`${inp} w-44`} inputMode="numeric" value={info.damageAmount} onChange={(e) => setInfo({ ...info, damageAmount: e.target.value.replace(/[^\d]/g, "") })} />
+                <input className={`${inp} w-44`} inputMode="numeric" value={info.damageAmount} onChange={(e) => setInfo({ ...info, damageAmount: e.target.value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/[^\d]/g, "") })} />
               </label>
               {chk("مشکل برطرف شده است", info.resolved, (v) => setInfo({ ...info, resolved: v }))}
               <button type="button" disabled={busy} onClick={saveInfo} className="btn-primary text-sm"><Save size={14} /> ذخیره</button>

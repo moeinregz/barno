@@ -23,10 +23,12 @@ async function ledgerByParty(kind, from, to) {
   const entries = await prisma.baseLedgerEntry.findMany({ where: { kind, entryDate: { gte: from, lte: to } } });
   const map = new Map();
   for (const e of entries) {
-    const m = map.get(e.partyKey) || { accrual: 0, receipt: 0, payment: 0, entries: 0 };
+    const m = map.get(e.partyKey) || { accrual: 0, receipt: 0, payment: 0, damage: 0, entries: 0 };
     if (e.entryType === "ACCRUAL") m.accrual += e.amount;
     else if (e.entryType === "RECEIPT") m.receipt += e.amount;
-    else m.payment += e.amount;
+    else if (e.entryType === "DAMAGE") m.damage += e.amount;
+    else if (e.entryType === "PAYMENT") m.payment += e.amount;
+    m.partyName = e.partyName;
     m.entries += 1;
     map.set(e.partyKey, m);
   }
@@ -61,7 +63,7 @@ async function customerRows(from, to) {
     if (!used.has(name)) rows.push({ key: `n:${name}`, code: "—", name, orderAuto: total });
   }
   return rows.map((r) => {
-    const l = ledger.get(r.key) || { accrual: 0, receipt: 0, payment: 0, entries: 0 };
+    const l = ledger.get(r.key) || { accrual: 0, receipt: 0, payment: 0, damage: 0, entries: 0 };
     const accrual = r.orderAuto + l.accrual;
     const settled = l.receipt - l.payment;
     const balance = accrual - settled;
@@ -84,11 +86,15 @@ async function carrierLikeRows(kind, from, to) {
       cityName: u.destCity, cityCode: cityCode.get(u.destCity.trim()) || "—",
     }));
   }
+  const known = new Set(base.map((row) => row.key));
+  for (const [key, entry] of ledger) {
+    if (!known.has(key)) base.push({ key, code: "—", name: entry.partyName, cityName: "—", cityCode: "—" });
+  }
   return base.map((r) => {
-    const l = ledger.get(r.key) || { accrual: 0, receipt: 0, payment: 0, entries: 0 };
+    const l = ledger.get(r.key) || { accrual: 0, receipt: 0, payment: 0, damage: 0, entries: 0 };
     const settled = l.payment - l.receipt;
-    const balance = l.accrual - settled;
-    return { ...r, accrual: l.accrual, settled, debt: Math.max(balance, 0), claim: Math.max(-balance, 0), entries: l.entries };
+    const balance = l.accrual - settled - l.damage;
+    return { ...r, accrual: l.accrual, settled, damage: l.damage, deposits: l.receipt, payments: l.payment, debt: Math.max(balance, 0), claim: Math.max(-balance, 0), entries: l.entries };
   });
 }
 
@@ -147,7 +153,10 @@ async function addEntry(req, res) {
 
 async function removeEntry(req, res) {
   try {
-    await prisma.baseLedgerEntry.delete({ where: { id: Number(req.params.id) } });
+    const kind = KINDS[req.params.kind];
+    if (!kind) return res.status(404).json({ error: "نوع حساب نامعتبر است." });
+    const result = await prisma.baseLedgerEntry.deleteMany({ where: { id: Number(req.params.id), kind, entryType: { in: ENTRY_TYPES } } });
+    if (!result.count) return res.status(404).json({ error: "تراکنش دستی پیدا نشد. خسارت را از پرونده CRM ویرایش کنید." });
     res.json({ ok: true });
   } catch (err) {
     res.status(err?.code === "P2025" ? 404 : 500).json({ error: "ردیف پیدا نشد." });
@@ -173,10 +182,10 @@ async function parties(req, res) {
 //  مشتری: سفارش/فاکتور و پرداخت = بدهکار ؛ دریافت = بستانکار.   باربری/تخلیه بار: سفارش و دریافت = بستانکار ؛ پرداخت = بدهکار.
 const SIDE = {
   CUSTOMER: { ACCRUAL: "debit", PAYMENT: "debit", RECEIPT: "credit" },
-  CARRIER: { ACCRUAL: "credit", RECEIPT: "credit", PAYMENT: "debit" },
-  UNLOADING: { ACCRUAL: "credit", RECEIPT: "credit", PAYMENT: "debit" },
+  CARRIER: { ACCRUAL: "credit", RECEIPT: "credit", PAYMENT: "debit", DAMAGE: "debit" },
+  UNLOADING: { ACCRUAL: "credit", RECEIPT: "credit", PAYMENT: "debit", DAMAGE: "debit" },
 };
-const TYPE_TEXT = { ACCRUAL: "سفارش", RECEIPT: "دریافت", PAYMENT: "پرداخت" };
+const TYPE_TEXT = { ACCRUAL: "سفارش", RECEIPT: "دریافت", PAYMENT: "پرداخت", DAMAGE: "خسارت مرسوله" };
 const KIND_TEXT = { CUSTOMER: "مشتری", CARRIER: "باربری", UNLOADING: "تخلیه بار" };
 const tehranDay = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(d);
 

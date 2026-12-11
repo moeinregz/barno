@@ -223,10 +223,9 @@ export default function Layout({ children, wide }) {
     {
       key: "finance", label: "مالی", icon: Wallet,
       items: [
-        { to: "/fund", icon: Wallet, label: "صندوق مالی", show: isAdmin || isCompany },
-        { to: "/finance/customers", icon: Users, label: "طلب و بدهی مشتریان", show: isAdmin },
-        { to: "/finance/carriers", icon: Truck, label: "طلب و بدهی باربری‌ها", show: isAdmin },
-        { to: "/finance/unloadings", icon: Warehouse, label: "طلب و بدهی تخلیه بارها", show: isAdmin },
+        { to: "/fund", icon: Wallet, label: "صندوق مالی مشتریان", show: isAdmin || isCompany },
+        { to: "/finance/carriers", icon: Truck, label: "صندوق مالی باربری‌ها", show: isAdmin },
+        { to: "/finance/unloadings", icon: Warehouse, label: "صندوق مالی تخلیه بارها", show: isAdmin },
         { to: "/finance-invoice", icon: Wallet, label: "هزینه‌های فاکتور (به تفکیک گیرنده)", show: isAdmin },
         { to: "/finance-entry", icon: HandCoins, label: "امور مالی (دریافت / پرداخت)", show: isAdmin },
         { to: "/finance-report", icon: BookOpen, label: "گزارشات مالی (دفتر حساب)", show: isAdmin },

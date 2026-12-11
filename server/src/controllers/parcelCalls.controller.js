@@ -1,5 +1,7 @@
 // «اطلاعات تماس‌های گرفته‌شده» روی هر گیرنده (معادل فرم CRM/ERM در فاکس‌پرو): تماس‌ها، اشکال‌ها، علت و مقصر و مبلغ خسارت.
 const prisma = require("../config/prisma");
+const { accountChoices, reference, syncDamage } = require("../services/damageAccounting.service");
+const { toEnglishDigits } = require("../utils/refs");
 
 const RESULTS = ["ANSWERED", "NO_ANSWER", "NOT_RECEIVED", "WRONG_NUMBER"];
 const PARTIES = ["RECEIVER", "UNLOADER"];
@@ -15,15 +17,20 @@ async function overview(parcelId) {
   const parcel = await prisma.parcel.findUnique({
     where: { id: parcelId },
     select: {
-      id: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
+      id: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, carrierName: true, destinationHub: true, hasIssue: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
       calls: { orderBy: { callDate: "desc" } }, issues: { orderBy: { issueDate: "desc" } },
     },
   });
   if (!parcel) return null;
+  const [accounts, posted] = await Promise.all([
+    accountChoices(prisma, parcel, ["CARRIER", "UNLOADER"]),
+    prisma.baseLedgerEntry.findMany({ where: { entryType: "DAMAGE", receiptNo: reference(parcel.id) }, select: { kind: true, partyKey: true } }),
+  ]);
+  const damageAccounts = Object.fromEntries(posted.map((entry) => [entry.kind === "CARRIER" ? "CARRIER" : "UNLOADER", entry.partyKey]));
   return {
     parcel: { id: parcel.id, trackingCode: parcel.trackingCode, receiverName: parcel.receiverName, receiverPhone: parcel.receiverPhone, receiverCity: parcel.receiverCity },
     calls: parcel.calls, issues: parcel.issues,
-    info: { causes: json(parcel.issueCauses), blames: json(parcel.issueBlames), damageAmount: parcel.damageAmount, resolved: parcel.issueResolved },
+    info: { causes: json(parcel.issueCauses), blames: json(parcel.issueBlames), damageAmount: parcel.damageAmount, resolved: parcel.issueResolved, problem: parcel.hasIssue, accounts, damageAccounts },
   };
 }
 
@@ -78,7 +85,7 @@ async function removeIssue(req, res) {
   try {
     const issue = await prisma.parcelIssue.delete({ where: { id: Number(req.params.id) } });
     const left = await prisma.parcelIssue.count({ where: { parcelId: issue.parcelId } });
-    if (!left) await prisma.parcel.update({ where: { id: issue.parcelId }, data: { hasIssue: false } });
+    if (!left) await prisma.parcel.updateMany({ where: { id: issue.parcelId, OR: [{ damageAmount: null }, { damageAmount: 0 }] }, data: { hasIssue: false } });
     ok(res, { ok: true });
   } catch (err) { fail(res, err); }
 }
@@ -87,18 +94,31 @@ async function removeIssue(req, res) {
 async function saveInfo(req, res) {
   try {
     const b = req.body || {};
-    const dmg = b.damageAmount === "" || b.damageAmount == null ? null : Number(b.damageAmount);
-    await prisma.parcel.update({
-      where: { id: pid(req) },
-      data: {
-        issueCauses: JSON.stringify((b.causes || []).filter((c) => CAUSES.includes(c))),
-        issueBlames: JSON.stringify((b.blames || []).filter((c) => BLAMES.includes(c))),
-        damageAmount: Number.isFinite(dmg) ? dmg : null,
-        issueResolved: Boolean(b.resolved),
-      },
+    const raw = toEnglishDigits(b.damageAmount).trim().replace(/[,٬]/g, "");
+    const amount = raw === "" ? null : Number(raw);
+    if (amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) return res.status(400).json({ error: "مبلغ خسارت را به ریال و به‌صورت عدد صحیح وارد کنید." });
+    const causes = CAUSES.filter((cause) => Array.isArray(b.causes) && b.causes.includes(cause));
+    const blames = BLAMES.filter((blame) => Array.isArray(b.blames) && b.blames.includes(blame));
+    if (amount > 0 && (!causes.length || !blames.length)) return res.status(400).json({ error: "برای ثبت خسارت، علت و مقصر را مشخص کنید." });
+    await prisma.$transaction(async (db) => {
+      // Lock the parcel before reading and reconciling its financial entries.
+      const parcel = await db.parcel.update({
+        where: { id: pid(req) },
+        data: {
+          issueCauses: JSON.stringify(causes), issueBlames: JSON.stringify(blames),
+          damageAmount: amount, issueResolved: Boolean(b.resolved),
+          ...(causes.length || blames.length || amount > 0 ? { hasIssue: true } : {}),
+        },
+        include: { invoice: { select: { invoiceNumber: true, senderName: true, partnerCompanyId: true } } },
+      });
+      await syncDamage(db, parcel, blames, b.damageAccounts, amount, req.user?.id ?? null);
     });
     ok(res, await overview(pid(req)));
-  } catch (err) { fail(res, err); }
+  } catch (err) {
+    if (err.status === 422) return res.status(422).json({ error: err.message });
+    if (err.code === "P2025") return res.status(404).json({ error: "مرسوله پیدا نشد." });
+    fail(res, err);
+  }
 }
 
 module.exports = { get, addCall, removeCall, addIssue, removeIssue, saveInfo };

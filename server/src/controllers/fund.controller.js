@@ -65,17 +65,19 @@ async function settleCompanyFund(partnerCompanyId, userId) {
 }
 
 async function buildFundSummary(partnerCompanyId) {
-  const [balance, { debtTotal, unpaidInvoices }, depositAgg, settlementAgg] = await Promise.all([
+  const [balance, { debtTotal, unpaidInvoices }, depositAgg, settlementAgg, damageAgg] = await Promise.all([
     getFundBalance(partnerCompanyId),
     getCompanyDebt(partnerCompanyId),
     prisma.fundTransaction.aggregate({ where: { partnerCompanyId, type: "DEPOSIT", status: "APPROVED" }, _sum: { amount: true } }),
     prisma.fundTransaction.aggregate({ where: { partnerCompanyId, type: "SETTLEMENT", status: "APPROVED" }, _sum: { amount: true } }),
+    prisma.fundTransaction.aggregate({ where: { partnerCompanyId, type: "DAMAGE", status: "APPROVED" }, _sum: { amount: true } }),
   ]);
 
   return {
     balance,
     totalDeposited: depositAgg._sum.amount || 0,
     totalUsed: Math.abs(settlementAgg._sum.amount || 0),
+    totalDamage: Math.abs(damageAgg._sum.amount || 0),
     debtTotal,
     unpaidInvoiceCount: unpaidInvoices.length,
   };

@@ -8,7 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { formatDate, formatMoney } from "../stages";
 import { useLiveRefresh } from "../hooks/useLiveRefresh";
 
-const TX_TYPE_LABEL = { DEPOSIT: "واریزی", SETTLEMENT: "پرداخت فاکتور از صندوق" };
+const TX_TYPE_LABEL = { DEPOSIT: "واریزی", SETTLEMENT: "پرداخت فاکتور از صندوق", DAMAGE: "خسارت مرسوله" };
 const COMPANIES_PAGE_SIZE = 15;
 const TX_PAGE_SIZE = 20;
 
@@ -249,7 +249,7 @@ export default function FinancialFund() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-navy">
             <PiggyBank size={20} />
           </div>
-          <h1 className="text-2xl font-extrabold text-navy">صندوق مالی</h1>
+          <h1 className="text-2xl font-extrabold text-navy">صندوق مالی مشتریان</h1>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -347,7 +347,7 @@ export default function FinancialFund() {
           <PiggyBank size={20} />
         </div>
         <h1 className="text-2xl font-extrabold text-navy">
-          صندوق مالی{isAdmin && selectedCompanyName ? ` - ${selectedCompanyName}` : ""}
+          صندوق مالی مشتریان{isAdmin && selectedCompanyName ? ` - ${selectedCompanyName}` : ""}
         </h1>
       </div>
 
@@ -374,6 +374,7 @@ export default function FinancialFund() {
             <SummaryCard icon={<Wallet size={16} className="text-teal" />} label="مانده‌ی فعلی صندوق" value={formatMoney(summary.balance)} highlight="text-teal" />
             <SummaryCard icon={<ArrowDownCircle size={16} className="text-success" />} label="مجموع واریزی" value={formatMoney(summary.totalDeposited)} />
             <SummaryCard icon={<ArrowUpCircle size={16} className="text-navy" />} label="مجموع مصرف‌شده بابت فاکتورها" value={formatMoney(summary.totalUsed)} />
+            <SummaryCard icon={<ArrowUpCircle size={16} className="text-danger" />} label="مجموع خسارت" value={formatMoney(summary.totalDamage || 0)} />
             <SummaryCard icon={<Wallet size={16} className="text-danger" />} label={`بدهی جاری (${summary.unpaidInvoiceCount} فاکتور)`} value={formatMoney(summary.debtTotal)} highlight="text-danger" />
           </div>
 

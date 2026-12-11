@@ -61,6 +61,8 @@ function topicsForPath(path) {
     case "delivery-codes":
     case "public": // ثبت کد تحویل از صفحه‌ی عمومی راننده -> پنل ادمین/کارمند فوری تازه شود
       return ["deliveryCodes", "parcels"];
+    case "parcel-calls":
+      return ["parcels", "fund", "finance"];
     case "fund":
       return ["fund", "invoices"];
     case "tickets":
