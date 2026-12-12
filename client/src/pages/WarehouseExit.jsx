@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Printer, ArrowRight, Save, Pencil, ChevronRight, ChevronLeft, Wand2 } from "lucide-react";
 import Layout from "../components/Layout";
 import api from "../api/axios";
@@ -36,7 +36,8 @@ export default function WarehouseExit() {
   const [defaultCarrierName, setDefaultCarrierName] = useState("");
   const [savingDefault, setSavingDefault] = useState(false);
   const [editingParcel, setEditingParcel] = useState(null);
-  const [showRegistered, setShowRegistered] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const showRegistered = params.get("tab") === "report";
   const [selectedIds, setSelectedIds] = useState([]);
   const [driver, setDriver] = useState("");
   const [mode, setMode] = useState("CARRIER");
@@ -81,7 +82,7 @@ export default function WarehouseExit() {
             page,
             pageSize,
             warehouseExit: showRegistered ? "registered" : "pending",
-            sort: sortBy,
+            sort: showRegistered ? "warehouseExitAt" : sortBy,
             search: search || undefined,
             city: city || undefined,
             carrierName: carrierName || undefined,
@@ -165,7 +166,7 @@ export default function WarehouseExit() {
       setSelectedIds([]);
       setDriver("");
       setExitMessage(`خروج ${data.count} گیرنده ثبت شد.`);
-      await load({ silent: true });
+      setParams({ tab: "report" });
     } catch (err) {
       setExitMessage(err.response?.data?.error || "ثبت خروج انجام نشد.");
     } finally { setSavingExit(false); }
@@ -192,13 +193,17 @@ export default function WarehouseExit() {
         </button>
       </div>
 
+      <nav className="mb-3 flex gap-2 print:hidden" aria-label="بخش‌های رسید خروج">
+        <Link to="/warehouse-exit" className={showRegistered ? "btn-ghost" : "btn-primary"} aria-current={!showRegistered ? "page" : undefined}>ثبت خروج</Link>
+        <Link to="/warehouse-exit?tab=report" onClick={() => setSelectedIds([])} className={showRegistered ? "btn-primary" : "btn-ghost"} aria-current={showRegistered ? "page" : undefined}>گزارش خروج‌های ثبت‌شده</Link>
+      </nav>
       <div className="card p-4 mb-4 flex flex-wrap gap-3 items-center print:hidden">
-        <input className="input w-auto min-w-[220px]" placeholder="جستجو: شماره فاکتور، کد رهگیری، نام یا شماره گیرنده" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select className="input w-auto" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+        <input className="input w-auto min-w-[220px]" placeholder={showRegistered ? "جستجو: راننده، فاکتور یا گیرنده" : "جستجو: شماره فاکتور، کد رهگیری، نام یا شماره گیرنده"} value={search} onChange={(e) => setSearch(e.target.value)} />
+        {!showRegistered && <select className="input w-auto" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
           <option value="createdAt">مرتب‌سازی: جدیدترین ثبت</option>
           <option value="dispatchDate">مرتب‌سازی: تاریخ ارسال</option>
           <option value="senderName">مرتب‌سازی: فرستنده</option>
-        </select>
+        </select>}
         <input className="input w-auto min-w-[160px]" placeholder="فیلتر بر اساس شهر مقصد" value={city} onChange={(e) => setCity(e.target.value)} />
         <input className="input w-auto min-w-[160px]" placeholder="فیلتر بر اساس باربری" value={carrierName} onChange={(e) => setCarrierName(e.target.value)} />
         <label className="flex items-center gap-2 text-sm text-navy cursor-pointer">
@@ -235,7 +240,6 @@ export default function WarehouseExit() {
       )}
 
       <div className="card mb-4 space-y-3 p-4 print:hidden">
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showRegistered} onChange={(event) => { setSelectedIds([]); setShowRegistered(event.target.checked); }} /> خروج‌های ثبت‌شده</label>
         {!showRegistered && <form className="flex flex-wrap items-end gap-3" onSubmit={saveExit}>
           <label className="min-w-[220px] flex-1"><span className="label">نام راننده یا ماشین</span><input className="input" required maxLength={191} value={driver} onChange={(event) => setDriver(event.target.value)} placeholder="مثلاً وانت احمدی" /></label>
           <label className="min-w-[210px] flex-1"><span className="label">مسیر خروج</span><select className="input" value={mode} onChange={(event) => setMode(event.target.value)}><option value="CARRIER">انتقال به باربری</option><option value="DIRECT">دربستی مستقیم به مقصد</option></select></label>

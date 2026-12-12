@@ -38,6 +38,15 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
     setBusy(true); setErr("");
     try { await fn(); await load(); } catch (e) { setErr(e.response?.data?.error || "انجام نشد."); } finally { setBusy(false); }
   }
+  async function saveResponse(status) {
+    setBusy(true); setErr("");
+    try {
+      const { data: result } = await api.put(`/operations/parcels/${parcelId}/response`, { status });
+      setData((current) => ({ ...current, parcel: { ...current.parcel, crmResponse: result.status } }));
+    } catch (error) {
+      setErr(error.response?.data?.error || "وضعیت پاسخ ثبت نشد.");
+    } finally { setBusy(false); }
+  }
   const outcomeOf = (c) => Object.keys(OUTCOMES).find((k) => c[k]) || "";
   const setOutcome = (k) => setCall({ ...call, delivered: false, hasReturn: false, hasRefund: false, [k]: true });
   const addCall = async () => {
@@ -70,6 +79,16 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
 
         <div className="space-y-5 p-5">
           {err && <div className="rounded-lg bg-danger/10 p-2 text-sm text-danger">{err}</div>}
+
+          <label className="block max-w-sm">
+            <span className="label">وضعیت پاسخ گیرنده</span>
+            <select className={inp} value={p?.crmResponse || ""} disabled={busy || !p} onChange={(event) => saveResponse(event.target.value)}>
+              <option value="">انتخاب وضعیت</option>
+              <option value="NO_ANSWER">پاسخ نداد</option>
+              <option value="NO_ANSWER_2">پاسخ نداد ۲</option>
+            </select>
+            {p?.crmResponse === "NO_ANSWER_2" && <span className="mt-1 block text-xs text-danger" role="status">گیرنده در تب امور مشکل‌داران قرار گرفت.</span>}
+          </label>
 
           <section>
             <h3 className="mb-2 font-bold text-navy">ثبت تماس جدید</h3>

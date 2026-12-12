@@ -44,6 +44,17 @@ export default function PettyCash() {
     } catch (err) { showError(err); }
     finally { setBusy(false); }
   }
+  async function removeAccount() {
+    if (!account || !window.confirm(`تنخواه «${account.name}» حذف شود؟`)) return;
+    setBusy(true); setError("");
+    try {
+      await api.delete(`/operations/petty-cash/${account.id}`);
+      entryKey.current = null;
+      setSelected(null); setEntries({ rows: [], total: 0 }); setPage(1); setForm(emptyEntry);
+      await loadAccounts();
+    } catch (err) { showError(err); }
+    finally { setBusy(false); }
+  }
   const set = (key, value) => {
     entryKey.current = null;
     setForm((current) => ({ ...current, [key]: value }));
@@ -64,7 +75,10 @@ export default function PettyCash() {
         </button>)}
       </div>
       {account && <div className="card min-w-0 p-4">
-        <h2 className="mb-3 text-lg font-bold">{account.name} · موجودی {money(account.balance)} ریال</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">{account.name} · موجودی {money(account.balance)} ریال</h2>
+          <button type="button" className="btn-ghost text-danger" disabled={busy} onClick={removeAccount}>حذف تنخواه</button>
+        </div>
         <form className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5" onSubmit={(e) => save(e, false)}>
           <select className="input" aria-label="نوع تراکنش" value={form.type} onChange={(e) => set("type", e.target.value)}><option value="EXPENSE">هزینه</option><option value="DEPOSIT">شارژ تنخواه</option></select>
           <input className="input" required maxLength={191} aria-label="عنوان تراکنش" placeholder="عنوان، مثلاً خرید شام" value={form.title} onChange={(e) => set("title", e.target.value)} />

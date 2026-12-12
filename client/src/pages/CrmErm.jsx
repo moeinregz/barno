@@ -97,16 +97,6 @@ function RecipientTracking() {
     } catch (e) { setErr(e.response?.data?.error || "ثبت تیک انجام نشد."); }
   }
 
-  async function setResponse(id, status) {
-    setErr("");
-    try {
-      await api.put(`/operations/parcels/${id}/response`, { status });
-      await load({ silent: true });
-    } catch (error) {
-      setErr(error.response?.data?.error || "وضعیت پاسخ ثبت نشد.");
-    }
-  }
-
   async function resend(row) {
     if (!window.confirm(`پیامک مرحله‌ی «${row.stageLabel}» دوباره برای ${row.receiverName} (${row.phone || "بدون شماره"}) ارسال شود؟`)) return;
     setResending(row.id); setNotice(null);
@@ -196,13 +186,6 @@ function RecipientTracking() {
                     <td className={td}><StepCell on={stepsOf(r).arrived} date={r.arrivedDate} /></td>
                     <td className={td}><StepCell on={stepsOf(r).delivered} date={r.actualDeliveryDate} /></td>
                     <td className={td}><span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10.5px] font-bold text-navy" title="مرحله از صفحه‌ی «انبار» تعیین می‌شود">{r.stageLabel}</span></td>
-                    <td className={td} onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
-                      <select className="input h-8 min-w-[8rem]" aria-label={`وضعیت پاسخ ${r.receiverName}`} value={r.crmResponse || ""} onChange={(event) => setResponse(r.id, event.target.value)}>
-                        <option value="">انتخاب وضعیت</option>
-                        <option value="NO_ANSWER">پاسخ نداد</option>
-                        <option value="NO_ANSWER_2">پاسخ نداد ۲</option>
-                      </select>
-                    </td>
                     <td className={td}>
                       {locked && <Lock size={11} className="inline text-ink-soft" title="مرحله از فاکس‌پرو می‌آید" />}
                       {r.confirmedAt && <span className="ms-1 rounded-full bg-success/10 px-1.5 py-0.5 text-[10px] text-success">تایید گیرنده</span>}
@@ -240,7 +223,7 @@ const Chip = ({ label, children }) => (children === undefined || children === nu
 
 // اگر تاریخ ثبت شده باشد تاریخ، وگرنه فقط تیک (✔) نشان داده می‌شود؛ انجام‌نشده = خط تیره.
 const StepCell = ({ on, date }) => (on ? <span className="whitespace-nowrap text-[10.5px] font-bold text-success">✔{date ? ` ${formatDate(date)}` : ""}</span> : <span className="text-ink-soft">—</span>);
-const CRM_COLS = [["#"], ["سفارش‌دهنده", "sender"], ["فاکتور", "invoice"], ["رهگیری", "track"], ["نام گیرنده", "name"], ["مقصد", "city"], ["مقصد باربری", "hub"], ["ش رسید باربری", "receipt"], ["تلفن", "phone"], ["تاریخ سفارش", "order"], ["ارسال", "send"], ["رسیده", "arrived"], ["تحویل", "tahvil"], ["مرحله", "stage"], ["وضعیت پاسخ"], [""]];
+const CRM_COLS = [["#"], ["سفارش‌دهنده", "sender"], ["فاکتور", "invoice"], ["رهگیری", "track"], ["نام گیرنده", "name"], ["مقصد", "city"], ["مقصد باربری", "hub"], ["ش رسید باربری", "receipt"], ["تلفن", "phone"], ["تاریخ سفارش", "order"], ["ارسال", "send"], ["رسیده", "arrived"], ["تحویل", "tahvil"], ["مرحله", "stage"], [""]];
 const CRM_GET = {
   sender: (r) => r.sender, invoice: (r) => r.invoiceNumber, track: (r) => r.trackingCode, name: (r) => r.receiverName, city: (r) => r.city, hub: (r) => r.destinationHub,
   receipt: (r) => r.receiptNumber, phone: (r) => r.phone, order: (r) => r.orderDate, send: (r) => (stepsOf(r).sent ? r.dispatchDate || "0001-01-02" : null),

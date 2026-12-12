@@ -97,6 +97,21 @@ router.post("/petty-cash", admin, run(async (req, res) => {
   if (!name || name.length > 191) throw problem("نام مسئول تنخواه را وارد کنید.");
   res.status(201).json({ account: await prisma.pettyCashAccount.create({ data: { name } }) });
 }));
+router.delete("/petty-cash/:id", admin, run(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) throw problem("تنخواه معتبر نیست.");
+  try {
+    const deleted = await prisma.pettyCashAccount.deleteMany({
+      where: { id, balance: 0, entries: { none: {} } },
+    });
+    if (deleted.count) return res.json({ ok: true });
+    const account = await prisma.pettyCashAccount.findUnique({ where: { id }, select: { id: true } });
+    if (!account) return res.status(404).json({ error: "تنخواه پیدا نشد." });
+  } catch (error) {
+    if (error.code !== "P2003") throw error;
+  }
+  res.status(409).json({ error: "تنخواه دارای موجودی یا سابقهٔ تراکنش قابل حذف نیست." });
+}));
 router.get("/petty-cash/:id/entries", admin, run(async (req, res) => {
   const accountId = Number(req.params.id);
   const page = Math.max(1, Math.trunc(Number(req.query.page) || 1));

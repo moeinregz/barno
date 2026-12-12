@@ -17,7 +17,7 @@ async function overview(parcelId) {
   const parcel = await prisma.parcel.findUnique({
     where: { id: parcelId },
     select: {
-      id: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, carrierName: true, destinationHub: true, hasIssue: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
+      id: true, crmResponse: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, carrierName: true, destinationHub: true, hasIssue: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
       calls: { orderBy: { callDate: "desc" } }, issues: { orderBy: { issueDate: "desc" } },
     },
   });
@@ -28,7 +28,7 @@ async function overview(parcelId) {
   ]);
   const damageAccounts = Object.fromEntries(posted.map((entry) => [entry.kind === "CARRIER" ? "CARRIER" : "UNLOADER", entry.partyKey]));
   return {
-    parcel: { id: parcel.id, trackingCode: parcel.trackingCode, receiverName: parcel.receiverName, receiverPhone: parcel.receiverPhone, receiverCity: parcel.receiverCity },
+    parcel: { id: parcel.id, crmResponse: parcel.crmResponse, trackingCode: parcel.trackingCode, receiverName: parcel.receiverName, receiverPhone: parcel.receiverPhone, receiverCity: parcel.receiverCity },
     calls: parcel.calls, issues: parcel.issues,
     info: { causes: json(parcel.issueCauses), blames: json(parcel.issueBlames), damageAmount: parcel.damageAmount, resolved: parcel.issueResolved, problem: parcel.hasIssue, accounts, damageAccounts },
   };

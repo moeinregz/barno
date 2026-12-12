@@ -427,6 +427,7 @@ async function listParcels(req, res) {
   if (search) {
     where.AND.push({
       OR: [
+        ...(req.user.role !== "COMPANY" && req.query.warehouseExit === "registered" ? [{ warehouseExitDriver: { contains: search } }] : []),
         { trackingCode: { contains: search } },
         { receiverName: { contains: search } },
         { receiverPhone: { contains: search } },
@@ -468,6 +469,7 @@ async function listParcels(req, res) {
   // هم‌روزها: به ترتیب عدد شماره‌ی فاکتور؛ و گیرنده‌های یک فاکتور به ترتیب ثبت.
   let orderBy = [{ createdAt: "desc" }, { invoice: { invoiceSeq: "desc" } }, { id: "asc" }];
   if (sort === "dispatchDate") orderBy = [{ dispatchDate: "desc" }, { id: "desc" }];
+  else if (sort === "warehouseExitAt" && req.query.warehouseExit === "registered") orderBy = [{ warehouseExitAt: "desc" }, { id: "desc" }];
   else if (sort === "senderName") orderBy = [{ invoice: { senderName: "asc" } }, { id: "desc" }];
 
   const finalWhere = where.AND.length ? where : {};
