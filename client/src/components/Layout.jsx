@@ -216,7 +216,6 @@ export default function Layout({ children, wide }) {
         { to: "/arrival-status", icon: PackageCheck, label: "وضعیت رسیدن به مقصد", show: isStaff },
         { to: "/warehouse-exit", icon: Receipt, label: "رسید خروج از انبار", show: isStaff },
         { to: "/crm", icon: Phone, label: "CRM / ERM (پیگیری گیرنده‌ها)", show: isStaff },
-        { to: "/problem-cases", icon: ClipboardList, label: "امور مشکل‌داران", show: isStaff },
         { to: "/delivery-codes", icon: KeyRound, label: "کد تحویل", show: isStaff },
         { to: "/track", icon: MapPinned, label: "رهگیری عمومی" },
       ],

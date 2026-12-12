@@ -1,4 +1,3 @@
-import ProblemCases from "./pages/ProblemCases";
 import PettyCash from "./pages/PettyCash";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
@@ -187,7 +186,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
-      <Route path="/problem-cases" element={<ProtectedRoute roles={["ADMIN", "EMPLOYEE"]}><ProblemCases /></ProtectedRoute>} />
+      <Route path="/problem-cases" element={<Navigate to="/crm?tab=problems" replace />} />
       <Route path="/petty-cash" element={<ProtectedRoute roles={["ADMIN"]}><PettyCash /></ProtectedRoute>} />
       <Route
         path="/crm"

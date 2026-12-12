@@ -1,3 +1,5 @@
+import { Link, useSearchParams } from "react-router-dom";
+import ProblemCases from "./ProblemCases";
 import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PhoneCall, Search, Loader2, Lock, ChevronRight, ChevronLeft, RotateCcw, MessageSquare, Save } from "lucide-react";
@@ -24,6 +26,23 @@ const TRI = [["", "همه"], ["1", "بله"], ["0", "خیر"]];
 const inp = "input";
 
 export default function CrmErm() {
+  const [params] = useSearchParams();
+  const showingProblems = params.get("tab") === "problems";
+  const tabClass = (active) => `rounded-lg px-3 py-2 text-sm font-bold ${active ? "bg-navy text-white" : "text-navy hover:bg-accent-soft"}`;
+
+  return (
+    <Layout wide>
+      <h1 className="mb-2 text-lg font-extrabold text-navy">CRM / ERM</h1>
+      <nav aria-label="بخش‌های CRM / ERM" className="mb-3 flex flex-wrap gap-1 border-b border-line pb-2">
+        <Link to="/crm" aria-current={!showingProblems ? "page" : undefined} className={tabClass(!showingProblems)}>پیگیری گیرنده‌ها</Link>
+        <Link to="/crm?tab=problems" aria-current={showingProblems ? "page" : undefined} className={tabClass(showingProblems)}>امور مشکل‌داران</Link>
+      </nav>
+      {showingProblems ? <ProblemCases /> : <RecipientTracking />}
+    </Layout>
+  );
+}
+
+function RecipientTracking() {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [f, setF] = useState(EMPTY);
@@ -114,10 +133,9 @@ export default function CrmErm() {
   const td = "px-1.5 py-1 whitespace-nowrap";
 
   return (
-    <Layout wide>
+    <>
       <div className="mb-2 flex items-center gap-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-navy text-white"><PhoneCall size={16} /></div>
-        <h1 className="text-lg font-extrabold text-navy">CRM / ERM</h1>
         <span className="text-[11px] text-ink-soft">یک کلیک روی ردیف: اطلاعات همان‌جا باز می‌شود • دو کلیک: تماس‌ها و اشکال</span>
         <span className="me-auto" />
         <span className="text-xs font-bold text-navy">{data.total} گیرنده</span>
@@ -209,7 +227,7 @@ export default function CrmErm() {
       </div>
 
       {callsFor && <ParcelCallsModal parcelId={callsFor} onClose={() => { const id = callsFor; setCallsFor(null); if (openId === id) loadDetail(id); load({ silent: true }); }} />}
-    </Layout>
+    </>
   );
 }
 

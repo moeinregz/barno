@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLiveRefresh } from "../hooks/useLiveRefresh";
-import Layout from "../components/Layout";
 import ParcelCallsModal from "../components/ParcelCallsModal";
 import api from "../api/axios";
 import { formatDate } from "../stages";
@@ -39,8 +38,7 @@ export default function ProblemCases() {
     } catch (err) { setError(err.response?.data?.error || "تغییر وضعیت انجام نشد."); }
   }
 
-  return <Layout>
-    <h1 className="mb-4 text-2xl font-extrabold text-navy">امور مشکل‌داران</h1>
+  return <>
     <form className="card mb-4 flex flex-wrap gap-2 p-3" onSubmit={(e) => { e.preventDefault(); setPage(1); setSearch(query.trim()); }}>
       <input className="input max-w-sm" aria-label="جستجوی گیرنده" placeholder="گیرنده، تلفن، فاکتور یا رهگیری" value={query} onChange={(e) => setQuery(e.target.value)} />
       <button className="btn-primary">جستجو</button>
@@ -92,5 +90,5 @@ export default function ProblemCases() {
       <button className="btn-ghost" disabled={page * 30 >= data.total} onClick={() => setPage(page + 1)}>بعدی</button>
     </div>
     {editing && <ParcelCallsModal parcelId={editing} onClose={() => { setEditing(null); load(); }} />}
-  </Layout>;
+  </>;
 }
