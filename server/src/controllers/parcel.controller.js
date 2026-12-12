@@ -1,3 +1,4 @@
+const pettyCash = require("../services/pettyCash.service");
 const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
 const prisma = require("../config/prisma");
 const { generateTrackingCode } = require("../utils/trackingCode");
@@ -55,7 +56,27 @@ async function addParcel(req, res) {
   const trackingCode = await generateTrackingCode();
   const data = await buildParcelCreateData(req.body, trackingCode);
 
-  const parcel = await prisma.parcel.create({ data: { ...data, invoiceId } });
+  let parcel;
+  try {
+    const accountId = req.body.pettyCashAccountId;
+    if (accountId == null) {
+      parcel = await prisma.parcel.create({ data: { ...data, invoiceId } });
+    } else {
+      const expenses = {};
+      for (const field of Object.keys(pettyCash.fields)) {
+        if (data[field] == null) continue;
+        expenses[field] = data[field];
+        delete data[field];
+      }
+      parcel = await prisma.$transaction(async (db) => {
+        const created = await db.parcel.create({ data: { ...data, invoiceId } });
+        return pettyCash.updateExpenses(db, created.id, expenses, accountId, req.user?.id);
+      });
+    }
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
   await upsertReceiverFromShipment(parcel);
   if (invoice.approvalStatus === "APPROVED" && !invoice.pendingFoxproEntry) notifyParcelsRegistered(prisma, [parcel]);
 
@@ -174,11 +195,16 @@ async function updateParcel(req, res) {
     data.history = { create: { stage: autoStage, note: autoStageNote(autoStage, merged.isReturnLoad) } };
   }
 
-  const parcel = await prisma.parcel.update({
-    where: { id },
-    data,
-    include: { invoice: { select: { partnerCompanyId: true } } },
-  });
+  const include = { invoice: { select: { partnerCompanyId: true } } };
+  let parcel;
+  try {
+    parcel = Object.keys(pettyCash.fields).some((field) => data[field] !== undefined)
+      ? await prisma.$transaction((db) => pettyCash.updateExpenses(db, id, data, body.pettyCashAccountId, req.user?.id, include))
+      : await prisma.parcel.update({ where: { id }, data, include });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
   await upsertReceiverFromShipment(parcel);
 
   // پلاک یا تاریخ ارسال عوض شده (یا هنوز ارسال موفقی نداشته)؟ در پس‌زمینه به پاکشوما می‌فرستیم؛
@@ -251,7 +277,7 @@ async function updateWarehouseInfo(req, res) {
     // همان مسیر ویرایش مرسوله (محاسبه‌ی مرحله، ارسال پلاک به پاکشوما و ...)
     let status = 200; let payload = null;
     const fakeRes = { status(c) { status = c; return fakeRes; }, json(v) { payload = v; return fakeRes; } };
-    await updateParcel({ params: { id: String(tid) }, body, user: req.user }, fakeRes);
+    await updateParcel({ params: { id: String(tid) }, body: { ...body, pettyCashAccountId: b.pettyCashAccountId }, user: req.user }, fakeRes);
     if (status >= 400) return res.status(status).json(payload || { error: "ذخیره نشد." });
     if (tid === id) mine = payload;
   }
@@ -389,6 +415,15 @@ async function listParcels(req, res) {
     where.AND.push({ invoice: { partnerCompanyId: req.user.partnerCompanyId } });
   }
 
+  if (req.user.role !== "COMPANY" && req.query.warehouseExit === "pending") {
+    where.AND.push({
+      warehouseExitAt: null, isSend: false, dispatchDate: null, arrivedAtDestination: false, isTahvil: false,
+      invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false },
+      OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { lte: 2 } }],
+    });
+  } else if (req.user.role !== "COMPANY" && req.query.warehouseExit === "registered") {
+    where.AND.push({ warehouseExitAt: { not: null } });
+  }
   if (search) {
     where.AND.push({
       OR: [

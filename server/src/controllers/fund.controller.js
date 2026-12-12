@@ -1,3 +1,4 @@
+const { withDamageDetails } = require("../services/damageDetails.service");
 const prisma = require("../config/prisma");
 const { invoiceTotals } = require("../utils/invoiceTotals");
 
@@ -147,7 +148,9 @@ async function listFundTransactions(req, res) {
     prisma.fundTransaction.count({ where }),
   ]);
 
-  res.json({ items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) });
+  const transactions = req.user.role === "ADMIN" ? await withDamageDetails(items, (entry) =>
+    entry.type === "DAMAGE" ? Number(/^خسارت مرسوله #(\d+) · /.exec(entry.note || "")?.[1]) : null) : items;
+  res.json({ items: transactions, total, page, pageSize, totalPages: Math.ceil(total / pageSize) });
 }
 
 // ادمین یک واریزی جدید برای یک شرکت ثبت می‌کند - بلافاصله بعدش تا جایی
