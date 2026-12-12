@@ -1,3 +1,4 @@
+const pettyCash = require("../services/pettyCash.service");
 // صفحه‌ی CRM / ERM (کارمند و ادمین): لیست گیرنده‌ها با فیلتر، جزئیات هر گیرنده و تیک مراحل (ارسال / رسیده / تحویل).
 // مرسوله‌های فاکس‌پرو مرحله را از خود فاکس‌پرو می‌گیرند و تیک دستی برایشان قفل است (مگر ادمین عمداً باز کند)؛
 // مرسوله‌هایی که از خود سایت ثبت شده‌اند، مرحله را فقط از همین تیک‌ها می‌گیرند.
@@ -19,7 +20,7 @@ const tri = (v) => (v === "1" || v === "true" ? true : v === "0" || v === "false
 const fail = (res, err) => { console.error("crm:", err); res.status(500).json({ error: "خطای سرور در CRM/ERM." }); };
 
 function buildWhere(q) {
-  const AND = [{ invoice: { approvalStatus: "APPROVED" } }];
+  const AND = [{ invoice: { approvalStatus: "APPROVED" } }, { OR: [{ crmResponse: null }, { crmResponse: { not: "NO_ANSWER_2" } }] }];
   const inv = {};
   if (ISO.test(q.from || "")) inv.registeredAt = { ...(inv.registeredAt || {}), gte: new Date(`${q.from}T00:00:00+03:30`) };
   if (ISO.test(q.to || "")) inv.registeredAt = { ...(inv.registeredAt || {}), lte: new Date(`${q.to}T23:59:59+03:30`) };
@@ -63,7 +64,7 @@ const rowOf = (p) => ({
   paymentMethod: p.paymentMethod, isReturnLoad: p.isReturnLoad, promisedDeliveryDate: p.promisedDeliveryDate,
   isSend: p.isSend, dispatchDate: p.dispatchDate, arrivedAtDestination: p.arrivedAtDestination, arrivedDate: p.arrivedDate,
   isTahvil: p.isTahvil, actualDeliveryDate: p.actualDeliveryDate, receivedFromReceiver: p.receivedFromReceiver,
-  stage: p.stage, stageLabel: stageLabel(p.stage, p.isReturnLoad), fromFoxpro: p.foxproRowId != null, hasIssue: p.hasIssue,
+  stage: p.stage, stageLabel: stageLabel(p.stage, p.isReturnLoad), fromFoxpro: p.foxproRowId != null, hasIssue: p.hasIssue, crmResponse: p.crmResponse,
   confirmedAt: p.receiverConfirmedAt || null,
   destinationHub: p.destinationHub || "", outOfCity: Boolean(p.outOfCity), exactAddress: exactAddressOf(p.receiverAddress),
 });
@@ -237,9 +238,16 @@ async function setInfo(req, res) {
     }
     if (b.waitingNote !== undefined) data.waitingNote = trim(b.waitingNote) || null;
     if (!Object.keys(data).length) return res.json({ ok: true, unchanged: true });
-    await prisma.parcel.update({ where: { id }, data });
+    if (Object.keys(pettyCash.fields).some((field) => data[field] !== undefined)) {
+      await prisma.$transaction((db) => pettyCash.updateExpenses(db, id, data, b.pettyCashAccountId, req.user?.id));
+    } else {
+      await prisma.parcel.update({ where: { id }, data });
+    }
     res.json({ ok: true });
-  } catch (err) { fail(res, err); }
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    fail(res, err);
+  }
 }
 
 const RESEND_REASON = {

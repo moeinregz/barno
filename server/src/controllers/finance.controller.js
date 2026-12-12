@@ -1,3 +1,4 @@
+const { withDamageDetails } = require("../services/damageDetails.service");
 const prisma = require("../config/prisma");
 const { invoiceTotals } = require("../utils/invoiceTotals");
 
@@ -145,7 +146,8 @@ async function listEntries(req, res) {
     orderBy: [{ entryDate: "desc" }, { id: "desc" }],
     take: 500,
   });
-  res.json({ entries });
+  res.json({ entries: await withDamageDetails(entries, (entry) =>
+    entry.entryType === "DAMAGE" ? Number(/^CRM-DAMAGE:(\d+)$/.exec(entry.receiptNo || "")?.[1]) : null) });
 }
 
 async function addEntry(req, res) {

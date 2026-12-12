@@ -48,7 +48,7 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
     });
   };
   const addIssue = () => run(async () => { await api.post(`/parcel-calls/${parcelId}/issues`, { text: issueText }); setIssueText(""); });
-  const saveInfo = () => run(() => api.put(`/parcel-calls/${parcelId}/info`, info));
+  const saveInfo = () => run(() => api.put(`/parcel-calls/${parcelId}/info`, { ...info, problem }));
 
   const p = data?.parcel;
   const inp = "w-full rounded-lg border border-line-strong px-2 py-1.5 text-sm";

@@ -1,3 +1,4 @@
+import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PhoneCall, Search, Loader2, Lock, ChevronRight, ChevronLeft, RotateCcw, MessageSquare, Save } from "lucide-react";
 import Layout from "../components/Layout";
@@ -77,6 +78,16 @@ export default function CrmErm() {
     } catch (e) { setErr(e.response?.data?.error || "ثبت تیک انجام نشد."); }
   }
 
+  async function setResponse(id, status) {
+    setErr("");
+    try {
+      await api.put(`/operations/parcels/${id}/response`, { status });
+      await load({ silent: true });
+    } catch (error) {
+      setErr(error.response?.data?.error || "وضعیت پاسخ ثبت نشد.");
+    }
+  }
+
   async function resend(row) {
     if (!window.confirm(`پیامک مرحله‌ی «${row.stageLabel}» دوباره برای ${row.receiverName} (${row.phone || "بدون شماره"}) ارسال شود؟`)) return;
     setResending(row.id); setNotice(null);
@@ -144,7 +155,7 @@ export default function CrmErm() {
               <tr>{CRM_COLS.map(([h, id], k) => (id ? <SortTh key={k} id={id} sort={sort} onSort={onSort} className={th}>{h}</SortTh> : <th key={k} className={th}>{h}</th>))}</tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={15} className="py-6 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>}
+              {loading && <tr><td colSpan={CRM_COLS.length} className="py-6 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>}
               {!loading && sortedRows.map((r, i) => {
                 const locked = r.fromFoxpro && !(unlock && isAdmin);
                 const open = openId === r.id;
@@ -167,6 +178,13 @@ export default function CrmErm() {
                     <td className={td}><StepCell on={stepsOf(r).arrived} date={r.arrivedDate} /></td>
                     <td className={td}><StepCell on={stepsOf(r).delivered} date={r.actualDeliveryDate} /></td>
                     <td className={td}><span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10.5px] font-bold text-navy" title="مرحله از صفحه‌ی «انبار» تعیین می‌شود">{r.stageLabel}</span></td>
+                    <td className={td} onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
+                      <select className="input h-8 min-w-[8rem]" aria-label={`وضعیت پاسخ ${r.receiverName}`} value={r.crmResponse || ""} onChange={(event) => setResponse(r.id, event.target.value)}>
+                        <option value="">انتخاب وضعیت</option>
+                        <option value="NO_ANSWER">پاسخ نداد</option>
+                        <option value="NO_ANSWER_2">پاسخ نداد ۲</option>
+                      </select>
+                    </td>
                     <td className={td}>
                       {locked && <Lock size={11} className="inline text-ink-soft" title="مرحله از فاکس‌پرو می‌آید" />}
                       {r.confirmedAt && <span className="ms-1 rounded-full bg-success/10 px-1.5 py-0.5 text-[10px] text-success">تایید گیرنده</span>}
@@ -174,12 +192,12 @@ export default function CrmErm() {
                   </tr>,
                   open && (
                     <tr key={`${r.id}-d`} className="border-t border-gold bg-gold-soft/40">
-                      <td colSpan={15} className="p-0"><Drawer d={details[r.id]} row={r} locked={locked} onTick={(p) => tick(r, p)} onCalls={() => setCallsFor(r.id)} onResend={() => resend(r)} resending={resending === r.id} onSaved={async () => { await load({ silent: true }); await loadDetail(r.id); }} /></td>
+                      <td colSpan={CRM_COLS.length} className="p-0"><Drawer d={details[r.id]} row={r} locked={locked} onTick={(p) => tick(r, p)} onCalls={() => setCallsFor(r.id)} onResend={() => resend(r)} resending={resending === r.id} onSaved={async () => { await load({ silent: true }); await loadDetail(r.id); }} /></td>
                     </tr>
                   ),
                 ];
               })}
-              {!loading && !data.rows.length && <tr><td colSpan={15} className="py-8 text-center text-ink-soft">گیرنده‌ای پیدا نشد.</td></tr>}
+              {!loading && !data.rows.length && <tr><td colSpan={CRM_COLS.length} className="py-8 text-center text-ink-soft">گیرنده‌ای پیدا نشد.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -204,7 +222,7 @@ const Chip = ({ label, children }) => (children === undefined || children === nu
 
 // اگر تاریخ ثبت شده باشد تاریخ، وگرنه فقط تیک (✔) نشان داده می‌شود؛ انجام‌نشده = خط تیره.
 const StepCell = ({ on, date }) => (on ? <span className="whitespace-nowrap text-[10.5px] font-bold text-success">✔{date ? ` ${formatDate(date)}` : ""}</span> : <span className="text-ink-soft">—</span>);
-const CRM_COLS = [["#"], ["سفارش‌دهنده", "sender"], ["فاکتور", "invoice"], ["رهگیری", "track"], ["نام گیرنده", "name"], ["مقصد", "city"], ["مقصد باربری", "hub"], ["ش رسید باربری", "receipt"], ["تلفن", "phone"], ["تاریخ سفارش", "order"], ["ارسال", "send"], ["رسیده", "arrived"], ["تحویل", "tahvil"], ["مرحله", "stage"], [""]];
+const CRM_COLS = [["#"], ["سفارش‌دهنده", "sender"], ["فاکتور", "invoice"], ["رهگیری", "track"], ["نام گیرنده", "name"], ["مقصد", "city"], ["مقصد باربری", "hub"], ["ش رسید باربری", "receipt"], ["تلفن", "phone"], ["تاریخ سفارش", "order"], ["ارسال", "send"], ["رسیده", "arrived"], ["تحویل", "tahvil"], ["مرحله", "stage"], ["وضعیت پاسخ"], [""]];
 const CRM_GET = {
   sender: (r) => r.sender, invoice: (r) => r.invoiceNumber, track: (r) => r.trackingCode, name: (r) => r.receiverName, city: (r) => r.city, hub: (r) => r.destinationHub,
   receipt: (r) => r.receiptNumber, phone: (r) => r.phone, order: (r) => r.orderDate, send: (r) => (stepsOf(r).sent ? r.dispatchDate || "0001-01-02" : null),
@@ -244,6 +262,7 @@ function StepEdit({ label, on, date, onChange }) {
 
 // کشوی اطلاعات زیر هر ردیف: فیلدها خطی‌اند؛ فیلدهای نوشتنی (با placeholder) و انتخابی قابل ویرایش‌اند، هزینه‌ها و مرحله‌ها فقط نمایشی.
 function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved }) {
+  const { pick, picker } = usePettyCashPicker();
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -267,7 +286,9 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
         if (k === "outOfCity") body[k] = draft[k] === "1";
         else body[k] = draft[k];
       }
-      await api.put(`/crm/parcels/${row.id}/info`, body);
+      const pettyCashAccountId = await pick(orig, body);
+      if (pettyCashAccountId === undefined) return;
+      await api.put(`/crm/parcels/${row.id}/info`, { ...body, pettyCashAccountId });
       await onSaved?.();
       setMsg({ ok: true, text: "ذخیره شد." });
     } catch (er) { setMsg({ ok: false, text: er.response?.data?.error || "ذخیره نشد." }); }
@@ -355,6 +376,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
         <button type="button" onClick={onCalls} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
       </div>
       {row.fromFoxpro && <div className="flex items-center gap-1.5 text-[11px] text-amber-800"><Lock size={12} /> این گیرنده از فاکتور فاکس‌پرو می‌آید؛ تغییرها در سایت ذخیره می‌شود ولی همگام‌سازی بعدی ممکن است مقدارهایی را که فاکس‌پرو دارد برگرداند. ارسال و توضیحات از صفحه‌ی «انبار» و ماشین از «ثبت فاکتور» ثبت می‌شود.</div>}
+      {picker}
     </form>
   );
 }

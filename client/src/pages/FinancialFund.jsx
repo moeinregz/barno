@@ -497,7 +497,11 @@ export default function FinancialFund() {
                           </Link>
                         ) : "—"}
                       </td>
-                      <td className="px-4 py-3 text-ink-soft">{tx.note || "—"}</td>
+                      <td className="px-4 py-3 text-ink-soft">
+                        {tx.note || "—"}
+                        {tx.damageDetail?.goods && <div>کالا · {tx.damageDetail.goods}</div>}
+                        {tx.damageDetail?.issueText && <div className="whitespace-pre-wrap">مشکل · {tx.damageDetail.issueText}</div>}
+                      </td>
                     </tr>
                   ))}
                   {!txLoading && transactions.length === 0 && (
