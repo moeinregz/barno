@@ -250,6 +250,23 @@ async function setInfo(req, res) {
   }
 }
 
+async function setArrivalExpense(req, res) {
+  try {
+    const id = Number(req.params.id);
+    const amount = req.body?.outOfCityExtraFreightCost;
+    if (!Number.isSafeInteger(id) || id < 1 || (amount !== null && (!Number.isSafeInteger(amount) || amount < 0))) {
+      return res.status(400).json({ error: "مبلغ هزینه را به ریال و به‌صورت عدد صحیح وارد کنید." });
+    }
+    const parcel = await prisma.$transaction((db) => pettyCash.updateExpenses(
+      db, id, { outOfCityExtraFreightCost: amount }, req.body?.pettyCashAccountId, req.user?.id, undefined, { required: true },
+    ));
+    res.json({ outOfCityExtraFreightCost: parcel.outOfCityExtraFreightCost });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    fail(res, err);
+  }
+}
+
 const RESEND_REASON = {
   INVALID_PHONE: "شماره‌ی موبایل گیرنده معتبر نیست؛ ابتدا شماره را اصلاح کنید.",
   GATE: "پیامک این فاکتور (قدیمی/خارج از تاریخ شروع) ارسال نمی‌شود.",
@@ -276,4 +293,4 @@ async function resendSms(req, res) {
   } catch (err) { fail(res, err); }
 }
 
-module.exports = { list, detail, setFlags, setInfo, resendSms, applyFlags, buildWhere, rowOf };
+module.exports = { list, detail, setFlags, setInfo, setArrivalExpense, resendSms, applyFlags, buildWhere, rowOf };

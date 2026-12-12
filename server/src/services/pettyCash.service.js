@@ -16,7 +16,7 @@ async function post(db, accountId, amount, details) {
 }
 
 // Call inside the same transaction as the parcel write. A parcel lock serializes retries and edits.
-async function updateExpenses(db, parcelId, data, accountId, userId, include) {
+async function updateExpenses(db, parcelId, data, accountId, userId, include, { required = false } = {}) {
   await db.$queryRaw`SELECT id FROM Parcel WHERE id = ${parcelId} FOR UPDATE`;
   const parcel = await db.parcel.findUnique({ where: { id: parcelId } });
   if (!parcel) throw problem("مرسوله پیدا نشد.");
@@ -27,6 +27,7 @@ async function updateExpenses(db, parcelId, data, accountId, userId, include) {
     const delta = value - (Number(parcel[field]) || 0);
     const source = `PARCEL:${parcelId}:${field}`;
     const details = { source, title: `${label} · ${parcel.receiverName} · ${parcel.trackingCode}`.slice(0, 185), location: parcel.receiverCity?.slice(0, 191), createdByUserId: userId };
+    if (delta > 0 && required && accountId == null) throw problem("تنخواه پرداخت‌کننده را انتخاب کنید.");
     if (delta > 0 && accountId != null) {
       if (!Number.isSafeInteger(Number(accountId)) || Number(accountId) < 1) throw problem("تنخواه انتخاب‌شده نامعتبر است.");
       await post(db, Number(accountId), -delta, details);

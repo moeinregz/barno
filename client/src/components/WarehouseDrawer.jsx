@@ -62,7 +62,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
       if (infoKeys.length) {
         const body = {};
         for (const k of infoKeys) body[k] = draft[k];
-        const pettyCashAccountId = await pick(orig, body);
+        const pettyCashAccountId = await pick(orig, body, { required: true });
         if (pettyCashAccountId === undefined) return;
         await api.put(`/parcels/${p.id}/warehouse-info`, { ...body, pettyCashAccountId });
       }

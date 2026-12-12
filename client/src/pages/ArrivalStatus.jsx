@@ -1,3 +1,5 @@
+import MoneyInput from "../components/MoneyInput";
+import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { stepsOf } from "../utils/steps";
 import { Grid, Column, Cell } from "../components/DetailGrid";
 import { useSort, SortTh } from "../components/SortHeader";
@@ -28,6 +30,40 @@ const Chip = ({ label, children }) => (children === undefined || children === nu
     <span className="text-[10.5px] text-ink-soft">{label}:</span><b className="font-semibold text-navy">{children}</b>
   </span>
 ));
+
+function ArrivalExpense({ parcelId, value, onSaved }) {
+  const [amount, setAmount] = useState(value == null ? "" : String(value));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const { pick, picker } = usePettyCashPicker();
+
+  async function save(event) {
+    event.preventDefault();
+    setError("");
+    const cost = amount === "" ? null : Number(amount);
+    if (cost !== null && (!Number.isSafeInteger(cost) || cost < 0)) {
+      setError("مبلغ را به ریال و به‌صورت عدد صحیح وارد کنید.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const body = { outOfCityExtraFreightCost: cost };
+      const pettyCashAccountId = await pick({ outOfCityExtraFreightCost: value }, body, { required: true });
+      if (pettyCashAccountId === undefined) return;
+      const { data } = await api.put(`/crm/parcels/${parcelId}/arrival-expense`, { ...body, pettyCashAccountId });
+      onSaved(data.outOfCityExtraFreightCost);
+    } catch (err) {
+      setError(err.response?.data?.error || "هزینه ثبت نشد.");
+    } finally { setSaving(false); }
+  }
+
+  return <form className="space-y-1" onSubmit={save}>
+    <MoneyInput className="input" aria-label="هزینه اضافه خارج از شهر" value={amount} disabled={saving} onChange={(event) => setAmount(event.target.value)} />
+    <button type="submit" className="btn-primary h-7 px-2 text-xs" disabled={saving || Number(amount) === Number(value)}>ذخیره هزینه</button>
+    {error && <div className="text-xs text-danger" role="alert">{error}</div>}
+    {picker}
+  </form>;
+}
 
 export default function ArrivalStatus() {
   const { user } = useAuth();
@@ -263,7 +299,10 @@ export default function ArrivalStatus() {
                               </Column>
                               <Column>
                                 <Cell label="خارج از شهر">{d.outOfCity ? "بله" : "خیر"}</Cell>
-                                <Cell label="هزینه اضافه خارج از شهر">{d.outOfCity && d.outOfCityExtraFreightCost != null ? d.outOfCityExtraFreightCost.toLocaleString("fa-IR") : "—"}</Cell>
+                                <Cell label="هزینه اضافه خارج از شهر">{d.outOfCity && (
+                                    <ArrivalExpense key={`${r.id}:${d.outOfCityExtraFreightCost}`} parcelId={r.id} value={d.outOfCityExtraFreightCost}
+                                      onSaved={(cost) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], outOfCityExtraFreightCost: cost } }))} />
+                                  )}</Cell>
                               </Column>
                               <Column>
                                 <Cell label="سفیر">{d.ambassador}</Cell>

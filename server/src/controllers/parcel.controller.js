@@ -199,7 +199,7 @@ async function updateParcel(req, res) {
   let parcel;
   try {
     parcel = Object.keys(pettyCash.fields).some((field) => data[field] !== undefined)
-      ? await prisma.$transaction((db) => pettyCash.updateExpenses(db, id, data, body.pettyCashAccountId, req.user?.id, include))
+      ? await prisma.$transaction((db) => pettyCash.updateExpenses(db, id, data, body.pettyCashAccountId, req.user?.id, include, { required: req.requirePettyCash }))
       : await prisma.parcel.update({ where: { id }, data, include });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ error: error.message });
@@ -277,7 +277,7 @@ async function updateWarehouseInfo(req, res) {
     // همان مسیر ویرایش مرسوله (محاسبه‌ی مرحله، ارسال پلاک به پاکشوما و ...)
     let status = 200; let payload = null;
     const fakeRes = { status(c) { status = c; return fakeRes; }, json(v) { payload = v; return fakeRes; } };
-    await updateParcel({ params: { id: String(tid) }, body: { ...body, pettyCashAccountId: b.pettyCashAccountId }, user: req.user }, fakeRes);
+    await updateParcel({ params: { id: String(tid) }, body: { ...body, pettyCashAccountId: b.pettyCashAccountId }, user: req.user, requirePettyCash: true }, fakeRes);
     if (status >= 400) return res.status(status).json(payload || { error: "ذخیره نشد." });
     if (tid === id) mine = payload;
   }
