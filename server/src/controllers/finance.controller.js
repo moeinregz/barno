@@ -75,12 +75,12 @@ async function carrierLikeRows(kind, from, to) {
   const [ledger, cities, unloadings] = await Promise.all([
     ledgerByParty(kind, from, to),
     prisma.baseCity.findMany(),
-    prisma.baseUnloading.findMany({ orderBy: { id: "asc" } }),
+    prisma.baseUnloading.findMany({ orderBy: { id: "asc" }, include: { person: { select: { name: true } } } }),
   ]);
   const cityCode = new Map(cities.map((c) => [c.name.trim(), c.code]));
   let base;
   if (kind === "CARRIER") {
-    const list = await prisma.baseCarrier.findMany({ orderBy: { code: "asc" } });
+    const list = await prisma.baseCarrier.findMany({ orderBy: { code: "asc" }, include: { person: { select: { name: true } } } });
     const normalizeName = (name) => trim(name).replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/\s+/g, " ");
     const operators = new Map();
     for (const unloading of unloadings) {
@@ -94,13 +94,13 @@ async function carrierLikeRows(kind, from, to) {
       const people = operators.get(normalizeName(c.name));
       return {
         key: `k:${c.id}`, code: c.code, name: c.name, cityName: c.cityName, cityCode: cityCode.get(c.cityName.trim()) || "—",
-        personName: people?.size === 1 ? [...people][0] : null,
+        personName: c.person?.name || (people?.size === 1 ? [...people][0] : null),
       };
     });
   } else {
     base = unloadings.map((u) => ({
       key: `u:${u.id}`, code: String(u.id), name: u.unloadCarrierName || u.originCarrier, unloadName: u.unloadName,
-      personName: trim(u.unloadOperatorName) || null, cityName: u.destCity, cityCode: cityCode.get(u.destCity.trim()) || "—",
+      personName: u.person?.name || trim(u.unloadOperatorName) || null, cityName: u.destCity, cityCode: cityCode.get(u.destCity.trim()) || "—",
     }));
   }
   const known = new Set(base.map((row) => row.key));
@@ -190,7 +190,7 @@ async function parties(req, res) {
   } else if (kind === "CARRIER") {
     for (const c of await prisma.baseCarrier.findMany({ orderBy: { code: "asc" } })) out.push({ key: `k:${c.id}`, code: c.code, name: `${c.name} - ${c.cityName}` });
   } else {
-    for (const u of await prisma.baseUnloading.findMany({ orderBy: { id: "asc" } })) out.push({ key: `u:${u.id}`, code: String(u.id), name: `${u.unloadName} - ${u.destCity}` });
+    for (const u of await prisma.baseUnloading.findMany({ orderBy: { id: "asc" }, include: { person: { select: { name: true } } } })) out.push({ key: `u:${u.id}`, code: String(u.id), name: `${u.unloadName} - ${u.destCity}` });
   }
   res.json({ parties: out });
 }

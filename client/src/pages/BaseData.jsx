@@ -44,9 +44,10 @@ const fmtNum = (n) => Number(n).toLocaleString("en-US");
 const isNum = (f) => f.type === "int" || f.type === "float";
 const empty = (v) => v === null || v === undefined || v === "";
 
-function Cell({ field, row }) {
+function Cell({ field, row, people = [] }) {
   const v = row[field.key];
   if (empty(v)) return <span className="text-ink-soft/50">—</span>;
+  if (field.personRef) return people.find((p) => p.id === v)?.name || "—";
   if (field.type === "enum") {
     const o = field.options.find((x) => x.value === v);
     return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${KIND_STYLE[v] || "bg-accent-soft text-navy"}`}>{o?.label || v}</span>;
@@ -68,7 +69,7 @@ function groupFields(fields) {
   return out;
 }
 
-function RowModal({ table, row, mode: initialMode, cities, senders, onClose, onSaved }) {
+function RowModal({ table, row, mode: initialMode, cities, senders, people, onClose, onSaved }) {
   const [mode, setMode] = useState(initialMode); // view | edit | new
   const [form, setForm] = useState(() => Object.fromEntries(table.fields.map((f) => [f.key, row?.[f.key] ?? ""])));
   const [busy, setBusy] = useState(false);
@@ -123,7 +124,7 @@ function RowModal({ table, row, mode: initialMode, cities, senders, onClose, onS
                       <div key={f.key} className={`rounded-xl bg-bg/70 px-3 py-2 ${f.type === "longtext" ? "sm:col-span-2" : ""}`}>
                         <dt className="text-[11px] font-bold text-ink-soft">{f.label}</dt>
                         <dd className="mt-0.5 text-sm font-bold text-navy whitespace-pre-wrap break-words">
-                          {empty(row[f.key]) ? <span className="text-ink-soft/50">—</span> : f.type === "longtext" ? row[f.key] : <Cell field={{ ...f }} row={row} />}
+                          {empty(row[f.key]) ? <span className="text-ink-soft/50">—</span> : f.type === "longtext" ? row[f.key] : <Cell field={f} row={row} people={people} />}
                         </dd>
                       </div>
                     ))}
@@ -151,7 +152,12 @@ function RowModal({ table, row, mode: initialMode, cities, senders, onClose, onS
                     {sec.fields.map((f) => (
                       <div key={f.key} className={f.type === "longtext" ? "sm:col-span-2" : ""}>
                         <label className="label">{f.label}{f.required && <span className="text-danger"> *</span>}</label>
-                        {f.type === "enum" ? (
+                        {f.personRef ? (
+                          <select aria-label={f.label} className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)}>
+                            <option value="">— انتخاب شخص —</option>
+                            {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.mobile ? ` · ${p.mobile}` : ""}</option>)}
+                          </select>
+                        ) : f.type === "enum" ? (
                           <select className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)}>
                             <option value="">— انتخاب —</option>
                             {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -205,6 +211,7 @@ export default function BaseData({ fixedTable = null }) {
   const [modal, setModal] = useState(null); // {mode,row}
   const [cities, setCities] = useState([]);
   const [senders, setSenders] = useState([]);
+  const [people, setPeople] = useState([]);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null); // { created, updated, skipped, errors }
 
@@ -235,6 +242,10 @@ export default function BaseData({ fixedTable = null }) {
     if (!table) return;
     api.get("/admin/base-tables/cities").then(({ data }) => setCities([...new Set(data.rows.map((r) => r.name))])).catch(() => {});
     api.get("/admin/base-tables/customers").then(({ data }) => setSenders([...new Set(data.rows.map((r) => r.name))])).catch(() => {});
+    if (table.fields.some((f) => f.personRef)) {
+      api.get("/admin/base-tables/person-options").then(({ data }) => setPeople(data.rows))
+        .catch(() => setError("خواندن فهرست اشخاص ناموفق بود."));
+    }
   }, [table?.key]);
 
   // دانلود قالب / خروجی اکسل (با توکن ورود، پس از طریق axios و blob)
@@ -382,7 +393,7 @@ export default function BaseData({ fixedTable = null }) {
                   <tr key={r.id} className="cursor-pointer" onClick={() => setModal({ mode: "view", row: r })}>
                     <td className="text-xs font-bold text-ink-soft tabular-nums">{i + 1}</td>
                     {colFields.map((f, ci) => (
-                      <td key={f.key} className={ci === 0 ? "font-extrabold text-navy" : "text-ink"}><Cell field={f} row={r} /></td>
+                      <td key={f.key} className={ci === 0 ? "font-extrabold text-navy" : "text-ink"}><Cell field={f} row={r} people={people} /></td>
                     ))}
                     <td onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-center gap-1">
@@ -428,7 +439,7 @@ export default function BaseData({ fixedTable = null }) {
       {modal && table && (
         <RowModal
           key={modal.row?.id ?? "new"} table={table} row={modal.row} mode={modal.mode}
-          cities={cities} senders={senders}
+          cities={cities} senders={senders} people={people}
           onClose={() => setModal(null)}
           onSaved={() => { setModal(null); loadRows(); loadMeta(); }}
         />

@@ -25,6 +25,9 @@ function coerce(t, body) {
       if (!Number.isFinite(n) || (fd.type === "int" && !Number.isInteger(n))) {
         throw Object.assign(new Error(`«${fd.label}» باید عدد ${fd.type === "int" ? "صحیح " : ""}باشد.`), { status: 400 });
       }
+      if (fd.personRef && (n < 1 || n > 2147483647)) {
+        throw Object.assign(new Error("شخص انتخاب‌شده معتبر نیست."), { status: 400 });
+      }
       data[fd.key] = n;
     } else if (fd.type === "date") {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw Object.assign(new Error(`«${fd.label}» تاریخ معتبر نیست.`), { status: 400 });
@@ -46,6 +49,7 @@ function coerce(t, body) {
 
 const fail = (res, err) => {
   if (err?.code === "P2002") return res.status(409).json({ error: "این کد قبلاً ثبت شده است." });
+  if (err?.code === "P2003") return res.status(400).json({ error: "شخص انتخاب‌شده در اطلاعات پایه وجود ندارد." });
   if (err?.code === "P2025") return res.status(404).json({ error: "ردیف پیدا نشد." });
   if (err?.status) return res.status(err.status).json({ error: err.message });
   if (/does not exist|P2021|no such table/i.test(String(err?.message))) {
@@ -215,6 +219,69 @@ async function exportRows(req, res) {
   } catch (err) { fail(res, err); }
 }
 
+const normalizePersonName = (name) => name.replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[‌\s]+/g, " ").trim();
+
+const cityPart = (name) => normalizePersonName(name).replace(/[\s‌]/g, "").replace(/آ/g, "ا");
+const cityAliases = new Map([
+  ["بوئینزهرا|قزوین", "بویینزهرا|قزوین"],
+  ["رومشکان|لرستان", "رومشگان|لرستان"],
+  ["شاهینشهرومیمه|اصفهان", "شاهینشهر|اصفهان"],
+  ["قیروکارزین|فارس", "قیرکارزین|فارس"],
+  ["نورابادممسنی|فارس", "نوراباد|فارس"],
+]);
+function cityKey(city, province) {
+  const provinceKey = cityPart(province);
+  const key = `${cityPart(city)}|${provinceKey === "کهگیلویهبویراحمد" ? "کهگیلویهوبویراحمد" : provinceKey}`;
+  return cityAliases.get(key) || key;
+}
+
+async function assignWarehousePeople(db, cityPeople) {
+  const warehouses = await db.unloadingWarehouse.findMany({ select: { id: true, city: true, province: true, personId: true } });
+  const people = await db.basePerson.findMany({ select: { id: true, name: true } });
+  const idsByName = new Map();
+  for (const person of people) {
+    const name = normalizePersonName(person.name);
+    idsByName.set(name, idsByName.has(name) ? null : person.id);
+  }
+  const result = { assigned: 0, alreadyAssigned: 0, ambiguous: 0, unmatched: 0, needsReview: [] };
+  for (const warehouse of warehouses) {
+    const names = cityPeople.get(cityKey(warehouse.city, warehouse.province));
+    if (warehouse.personId !== null) { result.alreadyAssigned += 1; continue; }
+    if (!names?.size) { result.unmatched += 1; continue; }
+    const [name] = names;
+    const personId = names.size === 1 ? idsByName.get(name) : null;
+    if (!personId) {
+      result.ambiguous += 1;
+      result.needsReview.push(`${warehouse.city} - ${warehouse.province}`);
+      continue;
+    }
+    const changed = await db.unloadingWarehouse.updateMany({
+      where: { id: warehouse.id, personId: null }, data: { personId },
+    });
+    result.assigned += changed.count;
+    result.alreadyAssigned += 1 - changed.count;
+  }
+  return result;
+}
+
+async function importOperatorNames(names, cityPeople) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(async (db) => {
+        const people = await db.basePerson.findMany({ select: { name: true } });
+        const existing = new Set(people.map(({ name }) => normalizePersonName(name)));
+        const newPeople = [...names].filter(([key]) => !existing.has(key))
+          .map(([, name]) => ({ name, role: "متصدی تهران" }));
+        if (newPeople.length) await db.basePerson.createMany({ data: newPeople });
+        const warehouses = cityPeople ? await assignWarehousePeople(db, cityPeople) : undefined;
+        return { created: newPeople.length, updated: 0, skipped: names.size - newPeople.length, errors: [], warehouses };
+      }, { isolationLevel: "Serializable" });
+    } catch (err) {
+      if (err?.code !== "P2034" || attempt >= 2) throw err;
+    }
+  }
+}
+
 // POST /:table/import  (multipart: file)
 async function importExcel(req, res) {
   const t = tableOr404(req, res); if (!t) return;
@@ -222,6 +289,46 @@ async function importExcel(req, res) {
   try {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.read(Readable.from(req.file.buffer));
+    if (t.model === "basePerson") {
+      const names = new Map();
+      const headers = new Set(["متصدی تهران", "نام متصدی تهران"]);
+      const cityPeople = new Map();
+      const assignWarehouses = req.query?.assignWarehouses === "1";
+      let foundColumn = false;
+      let foundCity = false;
+      for (const sheet of wb.worksheets) {
+        let operatorColumn = 0;
+        let cityColumn = 0;
+        sheet.eachRow((row) => {
+          if (!operatorColumn) {
+            row.eachCell((cell, column) => {
+              const title = normHead(cellText(cell));
+              if (title === "نام شهر") cityColumn = column;
+              if (headers.has(title)) {
+                operatorColumn = column;
+                foundColumn = true;
+              }
+            });
+            foundCity ||= Boolean(operatorColumn && cityColumn);
+            return;
+          }
+          const name = cellText(row.getCell(operatorColumn));
+          if (!name || /^[-–—]+$/.test(name) || headers.has(normHead(name))) return;
+          const key = normalizePersonName(name);
+          if (!names.has(key)) names.set(key, name);
+          if (assignWarehouses && cityColumn) {
+            const cityAndProvince = cellText(row.getCell(cityColumn));
+            const parts = cityAndProvince?.replace(/^دهدشت\s+(کهگ[یي]لو[یي]ه)/, "دهدشت - $1").split(/\s*[-–—]\s*/);
+            if (parts?.length !== 2 || parts.some((part) => !part)) return;
+            const keyForCity = cityKey(...parts);
+            if (!cityPeople.has(keyForCity)) cityPeople.set(keyForCity, new Set());
+            cityPeople.get(keyForCity).add(key);
+          }
+        });
+      }
+      if (assignWarehouses && !foundCity) return res.status(400).json({ error: "ستون‌های نام شهر و متصدی تهران در یک برگه پیدا نشدند." });
+      if (foundColumn) return res.json(await importOperatorNames(names, assignWarehouses ? cityPeople : null));
+    }
     const ws = wb.worksheets[0];
     if (!ws || ws.rowCount < 2) return res.status(400).json({ error: "فایل خالی است یا ردیف داده ندارد." });
 
@@ -297,4 +404,11 @@ async function remove(req, res) {
   } catch (err) { fail(res, err); }
 }
 
-module.exports = { meta, list, create, update, remove, template, exportRows, importExcel };
+async function personOptions(req, res) {
+  try {
+    const rows = await prisma.basePerson.findMany({ select: { id: true, name: true, mobile: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
+    res.json({ rows });
+  } catch (err) { fail(res, err); }
+}
+
+module.exports = { meta, personOptions, list, create, update, remove, template, exportRows, importExcel };
