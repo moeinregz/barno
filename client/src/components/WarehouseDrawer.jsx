@@ -88,7 +88,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
     <Cell label={label}>
     {isAdmin
       ? <MoneyInput className={`input h-8 w-full ${dirty(k)}`} value={draft[k]} onChange={(e) => set(k, e.target.value)} />
-      : <span dir="ltr">{draft[k] === "" ? "" : fmt(draft[k])}</span>}
+      : <div className="input" dir="ltr">{draft[k] === "" ? "" : fmt(draft[k])}</div>}
     </Cell>
   );
 
@@ -109,7 +109,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
           <Cell label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"}>
             <div className="recipient-inline warehouse-dispatch-controls">
               <JalaliDateInput value={sendDate} onChange={setSendDate} disabled={locked} />
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <label className="input inline-flex cursor-pointer items-center gap-1.5">
                 <input type="checkbox" className="h-3.5 w-3.5 shrink-0" checked={draft.settleByUnloader} onChange={(e) => set("settleByUnloader", e.target.checked)} /> این مورد توسط تخلیه بار تسویه می‌شود
               </label>
             </div>
@@ -131,24 +131,25 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
           {cost("carrierFreightCost", "کرایه باربری")}
           {cost("carrierOtherCosts", "سایر هزینه‌ها")}
           {cost("carrierCityCost", "خرج شهری")}
-          <Cell label="جمع بدهی این رسید" tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
+          <Cell label="جمع بدهی این رسید" tone="bg-danger-soft"><div className="input tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</div></Cell>
         </Column>
         <Column>
           {cost("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
           {cost("declaredCarrierOtherCosts", "سایر هزینه‌های اعلامی")}
           {cost("declaredCarrierCityCost", "خرج شهری اعلامی")}
-          <Cell label="جمع بدهی اعلامی" tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
+          <Cell label="جمع بدهی اعلامی" tone="bg-gold-soft"><div className="input tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</div></Cell>
         </Column>
         <Column>
-          <div className="recipient-field">
-            <div className="recipient-label">رسید بارگذاری‌شده</div>
-            {receipts.filter(({ path }) => path).map(({ path, label }) => (
-              <a key={label} className="recipient-inline mt-1 text-xs font-semibold text-teal underline" href={fileUrl(path)} target="_blank" rel="noreferrer">
-                {/\.(jpg|jpeg|png|webp|gif)$/i.test(path) && <img className="h-10 w-10 rounded object-cover" src={fileUrl(path)} alt="" loading="lazy" />}
-                {label}
-              </a>
-            ))}
-          </div>
+          <Cell label="رسید بارگذاری‌شده">
+            <div className="input">
+              {receipts.filter(({ path }) => path).map(({ path, label }) => (
+                <a key={label} className="recipient-inline py-0.5 text-xs font-semibold text-teal underline" href={fileUrl(path)} target="_blank" rel="noreferrer">
+                  {/\.(jpg|jpeg|png|webp|gif)$/i.test(path) && <img className="h-10 w-10 rounded object-cover" src={fileUrl(path)} alt="" loading="lazy" />}
+                  {label}
+                </a>
+              ))}
+            </div>
+          </Cell>
         </Column>
       </Grid>
 
