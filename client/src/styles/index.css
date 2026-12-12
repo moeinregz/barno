@@ -228,6 +228,11 @@
 .recipient-inline {
   @apply flex min-w-0 flex-wrap items-center gap-1.5;
 }
+.warehouse-dispatch-controls {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.warehouse-dispatch-controls > label { overflow-wrap: anywhere; }
 .recipient-actions {
   @apply mt-1 flex flex-wrap items-center gap-1.5 px-0.5;
 }

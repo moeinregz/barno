@@ -115,7 +115,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
         </Column>
         <Column wide>
           <Cell label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"}>
-            <div className="recipient-inline">
+            <div className="recipient-inline warehouse-dispatch-controls">
               <JalaliDateInput value={sendDate} onChange={setSendDate} disabled={locked} />
               <label className="inline-flex cursor-pointer items-center gap-1.5">
                 <input type="checkbox" className="h-3.5 w-3.5 shrink-0" checked={draft.settleByUnloader} onChange={(e) => set("settleByUnloader", e.target.checked)} /> این مورد توسط تخلیه بار تسویه می‌شود
