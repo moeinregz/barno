@@ -190,14 +190,24 @@
   gap: 1px;
   @apply rounded-md border border-line-strong bg-line;
 }
-.recipient-field {
-  flex: 1 1 6rem;
+.recipient-fields + .recipient-fields {
+  margin-top: 0.3rem;
+}
+.recipient-column {
+  flex: 1 1 8rem;
   min-width: 0;
   max-width: 100%;
-  padding: 0.23rem 0.4rem;
   @apply bg-white;
 }
-.recipient-field-wide { flex-basis: 10rem; }
+.recipient-column-wide { flex-basis: 11rem; }
+.warehouse-recipient-details > .recipient-fields:first-child > .recipient-column:last-child { flex-basis: 19rem; }
+.recipient-column > .recipient-field + .recipient-field {
+  @apply border-t border-line;
+}
+.recipient-field {
+  min-width: 0;
+  padding: 0.23rem 0.4rem;
+}
 .recipient-label {
   @apply text-[10px] font-medium leading-4 text-ink-soft;
 }

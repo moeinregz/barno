@@ -1,4 +1,4 @@
-import { Grid, Cell } from "./DetailGrid";
+import { Grid, Column, Cell } from "./DetailGrid";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Save, Loader2, Lock } from "lucide-react";
 import api from "../api/axios";
@@ -85,48 +85,62 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
   );
   const cost = (k, label) => (
     <Cell label={label}>
-      {isAdmin
-        ? <MoneyInput className={`input h-8 w-full ${dirty(k)}`} value={draft[k]} onChange={(e) => set(k, e.target.value)} />
-        : <span dir="ltr">{draft[k] === "" ? "" : fmt(draft[k])}</span>}
+    {isAdmin
+      ? <MoneyInput className={`input h-8 w-full ${dirty(k)}`} value={draft[k]} onChange={(e) => set(k, e.target.value)} />
+      : <span dir="ltr">{draft[k] === "" ? "" : fmt(draft[k])}</span>}
     </Cell>
   );
 
   return (
-    <form onSubmit={save} className="recipient-details">
+    <form onSubmit={save} className="recipient-details warehouse-recipient-details">
       <Grid>
-        <Cell label="نام باربری">
-          <input className={`input h-8 w-full ${dirty("carrierName")}`} list="wh-drawer-carriers" value={draft.carrierName} onChange={(e) => set("carrierName", e.target.value)} />
-          <datalist id="wh-drawer-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
-        </Cell>
-        <Cell label="شماره رسید باربری">{inp("receiptNumber", "", true)}</Cell>
-        <Cell wide label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"}>
-          <div className="recipient-inline">
-            <JalaliDateInput value={sendDate} onChange={setSendDate} disabled={locked} />
-            <button type="button" className="btn-primary h-7 px-2 text-xs" disabled={saving || locked || !sendDate || (p.isSend && sendDate === toIso(p.dispatchDate))} onClick={confirmDispatch}>تأیید ارسال</button>
-            <label className="inline-flex items-center gap-1"><input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} /> پیامک</label>
-          </div>
-          {fromFoxpro && (
-            <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-normal text-amber-800">
-              <Lock size={11} /> گیرنده‌ی فاکس‌پرو
-              {isAdmin && <label className="inline-flex items-center gap-1 text-danger"><input type="checkbox" checked={unlock} onChange={(e) => setUnlock(e.target.checked)} /> باز کردن قفل</label>}
-            </span>
-          )}
-        </Cell>
-        <Cell label="توضیحات">{inp("notes", "")}</Cell>
-        <Cell label="توضیحات موعود">{inp("promisedDeliveryNote", "")}</Cell>
-        <Cell label="تسویه" tone={draft.settleByUnloader ? "bg-gold-soft" : ""}>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 font-bold text-navy">
-            <input type="checkbox" className="h-3.5 w-3.5" checked={draft.settleByUnloader} onChange={(e) => set("settleByUnloader", e.target.checked)} /> این مورد توسط تخلیه بار تسویه می‌شود
-          </label>
-        </Cell>
-        {cost("carrierFreightCost", "کرایه باربری")}
-        {cost("carrierOtherCosts", "سایر هزینه‌ها")}
-        {cost("carrierCityCost", "خرج شهری")}
-        <Cell label="جمع بدهی این رسید" tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
-        {cost("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
-        {cost("declaredCarrierOtherCosts", "سایر هزینه‌های اعلامی")}
-        {cost("declaredCarrierCityCost", "خرج شهری اعلامی")}
-        <Cell label="جمع بدهی اعلامی" tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
+        <Column>
+          <Cell label="نام باربری">
+            <input className={`input h-8 w-full ${dirty("carrierName")}`} list="wh-drawer-carriers" value={draft.carrierName} onChange={(e) => set("carrierName", e.target.value)} />
+            <datalist id="wh-drawer-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
+          </Cell>
+          <Cell label="شماره رسید باربری">{inp("receiptNumber", "", true)}</Cell>
+        </Column>
+        <Column>
+          {cost("carrierFreightCost", "کرایه باربری")}
+          {cost("carrierOtherCosts", "سایر هزینه‌ها")}
+          {cost("carrierCityCost", "خرج شهری")}
+          <Cell label="جمع بدهی این رسید" tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
+        </Column>
+        <Column>
+          {cost("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
+          {cost("declaredCarrierOtherCosts", "سایر هزینه‌های اعلامی")}
+          {cost("declaredCarrierCityCost", "خرج شهری اعلامی")}
+          <Cell label="جمع بدهی اعلامی" tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
+        </Column>
+        <Column wide>
+          <Cell label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"}>
+            <div className="recipient-inline">
+              <JalaliDateInput value={sendDate} onChange={setSendDate} disabled={locked} />
+              <label className="inline-flex cursor-pointer items-center gap-1.5">
+                <input type="checkbox" className="h-3.5 w-3.5 shrink-0" checked={draft.settleByUnloader} onChange={(e) => set("settleByUnloader", e.target.checked)} /> این مورد توسط تخلیه بار تسویه می‌شود
+              </label>
+            </div>
+            <div className="recipient-inline mt-1">
+              <button type="button" className="btn-primary h-7 px-2 text-xs" disabled={saving || locked || !sendDate || (p.isSend && sendDate === toIso(p.dispatchDate))} onClick={confirmDispatch}>تأیید ارسال</button>
+              <label className="inline-flex items-center gap-1"><input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} /> پیامک</label>
+            </div>
+            {fromFoxpro && (
+              <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-normal text-amber-800">
+                <Lock size={11} /> گیرنده‌ی فاکس‌پرو
+                {isAdmin && <label className="inline-flex items-center gap-1 text-danger"><input type="checkbox" checked={unlock} onChange={(e) => setUnlock(e.target.checked)} /> باز کردن قفل</label>}
+              </span>
+            )}
+          </Cell>
+        </Column>
+      </Grid>
+      <Grid>
+        <Column>
+          <Cell label="توضیحات">{inp("notes", "")}</Cell>
+        </Column>
+        <Column>
+          <Cell label="توضیحات موعود">{inp("promisedDeliveryNote", "")}</Cell>
+        </Column>
       </Grid>
 
       <div className="recipient-actions">
