@@ -25,6 +25,9 @@ function coerce(t, body) {
       if (!Number.isFinite(n) || (fd.type === "int" && !Number.isInteger(n))) {
         throw Object.assign(new Error(`«${fd.label}» باید عدد ${fd.type === "int" ? "صحیح " : ""}باشد.`), { status: 400 });
       }
+      if (fd.personRef && (n < 1 || n > 2147483647)) {
+        throw Object.assign(new Error("شخص انتخاب‌شده معتبر نیست."), { status: 400 });
+      }
       data[fd.key] = n;
     } else if (fd.type === "date") {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw Object.assign(new Error(`«${fd.label}» تاریخ معتبر نیست.`), { status: 400 });
@@ -46,6 +49,7 @@ function coerce(t, body) {
 
 const fail = (res, err) => {
   if (err?.code === "P2002") return res.status(409).json({ error: "این کد قبلاً ثبت شده است." });
+  if (err?.code === "P2003") return res.status(400).json({ error: "شخص انتخاب‌شده در اطلاعات پایه وجود ندارد." });
   if (err?.code === "P2025") return res.status(404).json({ error: "ردیف پیدا نشد." });
   if (err?.status) return res.status(err.status).json({ error: err.message });
   if (/does not exist|P2021|no such table/i.test(String(err?.message))) {
@@ -215,6 +219,25 @@ async function exportRows(req, res) {
   } catch (err) { fail(res, err); }
 }
 
+const normalizePersonName = (name) => name.replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[‌\s]+/g, " ").trim();
+
+async function importOperatorNames(names) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(async (db) => {
+        const people = await db.basePerson.findMany({ select: { name: true } });
+        const existing = new Set(people.map(({ name }) => normalizePersonName(name)));
+        const newPeople = [...names].filter(([key]) => !existing.has(key))
+          .map(([, name]) => ({ name, role: "متصدی تهران" }));
+        if (newPeople.length) await db.basePerson.createMany({ data: newPeople });
+        return { created: newPeople.length, updated: 0, skipped: names.size - newPeople.length, errors: [] };
+      }, { isolationLevel: "Serializable" });
+    } catch (err) {
+      if (err?.code !== "P2034" || attempt >= 2) throw err;
+    }
+  }
+}
+
 // POST /:table/import  (multipart: file)
 async function importExcel(req, res) {
   const t = tableOr404(req, res); if (!t) return;
@@ -222,6 +245,30 @@ async function importExcel(req, res) {
   try {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.read(Readable.from(req.file.buffer));
+    if (t.model === "basePerson") {
+      const names = new Map();
+      const headers = new Set(["متصدی تهران", "نام متصدی تهران"]);
+      let foundColumn = false;
+      for (const sheet of wb.worksheets) {
+        let operatorColumn = 0;
+        sheet.eachRow((row) => {
+          if (!operatorColumn) {
+            row.eachCell((cell, column) => {
+              if (headers.has(normHead(cellText(cell)))) {
+                operatorColumn = column;
+                foundColumn = true;
+              }
+            });
+            return;
+          }
+          const name = cellText(row.getCell(operatorColumn));
+          if (!name || /^[-–—]+$/.test(name) || headers.has(normHead(name))) return;
+          const key = normalizePersonName(name);
+          if (!names.has(key)) names.set(key, name);
+        });
+      }
+      if (foundColumn) return res.json(await importOperatorNames(names));
+    }
     const ws = wb.worksheets[0];
     if (!ws || ws.rowCount < 2) return res.status(400).json({ error: "فایل خالی است یا ردیف داده ندارد." });
 
@@ -297,4 +344,11 @@ async function remove(req, res) {
   } catch (err) { fail(res, err); }
 }
 
-module.exports = { meta, list, create, update, remove, template, exportRows, importExcel };
+async function personOptions(req, res) {
+  try {
+    const rows = await prisma.basePerson.findMany({ select: { id: true, name: true, mobile: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
+    res.json({ rows });
+  } catch (err) { fail(res, err); }
+}
+
+module.exports = { meta, personOptions, list, create, update, remove, template, exportRows, importExcel };

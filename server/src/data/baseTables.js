@@ -44,11 +44,12 @@ const TABLES = {
   },
   carriers: {
     icon: "Truck", model: "baseCarrier", title: "باربری‌ها", orderBy: [{ code: "asc" }],
-    list: ["code", "name", "cityName"], search: ["code", "cityName", "name"],
+    list: ["code", "name", "cityName", "personId"], search: ["code", "cityName", "name"],
     fields: [
       f("code", "کد", "text", { required: true, unique: true , group: "مشخصات" }),
       f("cityName", "نام شهر", "text", { required: true, cityRef: true , group: "مشخصات" }),
       f("name", "نام باربری", "text", { required: true , group: "مشخصات" }),
+      f("personId", "شخص مرتبط", "int", { personRef: true, group: "مشخصات" }),
       f("address", "آدرس", "longtext", { group: "تماس" }),
       f("phone", "تلفن", undefined, { group: "تماس" }),
     ],
@@ -78,12 +79,13 @@ const TABLES = {
   },
   unloadings: {
     icon: "Warehouse", model: "baseUnloading", title: "تخلیه بارها", orderBy: [{ id: "asc" }],
-    list: ["originCarrier", "destCity", "unloadName", "address", "phone"],
+    list: ["originCarrier", "destCity", "unloadName", "personId", "address", "phone"],
     search: ["originCarrier", "destCity", "unloadName", "unloadCarrierName", "phone"],
     fields: [
       f("originCarrier", "باربری مبدا", "text", { required: true , group: "اطلاعات اصلی" }),
       f("destCity", "شهر مقصد", "text", { required: true, cityRef: true , group: "اطلاعات اصلی" }),
       f("unloadName", "نام تخلیه بار", "text", { required: true , group: "اطلاعات اصلی" }),
+      f("personId", "شخص مرتبط", "int", { personRef: true, group: "مشخصات" }),
       f("address", "آدرس / نشانی تخلیه بار", "longtext", { group: "اطلاعات اصلی" }),
       f("phone", "تلفن تخلیه بار", undefined, { group: "اطلاعات اصلی" }),
       f("tehranOperatorName", "نام متصدی تهران", undefined, { group: "متصدی و انباردار تهران" }),

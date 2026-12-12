@@ -7,6 +7,7 @@ const c = require("../controllers/baseTables.controller");
 // اطلاعات پایه - فقط ادمین
 router.use(verifyToken, requireRole("ADMIN"));
 router.get("/meta", c.meta);
+router.get("/person-options", c.personOptions);
 router.get("/:table/template", c.template);
 router.get("/:table/export", c.exportRows);
 router.post("/:table/import", upload.single("file"), c.importExcel);
