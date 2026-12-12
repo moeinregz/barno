@@ -15,9 +15,28 @@
       href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
+    <style>
+      .boot-screen {
+        display: grid;
+        min-height: 100vh;
+        place-content: center;
+        justify-items: center;
+        gap: 0.6rem;
+        background: #f4f9fe;
+        color: #0e2138;
+        font: 500 1rem/1.6 Vazirmatn, system-ui, sans-serif;
+      }
+    </style>
+    <noscript><style>.boot-screen { display: none; }</style></noscript>
   </head>
   <body class="bg-bg text-ink font-sans">
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-screen" role="status">
+        <img src="/favicon.png" alt="" width="48" height="48" />
+        <span>در حال بارگذاری بارنو…</span>
+      </div>
+      <!-- seo:body -->
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

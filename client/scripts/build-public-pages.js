@@ -45,7 +45,7 @@ for (const page of Object.values(seoPages)) {
   await mkdir(directory, { recursive: true });
   const html = shell
     .replace(/<!-- seo:start -->[\s\S]*?<!-- seo:end -->/, () => head(page))
-    .replace('<div id="root"></div>', () => `<div id="root">${body(page)}</div>`);
+    .replace("<!-- seo:body -->", () => `<noscript>${body(page)}</noscript>`);
   await writeFile(resolve(directory, "index.html"), html);
 }
 await writeFile(resolve(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
