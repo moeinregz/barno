@@ -232,6 +232,10 @@ model UnloadingWarehouse {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  personId  Int?
+  person    BasePerson? @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([personId])
   @@unique([province, city])
 }
 
@@ -857,6 +861,7 @@ model BasePerson {
 
   carriers    BaseCarrier[]
   unloadings  BaseUnloading[]
+  unloadingWarehouses UnloadingWarehouse[]
 
   @@index([name])
   @@index([mobile])

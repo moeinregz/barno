@@ -20,9 +20,12 @@ function normalizeCityName(s) {
     .toLowerCase();
 }
 
+const personName = { person: { select: { name: true } } };
+
 async function listWarehouses(req, res) {
   const warehouses = await prisma.unloadingWarehouse.findMany({
     orderBy: [{ province: "asc" }, { city: "asc" }],
+    include: personName,
   });
   res.json({ warehouses });
 }
@@ -42,7 +45,7 @@ async function updateWarehouse(req, res) {
     return res.status(400).json({ error: "هیچ فیلدی برای ویرایش ارسال نشده است." });
   }
 
-  const warehouse = await prisma.unloadingWarehouse.update({ where: { id }, data });
+  const warehouse = await prisma.unloadingWarehouse.update({ where: { id }, data, include: personName });
   res.json({ warehouse });
 }
 
@@ -67,6 +70,7 @@ async function regeocodeWarehouse(req, res) {
 
   const updated = await prisma.unloadingWarehouse.update({
     where: { id },
+    include: personName,
     data: {
       lat: result.lat,
       lng: result.lng,
