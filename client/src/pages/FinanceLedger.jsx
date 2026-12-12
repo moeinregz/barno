@@ -16,14 +16,14 @@ const KINDS = {
     title: "صندوق مالی باربری‌ها", short: "باربری‌ها", icon: Truck, tone: "from-[#0E2138] to-[#1D3A61]",
     accrualLabel: "جمع دریافت / سفارش", settledLabel: "جمع پرداخت / سفارش", claimLabel: "مانده طلب", debtLabel: "مانده بدهی",
     settleHint: "پرداخت = پولی که به باربری داده‌اید ؛ دریافت = پولی که از باربری گرفته‌اید.",
-    cols: [["code", "کد باربری", "code"], ["name", "نام باربری", "name"], ["cityCode", "کد شهر", "code"], ["cityName", "نام شهر", "name"]],
+    cols: [["code", "کد باربری", "code"], ["name", "نام باربری", "name"], ["cityCode", "کد شهر", "code"], ["personName", "نام شخص", "name"]],
     side: "نام باربری",
   },
   unloadings: {
     title: "صندوق مالی تخلیه بارها", short: "تخلیه بارها", icon: Warehouse, tone: "from-[#C27A1E] to-[#E3A04B]",
     accrualLabel: "جمع دریافت / سفارش", settledLabel: "جمع پرداخت / سفارش", claimLabel: "مانده طلب", debtLabel: "مانده بدهی",
     settleHint: "پرداخت = پولی که به تخلیه بار داده‌اید ؛ دریافت = پولی که از تخلیه بار گرفته‌اید.",
-    cols: [["code", "کد", "code"], ["name", "نام باربری", "name"], ["unloadName", "نام تخلیه بار", "name"], ["cityCode", "کد شهر", "code"], ["cityName", "نام شهر", "name"]],
+    cols: [["code", "کد", "code"], ["name", "نام باربری", "name"], ["unloadName", "نام تخلیه بار", "name"], ["cityCode", "کد شهر", "code"], ["personName", "نام شخص", "name"]],
     side: "نام باربری",
   },
 };
@@ -181,7 +181,7 @@ function FinanceFunds({ kind: curKind }) {
     return data.rows.filter((r) => {
       if (onlyActive && !r.accrual && !r.settled && !r.claim && !r.debt && !r.entries) return false;
       if (cfg.side && excluded.has(r.name)) return false;
-      if (needle && ![r.code, r.name, r.cityName, r.unloadName].some((v) => String(v || "").includes(needle))) return false;
+      if (needle && ![r.code, r.name, r.personName, r.cityName, r.unloadName].some((v) => String(v || "").includes(needle))) return false;
       return true;
     });
   }, [data, q, onlyActive, excluded, cfg.side]);

@@ -254,9 +254,11 @@ export default function ArrivalStatus() {
                               <Column>
                                 <Cell label="کالا">{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>
                                 <Cell label="آدرس گیرنده">{d.receiverAddress}</Cell>
+                                <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
                               </Column>
                               <Column>
                                 <Cell label="انبار تخلیه">{d.destinationHub}</Cell>
+                                <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
                                 <Cell label="نام و شماره متصدی">{d.operatorContact}</Cell>
                               </Column>
                               <Column>
@@ -265,17 +267,7 @@ export default function ArrivalStatus() {
                               </Column>
                               <Column>
                                 <Cell label="سفیر">{d.ambassador}</Cell>
-                              </Column>
-                            </Grid>
-                            <Grid>
-                              <Column>
                                 <Cell label="توضیح سفیر">{d.ambassadorNote}</Cell>
-                              </Column>
-                              <Column>
-                                <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
-                              </Column>
-                              <Column>
-                                <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
                               </Column>
                             </Grid>
                             {r.issueDescription && <Grid>

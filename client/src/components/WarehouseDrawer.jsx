@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Save, Loader2, Lock } from "lucide-react";
 import api from "../api/axios";
 import JalaliDateInput from "./JalaliDateInput";
+import { fileUrl } from "../constants";
 import MoneyInput from "./MoneyInput";
 
 // کشوی انبار: با یک کلیک روی هر گیرنده در «انبار» زیر همان ردیف باز می‌شود (مثل CRM).
@@ -91,29 +92,20 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
     </Cell>
   );
 
+  const receipts = [
+    { path: p.carrierReceiptUrl, label: "رسید باربری" },
+    { path: p.deliveryProofPhotoUrl, label: "رسید تحویل" },
+  ];
+
   return (
     <form onSubmit={save} className="recipient-details warehouse-recipient-details">
       <Grid>
-        <Column>
+        <Column wide>
           <Cell label="نام باربری">
             <input className={`input h-8 w-full ${dirty("carrierName")}`} list="wh-drawer-carriers" value={draft.carrierName} onChange={(e) => set("carrierName", e.target.value)} />
             <datalist id="wh-drawer-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
           </Cell>
           <Cell label="شماره رسید باربری">{inp("receiptNumber", "", true)}</Cell>
-        </Column>
-        <Column>
-          {cost("carrierFreightCost", "کرایه باربری")}
-          {cost("carrierOtherCosts", "سایر هزینه‌ها")}
-          {cost("carrierCityCost", "خرج شهری")}
-          <Cell label="جمع بدهی این رسید" tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
-        </Column>
-        <Column>
-          {cost("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
-          {cost("declaredCarrierOtherCosts", "سایر هزینه‌های اعلامی")}
-          {cost("declaredCarrierCityCost", "خرج شهری اعلامی")}
-          <Cell label="جمع بدهی اعلامی" tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
-        </Column>
-        <Column wide>
           <Cell label={p.isSend ? "تاریخ ارسال ثبت‌شده" : "تاریخ ارسال به مقصد"}>
             <div className="recipient-inline warehouse-dispatch-controls">
               <JalaliDateInput value={sendDate} onChange={setSendDate} disabled={locked} />
@@ -132,14 +124,31 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
               </span>
             )}
           </Cell>
-        </Column>
-      </Grid>
-      <Grid>
-        <Column>
           <Cell label="توضیحات">{inp("notes", "")}</Cell>
+          <Cell label="توضیحات موعود">{inp("promisedDeliveryNote", "")}</Cell>
         </Column>
         <Column>
-          <Cell label="توضیحات موعود">{inp("promisedDeliveryNote", "")}</Cell>
+          {cost("carrierFreightCost", "کرایه باربری")}
+          {cost("carrierOtherCosts", "سایر هزینه‌ها")}
+          {cost("carrierCityCost", "خرج شهری")}
+          <Cell label="جمع بدهی این رسید" tone="bg-danger-soft"><b className="tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</b></Cell>
+        </Column>
+        <Column>
+          {cost("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
+          {cost("declaredCarrierOtherCosts", "سایر هزینه‌های اعلامی")}
+          {cost("declaredCarrierCityCost", "خرج شهری اعلامی")}
+          <Cell label="جمع بدهی اعلامی" tone="bg-gold-soft"><b className="tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</b></Cell>
+        </Column>
+        <Column>
+          <div className="recipient-field">
+            <div className="recipient-label">رسید بارگذاری‌شده</div>
+            {receipts.filter(({ path }) => path).map(({ path, label }) => (
+              <a key={label} className="recipient-inline mt-1 text-xs font-semibold text-teal underline" href={fileUrl(path)} target="_blank" rel="noreferrer">
+                {/\.(jpg|jpeg|png|webp|gif)$/i.test(path) && <img className="h-10 w-10 rounded object-cover" src={fileUrl(path)} alt="" loading="lazy" />}
+                {label}
+              </a>
+            ))}
+          </div>
         </Column>
       </Grid>
 

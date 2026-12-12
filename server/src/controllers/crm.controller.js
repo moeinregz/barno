@@ -212,7 +212,7 @@ async function setFlags(req, res) {
 const INFO_FIELDS = [
   "receiverCity", "receiverAddress", "destinationHub", "paymentMethod", "deliveryMethod",
   "outOfCity", "outOfCityExtraFreightCost", "carrierName", "tehranAgentPhone", "bijakNumber", "receiptNumber",
-  "promisedDeliveryDate", "promisedDeliveryNote",
+  "promisedDeliveryNote",
 ];
 async function setInfo(req, res) {
   try {

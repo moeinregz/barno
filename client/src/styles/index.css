@@ -200,7 +200,7 @@
   @apply bg-white;
 }
 .recipient-column-wide { flex-basis: 11rem; }
-.warehouse-recipient-details > .recipient-fields:first-child > .recipient-column:last-child { flex-basis: 19rem; }
+.warehouse-recipient-details > .recipient-fields > .recipient-column:first-child { flex-basis: 19rem; }
 .recipient-column > .recipient-field + .recipient-field {
   @apply border-t border-line;
 }

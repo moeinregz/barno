@@ -72,18 +72,35 @@ async function customerRows(from, to) {
 }
 
 async function carrierLikeRows(kind, from, to) {
-  const ledger = await ledgerByParty(kind, from, to);
-  const cities = await prisma.baseCity.findMany();
+  const [ledger, cities, unloadings] = await Promise.all([
+    ledgerByParty(kind, from, to),
+    prisma.baseCity.findMany(),
+    prisma.baseUnloading.findMany({ orderBy: { id: "asc" } }),
+  ]);
   const cityCode = new Map(cities.map((c) => [c.name.trim(), c.code]));
   let base;
   if (kind === "CARRIER") {
     const list = await prisma.baseCarrier.findMany({ orderBy: { code: "asc" } });
-    base = list.map((c) => ({ key: `k:${c.id}`, code: c.code, name: c.name, cityName: c.cityName, cityCode: cityCode.get(c.cityName.trim()) || "—" }));
+    const normalizeName = (name) => trim(name).replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/\s+/g, " ");
+    const operators = new Map();
+    for (const unloading of unloadings) {
+      const name = normalizeName(unloading.originCarrier);
+      const operator = normalizeName(unloading.tehranOperatorName);
+      if (!name || !operator) continue;
+      if (!operators.has(name)) operators.set(name, new Set());
+      operators.get(name).add(operator);
+    }
+    base = list.map((c) => {
+      const people = operators.get(normalizeName(c.name));
+      return {
+        key: `k:${c.id}`, code: c.code, name: c.name, cityName: c.cityName, cityCode: cityCode.get(c.cityName.trim()) || "—",
+        personName: people?.size === 1 ? [...people][0] : null,
+      };
+    });
   } else {
-    const list = await prisma.baseUnloading.findMany({ orderBy: { id: "asc" } });
-    base = list.map((u) => ({
+    base = unloadings.map((u) => ({
       key: `u:${u.id}`, code: String(u.id), name: u.unloadCarrierName || u.originCarrier, unloadName: u.unloadName,
-      cityName: u.destCity, cityCode: cityCode.get(u.destCity.trim()) || "—",
+      personName: trim(u.unloadOperatorName) || null, cityName: u.destCity, cityCode: cityCode.get(u.destCity.trim()) || "—",
     }));
   }
   const known = new Set(base.map((row) => row.key));

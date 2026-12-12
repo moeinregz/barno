@@ -210,7 +210,6 @@ const CRM_GET = {
   receipt: (r) => r.receiptNumber, phone: (r) => r.phone, order: (r) => r.orderDate, send: (r) => (stepsOf(r).sent ? r.dispatchDate || "0001-01-02" : null),
   arrived: (r) => (stepsOf(r).arrived ? r.arrivedDate || "0001-01-02" : null), tahvil: (r) => (stepsOf(r).delivered ? r.actualDeliveryDate || "0001-01-02" : null), stage: (r) => r.stage,
 };
-const toIso = (v) => (v ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date(v)) : "");
 // نوع کرایه و محل تحویل در یک فیلد جمع‌وجور: «پیش‌کرایه | باربری» (بدون برچسب «کرایه:» و «تحویل:»)
 const PAY_DELIVERY = [
   ["PREPAID|AT_TERMINAL", "پیش‌کرایه · در باربری"], ["PREPAID|AT_ADDRESS", "پیش‌کرایه · در محل"],
@@ -220,7 +219,7 @@ const draftOf = (d) => ({
   receiverCity: d.city || "", destinationHub: d.destinationHub || "",
   payDelivery: `${d.paymentMethod || "PREPAID"}|${d.deliveryMethod || "AT_TERMINAL"}`, outOfCity: d.outOfCity ? "1" : "0", outOfCityExtraFreightCost: d.outOfCityExtraFreightCost != null ? String(d.outOfCityExtraFreightCost) : "",
   tehranAgentPhone: d.tehranAgentPhone || "", waitingCost: d.waitingCost ?? "", waitingNote: d.waitingNote || "",
-  promisedDeliveryDate: toIso(d.promisedDeliveryDate), promisedDeliveryNote: d.promisedDeliveryNote || "",
+  promisedDeliveryNote: d.promisedDeliveryNote || "",
 });
 
 // وضعیت ارسال / رسیده / تحویل فقط نمایشی است؛ ثبتشان از صفحه‌ی «انبار» انجام می‌شود.
@@ -305,7 +304,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           </Cell>
         </Column>
         <Column wide>
-          <Cell label="موعود تحویل"><JalaliDateInput value={draft.promisedDeliveryDate} onChange={(v) => set("promisedDeliveryDate", v)} /></Cell>
+          <Cell label="موعود تحویل">{d.promisedDeliveryDate ? formatDate(d.promisedDeliveryDate) : null}</Cell>
           <Cell label="توضیح موعود">{ti("promisedDeliveryNote")}</Cell>
         </Column>
         <Column>
@@ -313,12 +312,14 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
           <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
           <Cell label="شهر مقصد">{ti("receiverCity")}</Cell>
+          <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
         </Column>
         <Column>
           <Cell label="مقصد باربری">{ti("destinationHub")}</Cell>
           <Cell label="شماره تخلیه بار (تهران)">{ti("tehranAgentPhone", true)}</Cell>
           <Cell label="آدرس دقیق">{row.exactAddress}</Cell>
           <Cell label="آدرس تخلیه بار">{d.unloadAddress}</Cell>
+          <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
         </Column>
         <Column>
           <Cell label="خارج شهر">
@@ -335,14 +336,6 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
             <MoneyInput className="input h-8 w-full" value={draft.waitingCost} onChange={(e) => set("waitingCost", e.target.value)} />
           </Cell>
           <Cell label="توضیح معطلی">{ti("waitingNote")}</Cell>
-        </Column>
-      </Grid>
-      <Grid>
-        <Column>
-          <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
-        </Column>
-        <Column>
-          <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
         </Column>
       </Grid>
 
