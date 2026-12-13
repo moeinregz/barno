@@ -16,6 +16,15 @@ const PAGE_SIZE_OPTIONS = [50, 100, 200];
 const hubLabel = (w) => `${w.province} - ${w.city}`;
 
 export default function WarehouseExit() {
+  const [params, setParams] = useSearchParams();
+  const showRegistered = params.get("tab") === "report";
+  const [registeredCount, setRegisteredCount] = useState(null);
+  return <WarehouseExitTab key={String(showRegistered)} showRegistered={showRegistered}
+    registeredCount={showRegistered ? registeredCount : null}
+    onRegistered={(count) => { setRegisteredCount(count); setParams({ tab: "report" }); }} />;
+}
+
+function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [items, setItems] = useState([]);
@@ -36,8 +45,6 @@ export default function WarehouseExit() {
   const [defaultCarrierName, setDefaultCarrierName] = useState("");
   const [savingDefault, setSavingDefault] = useState(false);
   const [editingParcel, setEditingParcel] = useState(null);
-  const [params, setParams] = useSearchParams();
-  const showRegistered = params.get("tab") === "report";
   const [selectedIds, setSelectedIds] = useState([]);
   const [driver, setDriver] = useState("");
   const [mode, setMode] = useState("CARRIER");
@@ -69,19 +76,18 @@ export default function WarehouseExit() {
     }
   }
 
-  // همه‌ی مرسوله‌ها (گیرنده‌های فاکتورها) از همان لحظه‌ی ثبت فاکتور در این لیست
-  // هستند؛ هیچ شرطی (باربری / شماره رسید / تاریخ ارسال) مانع نمی‌شود. تاریخ
-  // ارسال و بقیه‌ی مقدارها وقتی در دیتابیس فاکس‌پرو ثبت شوند، با sync خودکار
-  // اضافه می‌شوند.
+  const loadSequence = useRef(0);
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(
     async ({ silent } = {}) => {
+      const sequence = ++loadSequence.current;
       if (!silent) setLoading(true);
+      setLoadError("");
       try {
-        const { data } = await api.get("/parcels", {
+        const { data } = await api.get(`/parcels/warehouse-exit/${showRegistered ? "registered" : "pending"}`, {
           params: {
             page,
             pageSize,
-            warehouseExit: showRegistered ? "registered" : "pending",
             sort: showRegistered ? "warehouseExitAt" : sortBy,
             search: search || undefined,
             city: city || undefined,
@@ -89,11 +95,14 @@ export default function WarehouseExit() {
             noHub: onlyNoHub ? "true" : undefined,
           },
         });
-        setItems(data.items);
+        if (sequence !== loadSequence.current) return;
+        setItems(data.items.filter((item) => Boolean(item.warehouseExitAt || item.warehouseExitDriver || item.warehouseExitMode) === showRegistered));
         setTotal(data.total);
         setTotalPages(data.totalPages || 1);
+      } catch (error) {
+        if (sequence === loadSequence.current) setLoadError(error.response?.data?.error || "بارگذاری فهرست خروج ناموفق بود.");
       } finally {
-        setLoading(false);
+        if (sequence === loadSequence.current) setLoading(false);
       }
     },
     [page, pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered]
@@ -106,6 +115,7 @@ export default function WarehouseExit() {
 
   useEffect(() => {
     load();
+    return () => { loadSequence.current += 1; };
   }, [load]);
 
   // بلادرنگ: با هر تغییر مرتبط در سیستم، بدون رفرش و بدون چشمک‌زدن به‌روز می‌شود.
@@ -135,7 +145,7 @@ export default function WarehouseExit() {
   // انبار تخلیه بار خودکار تعیین می‌شود: هر وقت لیست ردیفِ خالی (با شهر یا آدرس) داشته باشد، یک‌بار خودکار پر می‌شود.
   const autoTried = useRef(false);
   useEffect(() => {
-    if (loading || autoFilling) return;
+    if (showRegistered || loading || autoFilling) return;
     const needs = items.some((p) => !p.destinationHub && (p.receiverCity || p.receiverAddress));
     if (!needs) { autoTried.current = false; return; }
     if (autoTried.current) return;
@@ -165,8 +175,7 @@ export default function WarehouseExit() {
       const { data } = await api.post("/operations/warehouse-exits", { ids: selectedIds, driver, mode });
       setSelectedIds([]);
       setDriver("");
-      setExitMessage(`خروج ${data.count} گیرنده ثبت شد.`);
-      setParams({ tab: "report" });
+      onRegistered(data.count);
     } catch (err) {
       setExitMessage(err.response?.data?.error || "ثبت خروج انجام نشد.");
     } finally { setSavingExit(false); }
@@ -245,9 +254,11 @@ export default function WarehouseExit() {
           <label className="min-w-[210px] flex-1"><span className="label">مسیر خروج</span><select className="input" value={mode} onChange={(event) => setMode(event.target.value)}><option value="CARRIER">انتقال به باربری</option><option value="DIRECT">دربستی مستقیم به مقصد</option></select></label>
           <button type="submit" className="btn-primary" disabled={savingExit || !selectedIds.length}>ثبت خروج ({selectedIds.length})</button>
         </form>}
+        {registeredCount !== null && <p className="text-sm" role="status">خروج {registeredCount} گیرنده ثبت شد.</p>}
         {exitMessage && <p className="text-sm" role="status">{exitMessage}</p>}
       </div>
 
+      {loadError && <p className="mb-3 text-danger" role="alert">{loadError}</p>}
       <div className="card p-6 overflow-x-auto print:shadow-none print:border-0">
         <h2 className="font-bold text-navy mb-1 hidden print:block">رسید خروج از انبار</h2>
         <p className="text-xs text-ink-soft mb-4 hidden print:block">تاریخ چاپ: {formatDate(new Date())}</p>
@@ -311,7 +322,7 @@ export default function WarehouseExit() {
                       )}
                     </td>
                     <td className="py-2 px-2">{p.warehouseExitDriver || "—"}</td>
-                    <td className="py-2 px-2 whitespace-nowrap">{p.warehouseExitAt ? `${p.warehouseExitMode === "DIRECT" ? "مستقیم به مقصد" : "ارسال به باربری"} · ${formatDate(p.warehouseExitAt)}` : "در انبار"}</td>
+                    <td className="py-2 px-2 whitespace-nowrap">{showRegistered ? [p.warehouseExitMode === "DIRECT" ? "مستقیم به مقصد" : p.warehouseExitMode === "CARRIER" ? "ارسال به باربری" : "خروج ثبت‌شده", p.warehouseExitAt && formatDate(p.warehouseExitAt)].filter(Boolean).join(" · ") : "در انبار"}</td>
                     <td className="py-2 px-2 print:hidden whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       {isAdmin && (
                         <button onClick={() => setEditingParcel(p)} className="text-ink-soft hover:text-navy" title="ویرایش این رسید">

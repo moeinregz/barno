@@ -405,7 +405,15 @@ async function listCarrierNames(req, res) {
 // Flat cross-invoice parcel list, used by the warehouse-exit receipt page
 // (which needs to sort/filter parcels regardless of which invoice they
 // belong to) and any future per-parcel reporting.
-async function listParcels(req, res) {
+const warehouseExitRecorded = {
+  OR: [
+    { warehouseExitAt: { not: null } },
+    { warehouseExitDriver: { not: "" } },
+    { warehouseExitMode: { not: "" } },
+  ],
+};
+
+async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
   const { search, city, carrierName, leftWarehouse, sort, noHub, returnLoad, havale, paymentMethod, deliveryMethod } = req.query;
   const page = Math.max(Number(req.query.page) || 1, 1);
   const pageSize = Math.min(Number(req.query.pageSize) || 20, 200);
@@ -415,19 +423,24 @@ async function listParcels(req, res) {
     where.AND.push({ invoice: { partnerCompanyId: req.user.partnerCompanyId } });
   }
 
-  if (req.user.role !== "COMPANY" && req.query.warehouseExit === "pending") {
+  if (req.user.role !== "COMPANY" && exitFilter === "pending") {
     where.AND.push({
-      warehouseExitAt: null, isSend: false, dispatchDate: null, arrivedAtDestination: false, isTahvil: false,
+      warehouseExitAt: null,
+      AND: [
+        { OR: [{ warehouseExitDriver: null }, { warehouseExitDriver: "" }] },
+        { OR: [{ warehouseExitMode: null }, { warehouseExitMode: "" }] },
+      ],
+      isSend: false, dispatchDate: null, arrivedAtDestination: false, isTahvil: false,
       invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false },
       OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { lte: 2 } }],
     });
-  } else if (req.user.role !== "COMPANY" && req.query.warehouseExit === "registered") {
-    where.AND.push({ warehouseExitAt: { not: null } });
+  } else if (req.user.role !== "COMPANY" && exitFilter === "registered") {
+    where.AND.push(warehouseExitRecorded);
   }
   if (search) {
     where.AND.push({
       OR: [
-        ...(req.user.role !== "COMPANY" && req.query.warehouseExit === "registered" ? [{ warehouseExitDriver: { contains: search } }] : []),
+        ...(req.user.role !== "COMPANY" && exitFilter === "registered" ? [{ warehouseExitDriver: { contains: search } }] : []),
         { trackingCode: { contains: search } },
         { receiverName: { contains: search } },
         { receiverPhone: { contains: search } },
@@ -469,7 +482,7 @@ async function listParcels(req, res) {
   // هم‌روزها: به ترتیب عدد شماره‌ی فاکتور؛ و گیرنده‌های یک فاکتور به ترتیب ثبت.
   let orderBy = [{ createdAt: "desc" }, { invoice: { invoiceSeq: "desc" } }, { id: "asc" }];
   if (sort === "dispatchDate") orderBy = [{ dispatchDate: "desc" }, { id: "desc" }];
-  else if (sort === "warehouseExitAt" && req.query.warehouseExit === "registered") orderBy = [{ warehouseExitAt: "desc" }, { id: "desc" }];
+  else if (sort === "warehouseExitAt" && exitFilter === "registered") orderBy = [{ warehouseExitAt: "desc" }, { id: "desc" }];
   else if (sort === "senderName") orderBy = [{ invoice: { senderName: "asc" } }, { id: "desc" }];
 
   const finalWhere = where.AND.length ? where : {};
