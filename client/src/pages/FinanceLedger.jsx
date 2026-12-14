@@ -130,7 +130,11 @@ function PartyFund({ kind, cfg, row, from, to, onClose, onChanged }) {
                   <li key={en.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                     <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${en.entryType === "RECEIPT" ? "bg-success-soft text-success" : en.entryType === "PAYMENT" ? "bg-danger-soft text-danger" : "bg-gold-soft text-gold-dark"}`}>{ENTRY_LABEL[en.entryType]}</span>
                     <span className="tabular-nums text-xs text-ink-soft">{formatIsoDate(en.entryDate)}</span>
-                    <span className="min-w-0 flex-1 truncate text-xs text-ink-soft">{en.note || ""}</span>
+                    <div className="min-w-0 flex-1 break-words text-xs text-ink-soft">
+                      {en.note}
+                      {en.damageDetail?.goods && <div>کالا · {en.damageDetail.goods}</div>}
+                      {en.damageDetail?.issueText && <div className="whitespace-pre-wrap">مشکل · {en.damageDetail.issueText}</div>}
+                    </div>
                     <Money value={en.amount} />
                     {en.entryType !== "DAMAGE" && <button type="button" onClick={() => del(en.id)} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" title="حذف"><Trash2 size={15} /></button>}
                   </li>

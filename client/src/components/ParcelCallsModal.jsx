@@ -4,7 +4,7 @@ import api from "../api/axios";
 import { formatDate } from "../stages";
 
 // «اطلاعات تماس‌های گرفته‌شده» هر گیرنده (معادل فرم CRM/ERM فاکس‌پرو): تماس‌ها، اشکال‌ها، علت و مقصر و خسارت.
-const RESULTS = { ANSWERED: "پاسخگو", NO_ANSWER: "عدم پاسخ", NOT_RECEIVED: "عدم تحویل گیرنده", WRONG_NUMBER: "شماره تماس اشتباهی" };
+const RESULTS = { ANSWERED: "پاسخگو", NO_ANSWER: "عدم پاسخ", NO_ANSWER_2: "عدم پاسخ دوباره", NOT_RECEIVED: "عدم تحویل گیرنده", WRONG_NUMBER: "شماره تماس اشتباهی" };
 const PARTIES = { RECEIVER: "گیرنده", UNLOADER: "تخلیه بار" };
 const CAUSES = { DAMAGED: "خسارت دیده", WRONG_SEND: "ارسال اشتباهی", REGISTRATION: "امور ثبت", DELAY: "تاخیر بار", NO_UNLOAD_RESPONSE: "عدم پاسخگویی تخلیه بار", EXTRA_PAYMENT: "پرداخت اضافی گیرنده", RETURN_TEHRAN: "بازگشت به تهران", MISSING_GOODS: "مفقودی کالا", MISC: "متفرقه" };
 const BLAMES = { SENDER: "فرستنده", CARRIER: "باربری", UNLOADER: "تخلیه بار", BARNO: "بارنو" };
@@ -48,7 +48,7 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
     });
   };
   const addIssue = () => run(async () => { await api.post(`/parcel-calls/${parcelId}/issues`, { text: issueText }); setIssueText(""); });
-  const saveInfo = () => run(() => api.put(`/parcel-calls/${parcelId}/info`, info));
+  const saveInfo = () => run(() => api.put(`/parcel-calls/${parcelId}/info`, { ...info, problem }));
 
   const p = data?.parcel;
   const inp = "w-full rounded-lg border border-line-strong px-2 py-1.5 text-sm";
@@ -69,6 +69,7 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
         </div>
 
         <div className="space-y-5 p-5">
+          {p?.crmResponse === "NO_ANSWER_2" && <p className="text-sm text-danger" role="status">گیرنده در تب امور مشکل‌داران است.</p>}
           {err && <div className="rounded-lg bg-danger/10 p-2 text-sm text-danger">{err}</div>}
 
           <section>
@@ -77,7 +78,7 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
               <div className="flex gap-4">{Object.entries(PARTIES).map(([k, v]) => (
                 <label key={k} className="flex items-center gap-1.5 text-sm"><input type="radio" checked={call.party === k} onChange={() => setCall({ ...call, party: k })} /> {v}</label>
               ))}</div>
-              <select className={inp} value={call.result} onChange={(e) => setCall({ ...call, result: e.target.value, delivered: false, hasReturn: false, hasRefund: false })}>
+              <select className={inp} aria-label="نتیجه تماس" value={call.result} onChange={(e) => setCall({ ...call, result: e.target.value, delivered: false, hasReturn: false, hasRefund: false })}>
                 {Object.entries(RESULTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
               <textarea className={`${inp} sm:col-span-2`} rows={2} placeholder="متن تماس (اجباری)" value={call.text} onChange={(e) => setCall({ ...call, text: e.target.value })} />

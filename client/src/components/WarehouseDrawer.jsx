@@ -1,3 +1,4 @@
+import { usePettyCashPicker } from "./PettyCashPicker";
 import { Grid, Column, Cell } from "./DetailGrid";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Save, Loader2, Lock } from "lucide-react";
@@ -25,6 +26,7 @@ const draftOf = (p) => ({
 });
 
 export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onSaved }) {
+  const { pick, picker } = usePettyCashPicker();
   const sig = JSON.stringify(draftOf(p));
   const orig = useMemo(() => draftOf(p), [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState(orig);
@@ -60,7 +62,9 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
       if (infoKeys.length) {
         const body = {};
         for (const k of infoKeys) body[k] = draft[k];
-        await api.put(`/parcels/${p.id}/warehouse-info`, body);
+        const pettyCashAccountId = await pick(orig, body, { required: true });
+        if (pettyCashAccountId === undefined) return;
+        await api.put(`/parcels/${p.id}/warehouse-info`, { ...body, pettyCashAccountId });
       }
       await onSaved?.();
       setMsg({ ok: true, text: "ذخیره شد." });
@@ -160,6 +164,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
         {changed.length > 0 && <button type="button" onClick={() => setDraft(orig)} className="btn-ghost h-8 border border-line-strong px-3 text-xs">انصراف</button>}
         {msg && <span className={`text-[11px] font-bold ${msg.ok ? "text-success" : "text-danger"}`}>{msg.text}</span>}
       </div>
+      {picker}
     </form>
   );
 }

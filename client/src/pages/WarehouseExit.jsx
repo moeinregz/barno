@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Printer, ArrowRight, Save, Pencil, ChevronRight, ChevronLeft, Wand2 } from "lucide-react";
 import Layout from "../components/Layout";
 import api from "../api/axios";
@@ -16,9 +16,19 @@ const PAGE_SIZE_OPTIONS = [50, 100, 200];
 const hubLabel = (w) => `${w.province} - ${w.city}`;
 
 export default function WarehouseExit() {
+  const [params, setParams] = useSearchParams();
+  const showRegistered = params.get("tab") === "report";
+  const [registeredCount, setRegisteredCount] = useState(null);
+  return <WarehouseExitTab key={String(showRegistered)} showRegistered={showRegistered}
+    registeredCount={showRegistered ? registeredCount : null}
+    onRegistered={(count) => { setRegisteredCount(count); setParams({ tab: "report" }); }} />;
+}
+
+function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [items, setItems] = useState([]);
+  const [receipts, setReceipts] = useState([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
@@ -36,6 +46,11 @@ export default function WarehouseExit() {
   const [defaultCarrierName, setDefaultCarrierName] = useState("");
   const [savingDefault, setSavingDefault] = useState(false);
   const [editingParcel, setEditingParcel] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [driver, setDriver] = useState("");
+  const [mode, setMode] = useState("CARRIER");
+  const [savingExit, setSavingExit] = useState(false);
+  const [exitMessage, setExitMessage] = useState("");
 
   useEffect(() => {
     api
@@ -62,42 +77,48 @@ export default function WarehouseExit() {
     }
   }
 
-  // همه‌ی مرسوله‌ها (گیرنده‌های فاکتورها) از همان لحظه‌ی ثبت فاکتور در این لیست
-  // هستند؛ هیچ شرطی (باربری / شماره رسید / تاریخ ارسال) مانع نمی‌شود. تاریخ
-  // ارسال و بقیه‌ی مقدارها وقتی در دیتابیس فاکس‌پرو ثبت شوند، با sync خودکار
-  // اضافه می‌شوند.
+  const loadSequence = useRef(0);
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(
     async ({ silent } = {}) => {
+      const sequence = ++loadSequence.current;
       if (!silent) setLoading(true);
+      setLoadError("");
       try {
-        const { data } = await api.get("/parcels", {
+        const { data } = await api.get(`/parcels/warehouse-exit/${showRegistered ? "registered" : "pending"}`, {
           params: {
             page,
             pageSize,
-            sort: sortBy,
+            sort: showRegistered ? "warehouseExitAt" : sortBy,
+            grouped: showRegistered ? "1" : undefined,
             search: search || undefined,
             city: city || undefined,
             carrierName: carrierName || undefined,
             noHub: onlyNoHub ? "true" : undefined,
           },
         });
-        setItems(data.items);
+        if (sequence !== loadSequence.current) return;
+        if (showRegistered) setReceipts(data.receipts);
+        else setItems(data.items.filter((item) => !(item.warehouseExitAt || item.warehouseExitDriver || item.warehouseExitMode)));
         setTotal(data.total);
         setTotalPages(data.totalPages || 1);
+      } catch (error) {
+        if (sequence === loadSequence.current) setLoadError(error.response?.data?.error || "بارگذاری فهرست خروج ناموفق بود.");
       } finally {
-        setLoading(false);
+        if (sequence === loadSequence.current) setLoading(false);
       }
     },
-    [page, pageSize, sortBy, search, city, carrierName, onlyNoHub]
+    [page, pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered]
   );
 
   // با عوض‌شدن فیلترها به صفحه‌ی اول برگرد.
   useEffect(() => {
     setPage(1);
-  }, [pageSize, sortBy, search, city, carrierName, onlyNoHub]);
+  }, [pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered]);
 
   useEffect(() => {
     load();
+    return () => { loadSequence.current += 1; };
   }, [load]);
 
   // بلادرنگ: با هر تغییر مرتبط در سیستم، بدون رفرش و بدون چشمک‌زدن به‌روز می‌شود.
@@ -127,7 +148,7 @@ export default function WarehouseExit() {
   // انبار تخلیه بار خودکار تعیین می‌شود: هر وقت لیست ردیفِ خالی (با شهر یا آدرس) داشته باشد، یک‌بار خودکار پر می‌شود.
   const autoTried = useRef(false);
   useEffect(() => {
-    if (loading || autoFilling) return;
+    if (showRegistered || loading || autoFilling) return;
     const needs = items.some((p) => !p.destinationHub && (p.receiverCity || p.receiverAddress));
     if (!needs) { autoTried.current = false; return; }
     if (autoTried.current) return;
@@ -147,6 +168,20 @@ export default function WarehouseExit() {
     } finally {
       setSavingHubId(null);
     }
+  }
+
+  async function saveExit(e) {
+    e.preventDefault();
+    setSavingExit(true);
+    setExitMessage("");
+    try {
+      const { data } = await api.post("/operations/warehouse-exits", { ids: selectedIds, driver, mode });
+      setSelectedIds([]);
+      setDriver("");
+      onRegistered(data.count);
+    } catch (err) {
+      setExitMessage(err.response?.data?.error || "ثبت خروج انجام نشد.");
+    } finally { setSavingExit(false); }
   }
 
   const warehouseOptions = warehouses.map(hubLabel);
@@ -170,13 +205,17 @@ export default function WarehouseExit() {
         </button>
       </div>
 
+      <nav className="mb-3 flex gap-2 print:hidden" aria-label="بخش‌های رسید خروج">
+        <Link to="/warehouse-exit" className={showRegistered ? "btn-ghost" : "btn-primary"} aria-current={!showRegistered ? "page" : undefined}>ثبت خروج</Link>
+        <Link to="/warehouse-exit?tab=report" onClick={() => setSelectedIds([])} className={showRegistered ? "btn-primary" : "btn-ghost"} aria-current={showRegistered ? "page" : undefined}>گزارش خروج‌های ثبت‌شده</Link>
+      </nav>
       <div className="card p-4 mb-4 flex flex-wrap gap-3 items-center print:hidden">
-        <input className="input w-auto min-w-[220px]" placeholder="جستجو: شماره فاکتور، کد رهگیری، نام یا شماره گیرنده" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select className="input w-auto" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+        <input className="input w-auto min-w-[220px]" placeholder={showRegistered ? "جستجو: راننده، فاکتور یا گیرنده" : "جستجو: شماره فاکتور، کد رهگیری، نام یا شماره گیرنده"} value={search} onChange={(e) => setSearch(e.target.value)} />
+        {!showRegistered && <select className="input w-auto" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
           <option value="createdAt">مرتب‌سازی: جدیدترین ثبت</option>
           <option value="dispatchDate">مرتب‌سازی: تاریخ ارسال</option>
           <option value="senderName">مرتب‌سازی: فرستنده</option>
-        </select>
+        </select>}
         <input className="input w-auto min-w-[160px]" placeholder="فیلتر بر اساس شهر مقصد" value={city} onChange={(e) => setCity(e.target.value)} />
         <input className="input w-auto min-w-[160px]" placeholder="فیلتر بر اساس باربری" value={carrierName} onChange={(e) => setCarrierName(e.target.value)} />
         <label className="flex items-center gap-2 text-sm text-navy cursor-pointer">
@@ -190,7 +229,7 @@ export default function WarehouseExit() {
         )}
         {autoFillMsg && <span className="text-xs text-navy font-bold">{autoFillMsg}</span>}
         <p className="text-xs text-ink-soft w-full">
-          همه‌ی گیرنده‌های فاکتورها از لحظه‌ی ثبت در این لیست‌اند. تاریخ ارسال و نام باربری هر وقت در دیتابیس ثبت شد، خودکار اینجا اضافه می‌شود. نزدیک‌ترین انبار تخلیه بار موقع ثبت گیرنده خودکار پیدا و نوشته می‌شود؛ هر وقت خواستید از لیست عوضش کنید.
+          این رسید خروج فیزیکی کالا از انبار خودمان را ثبت می‌کند. کالاهایی که به باربری منتقل می‌شوند تا زمان ارسال باربری در صفحهٔ «انبار» می‌مانند.
         </p>
       </div>
 
@@ -212,16 +251,28 @@ export default function WarehouseExit() {
         </div>
       )}
 
+      <div className="card mb-4 space-y-3 p-4 print:hidden">
+        {!showRegistered && <form className="flex flex-wrap items-end gap-3" onSubmit={saveExit}>
+          <label className="min-w-[220px] flex-1"><span className="label">نام راننده یا ماشین</span><input className="input" required maxLength={191} value={driver} onChange={(event) => setDriver(event.target.value)} placeholder="مثلاً وانت احمدی" /></label>
+          <label className="min-w-[210px] flex-1"><span className="label">مسیر خروج</span><select className="input" value={mode} onChange={(event) => setMode(event.target.value)}><option value="CARRIER">انتقال به باربری</option><option value="DIRECT">دربستی مستقیم به مقصد</option></select></label>
+          <button type="submit" className="btn-primary" disabled={savingExit || !selectedIds.length}>ثبت خروج ({selectedIds.length})</button>
+        </form>}
+        {registeredCount !== null && <p className="text-sm" role="status">خروج {registeredCount} گیرنده ثبت شد.</p>}
+        {exitMessage && <p className="text-sm" role="status">{exitMessage}</p>}
+      </div>
+
+      {loadError && <p className="mb-3 text-danger" role="alert">{loadError}</p>}
       <div className="card p-6 overflow-x-auto print:shadow-none print:border-0">
         <h2 className="font-bold text-navy mb-1 hidden print:block">رسید خروج از انبار</h2>
         <p className="text-xs text-ink-soft mb-4 hidden print:block">تاریخ چاپ: {formatDate(new Date())}</p>
 
         {loading ? (
           <p className="text-ink-soft text-sm">در حال بارگذاری...</p>
-        ) : (
+        ) : showRegistered ? <ExitReceiptGroups receipts={receipts} /> : (
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="border-b-2 border-navy text-right">
+                <th scope="col" className="py-2 px-2 print:hidden">انتخاب</th>
                 <SortTh id="sender" sort={sort} onSort={onSort} className="py-2 px-2">فرستنده</SortTh>
                 <SortTh id="date" sort={sort} onSort={onSort} className="py-2 px-2">تاریخ ثبت</SortTh>
                 <SortTh id="invoice" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.invoiceNumber}</SortTh>
@@ -231,6 +282,8 @@ export default function WarehouseExit() {
                 <SortTh id="carrier" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.carrierName}</SortTh>
                 <SortTh id="address" sort={sort} onSort={onSort} className="py-2 px-2">آدرس کامل گیرنده</SortTh>
                 <SortTh id="hub" sort={sort} onSort={onSort} className="py-2 px-2">انبار تخلیه بار</SortTh>
+                <th scope="col" className="py-2 px-2">ماشین / راننده</th>
+                <th scope="col" className="py-2 px-2">وضعیت خروج</th>
                 <th className="py-2 px-2 print:hidden"></th>
               </tr>
             </thead>
@@ -239,6 +292,9 @@ export default function WarehouseExit() {
                 const hasCustom = p.destinationHub && !warehouseOptions.includes(p.destinationHub);
                 return [
                   <tr key={p.id} className="border-b border-line align-top hover:bg-accent-soft/60">
+                    <td className="py-2 px-2 print:hidden">
+                      {!p.warehouseExitAt && <input type="checkbox" aria-label={`انتخاب ${p.receiverName}`} checked={selectedIds.includes(p.id)} disabled={savingExit || (selectedIds.length >= 200 && !selectedIds.includes(p.id))} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))} />}
+                    </td>
                     <td className="py-2 px-2">{p.invoice?.senderName || "—"}</td>
                     <td className="py-2 px-2 whitespace-nowrap">{formatDate(p.invoice?.registeredAt || p.createdAt) || "—"}</td>
                     <td className="py-2 px-2 whitespace-nowrap">{p.invoice?.invoiceNumber || "—"}</td>
@@ -268,6 +324,8 @@ export default function WarehouseExit() {
                         <span className="font-bold text-navy">{p.destinationHub || (autoFilling ? "در حال تعیین..." : "—")}</span>
                       )}
                     </td>
+                    <td className="py-2 px-2">{p.warehouseExitDriver || "—"}</td>
+                    <td className="py-2 px-2 whitespace-nowrap">{showRegistered ? [p.warehouseExitMode === "DIRECT" ? "مستقیم به مقصد" : p.warehouseExitMode === "CARRIER" ? "ارسال به باربری" : "خروج ثبت‌شده", p.warehouseExitAt && formatDate(p.warehouseExitAt)].filter(Boolean).join(" · ") : "در انبار"}</td>
                     <td className="py-2 px-2 print:hidden whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       {isAdmin && (
                         <button onClick={() => setEditingParcel(p)} className="text-ink-soft hover:text-navy" title="ویرایش این رسید">
@@ -280,7 +338,7 @@ export default function WarehouseExit() {
               })}
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-ink-soft">
+                  <td colSpan={13} className="py-8 text-center text-ink-soft">
                     مرسوله‌ای با این فیلتر پیدا نشد.
                   </td>
                 </tr>
@@ -292,7 +350,7 @@ export default function WarehouseExit() {
         {!loading && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm print:hidden">
             <p className="text-ink-soft">
-              {total.toLocaleString("en-US")} مرسوله · صفحه {page.toLocaleString("en-US")} از {totalPages.toLocaleString("en-US")}
+              {total.toLocaleString("en-US")} {showRegistered ? "رسید" : "مرسوله"} · صفحه {page.toLocaleString("en-US")} از {totalPages.toLocaleString("en-US")}
             </p>
             <div className="flex items-center gap-2">
               <select className="input !w-auto !py-1.5 text-xs" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
@@ -324,4 +382,29 @@ export default function WarehouseExit() {
       )}
     </Layout>
   );
+}
+
+const exitTime = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran" });
+function ExitReceiptGroups({ receipts }) {
+  if (!receipts.length) return <p className="py-6 text-center text-sm text-ink-soft">رسید ثبت‌شده‌ای با این فیلتر پیدا نشد.</p>;
+  return <div className="space-y-2">
+    {receipts.map((receipt) => (
+      <details key={receipt.id} className="rounded-lg border border-line-strong">
+        <summary className="cursor-pointer rounded-lg bg-accent-soft px-3 py-2 text-sm text-navy">
+          <span className="ms-2 inline-flex flex-wrap gap-x-4 gap-y-1">
+            <strong>{receipt.driver || "راننده ثبت نشده"}</strong>
+            <span>{receipt.mode === "DIRECT" ? "مستقیم به مقصد" : receipt.mode === "CARRIER" ? "انتقال به باربری" : "مسیر ثبت نشده"}</span>
+            {receipt.date && <span>{formatDate(receipt.date)} · {exitTime.format(new Date(receipt.date))}</span>}
+            <span>{receipt.items.length.toLocaleString("fa-IR")} گیرنده</span>
+          </span>
+        </summary>
+        <div className="overflow-x-auto">
+          <table className="table-modern w-full text-sm">
+            <thead><tr>{["گیرنده", "فاکتور", "رهگیری", "فرستنده", "مقصد", "باربری"].map((title) => <th key={title}>{title}</th>)}</tr></thead>
+            <tbody>{receipt.items.map((row) => <tr key={row.id}><td>{row.receiver}</td><td>{row.invoiceNumber}</td><td>{row.tracking}</td><td>{row.sender}</td><td>{row.city}</td><td>{row.carrier}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </details>
+    ))}
+  </div>;
 }

@@ -1,0 +1,161 @@
+const { randomUUID } = require("node:crypto");
+const router = require("express").Router();
+const prisma = require("../config/prisma");
+const { verifyToken, requireRole } = require("../middleware/auth");
+const { parseItems } = require("../utils/parcelItems");
+const { computeAutoStage } = require("../utils/autoStage");
+const { stageLabel } = require("../utils/stages");
+const { post } = require("../services/pettyCash.service");
+
+const staff = requireRole("ADMIN", "EMPLOYEE");
+const admin = requireRole("ADMIN");
+const run = (handler) => async (req, res) => {
+  try { await handler(req, res); }
+  catch (err) {
+    if (!err.status) console.error("operations:", err);
+    res.status(err.status || 500).json({ error: err.status ? err.message : "عملیات انجام نشد." });
+  }
+};
+const problem = (message) => Object.assign(new Error(message), { status: 400 });
+
+router.use(verifyToken);
+router.get("/issues", staff, run(async (req, res) => {
+  const page = Math.max(1, Math.trunc(Number(req.query.page) || 1));
+  const q = String(req.query.q || "").trim();
+  const where = {
+    AND: [
+      { OR: [
+        { crmResponse: "NO_ANSWER_2" },
+        { issueResolved: false, OR: [{ hasIssue: true }, { issues: { some: {} } }, { damageAmount: { gt: 0 } }, { damageCost: { gt: 0 } }] },
+      ] },
+      ...(q ? [{ OR: [
+        { receiverName: { contains: q } }, { receiverPhone: { contains: q } },
+        { trackingCode: { contains: q } }, { invoice: { invoiceNumber: { contains: q } } },
+      ] }] : []),
+    ],
+  };
+  const [rows, total] = await Promise.all([
+    prisma.parcel.findMany({
+      where, skip: (page - 1) * 30, take: 30, orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      include: { invoice: { select: { invoiceNumber: true, senderName: true, registeredAt: true } }, issues: { orderBy: { issueDate: "desc" } }, calls: { orderBy: { callDate: "desc" } } },
+    }),
+    prisma.parcel.count({ where }),
+  ]);
+  res.json({ rows: rows.map((row) => ({
+    ...row, items: parseItems(row.items) || [], stageLabel: stageLabel(row.stage, row.isReturnLoad),
+    causes: parseItems(row.issueCauses) || [], blames: parseItems(row.issueBlames) || [],
+  })), total });
+}));
+
+router.put("/parcels/:id/response", staff, run(async (req, res) => {
+  const status = req.body?.status || null;
+  if (status !== null && !["NO_ANSWER", "NO_ANSWER_2"].includes(status)) throw problem("وضعیت تماس نامعتبر است.");
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) throw problem("گیرنده معتبر نیست.");
+  const found = await prisma.parcel.updateMany({ where: { id }, data: { crmResponse: status } });
+  if (!found.count) return res.status(404).json({ error: "گیرنده پیدا نشد." });
+  res.json({ status });
+}));
+
+router.post("/warehouse-exits", staff, run(async (req, res) => {
+  const { mode, ids } = req.body || {};
+  const driver = String(req.body?.driver || "").trim();
+  if (!driver || driver.length > 191 || !["CARRIER", "DIRECT"].includes(mode) || !Array.isArray(ids) || !ids.length || ids.length > 200 ||
+      ids.some((id) => !Number.isSafeInteger(id) || id < 1)) throw problem("نام ماشین یا راننده، نوع مسیر و گیرنده‌ها را مشخص کنید.");
+  const parcelIds = [...new Set(ids)].sort((a, b) => a - b);
+  const now = new Date();
+  const warehouseExitBatch = randomUUID();
+  await prisma.$transaction(async (db) => {
+    for (const id of parcelIds) {
+      await db.$queryRaw`SELECT id FROM Parcel WHERE id = ${id} FOR UPDATE`;
+      const parcel = await db.parcel.findUnique({ where: { id }, include: { invoice: { select: { approvalStatus: true, pendingFoxproEntry: true } } } });
+      if (!parcel || parcel.warehouseExitAt || parcel.isSend || parcel.dispatchDate || parcel.arrivedAtDestination || parcel.isTahvil ||
+        (!parcel.isReturnLoad && parcel.stage !== 1) || (parcel.isReturnLoad && parcel.stage > 2) || parcel.invoice.approvalStatus !== "APPROVED" || parcel.invoice.pendingFoxproEntry) {
+        throw problem("یکی از گیرنده‌های انتخاب‌شده در انبار خودمان نیست. فهرست را تازه کنید.");
+      }
+      if (mode === "DIRECT" && parcel.foxproRowId != null && req.user.role !== "ADMIN") {
+        throw problem("ارسال مستقیم مرسولهٔ فاکس‌پرو باید توسط مدیر ثبت شود.");
+      }
+      const data = { warehouseExitAt: now, warehouseExitBatch, warehouseExitDriver: driver, warehouseExitMode: mode };
+      if (mode === "DIRECT") {
+        data.isSend = true;
+        data.dispatchDate = now;
+        data.stage = computeAutoStage({ ...parcel, ...data });
+        data.stageManual = parcel.foxproRowId != null;
+        data.history = { create: { stage: data.stage, note: `ارسال مستقیم از انبار با ${driver}` } };
+      }
+      await db.parcel.update({ where: { id }, data });
+    }
+  }, { timeout: 30000 });
+  res.json({ count: parcelIds.length });
+}));
+
+router.get("/petty-cash", staff, run(async (req, res) => {
+  const rows = await prisma.pettyCashAccount.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }] });
+  res.json({ rows });
+}));
+router.post("/petty-cash", admin, run(async (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name || name.length > 191) throw problem("نام مسئول تنخواه را وارد کنید.");
+  res.status(201).json({ account: await prisma.pettyCashAccount.create({ data: { name } }) });
+}));
+router.delete("/petty-cash/:id", admin, run(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) throw problem("تنخواه معتبر نیست.");
+  try {
+    const deleted = await prisma.pettyCashAccount.deleteMany({
+      where: { id, balance: 0, entries: { none: {} } },
+    });
+    if (deleted.count) return res.json({ ok: true });
+    const account = await prisma.pettyCashAccount.findUnique({ where: { id }, select: { id: true } });
+    if (!account) return res.status(404).json({ error: "تنخواه پیدا نشد." });
+  } catch (error) {
+    if (error.code !== "P2003") throw error;
+  }
+  res.status(409).json({ error: "تنخواه دارای موجودی یا سابقهٔ تراکنش قابل حذف نیست." });
+}));
+router.get("/petty-cash/:id/entries", admin, run(async (req, res) => {
+  const accountId = Number(req.params.id);
+  const page = Math.max(1, Math.trunc(Number(req.query.page) || 1));
+  if (!Number.isSafeInteger(accountId) || accountId < 1) throw problem("تنخواه معتبر نیست.");
+  const where = { accountId };
+  const [rows, total] = await Promise.all([
+    prisma.pettyCashEntry.findMany({ where, orderBy: { id: "desc" }, take: 50, skip: (page - 1) * 50 }),
+    prisma.pettyCashEntry.count({ where }),
+  ]);
+  res.json({ rows, total });
+}));
+router.post("/petty-cash/:id/entries", admin, run(async (req, res) => {
+  const { type, requestKey } = req.body || {};
+  const amount = Number(req.body?.amount);
+  const title = String(req.body?.title || "").trim();
+  const location = String(req.body?.location || "").trim();
+  const accountId = Number(req.params.id);
+  if (!Number.isSafeInteger(accountId) || accountId < 1 || !Number.isSafeInteger(amount) || amount <= 0 ||
+      !title || title.length > 191 || location.length > 191 || !["DEPOSIT", "EXPENSE"].includes(type)) throw problem("عنوان، نوع و مبلغ صحیح به ریال را وارد کنید.");
+  if (typeof requestKey !== "string" || !/^[a-f0-9-]{36}$/.test(requestKey)) throw problem("شناسهٔ ثبت تراکنش معتبر نیست.");
+  const signedAmount = type === "DEPOSIT" ? amount : -amount;
+  const previous = async () => {
+    const entry = await prisma.pettyCashEntry.findUnique({ where: { requestKey } });
+    if (entry && (entry.accountId !== accountId || Number(entry.amount) !== signedAmount || entry.title !== title || (entry.location || "") !== location)) {
+      throw problem("شناسهٔ تراکنش قبلاً برای ثبت دیگری استفاده شده است.");
+    }
+    return entry;
+  };
+  const existing = await previous();
+  if (existing) return res.json({ entry: existing });
+  try {
+    const entry = await prisma.$transaction((db) => post(db, accountId, signedAmount, {
+      title, location: location || null, requestKey, createdByUserId: req.user.id,
+    }));
+    res.status(201).json({ entry });
+  } catch (error) {
+    // A concurrent retry may have committed while this request was waiting to update the balance.
+    if (error.code !== "P2002" && !error.status) throw error;
+    const entry = await previous();
+    if (!entry) throw error;
+    res.json({ entry });
+  }
+}));
+
+module.exports = router;

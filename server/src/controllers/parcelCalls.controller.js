@@ -3,7 +3,7 @@ const prisma = require("../config/prisma");
 const { accountChoices, reference, syncDamage } = require("../services/damageAccounting.service");
 const { toEnglishDigits } = require("../utils/refs");
 
-const RESULTS = ["ANSWERED", "NO_ANSWER", "NOT_RECEIVED", "WRONG_NUMBER"];
+const RESULTS = ["ANSWERED", "NO_ANSWER", "NO_ANSWER_2", "NOT_RECEIVED", "WRONG_NUMBER"];
 const PARTIES = ["RECEIVER", "UNLOADER"];
 const CAUSES = ["DAMAGED", "WRONG_SEND", "REGISTRATION", "DELAY", "NO_UNLOAD_RESPONSE", "EXTRA_PAYMENT", "RETURN_TEHRAN", "MISSING_GOODS", "MISC"];
 const BLAMES = ["SENDER", "CARRIER", "UNLOADER", "BARNO"];
@@ -17,7 +17,7 @@ async function overview(parcelId) {
   const parcel = await prisma.parcel.findUnique({
     where: { id: parcelId },
     select: {
-      id: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, carrierName: true, destinationHub: true, hasIssue: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
+      id: true, crmResponse: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, carrierName: true, destinationHub: true, hasIssue: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
       calls: { orderBy: { callDate: "desc" } }, issues: { orderBy: { issueDate: "desc" } },
     },
   });
@@ -28,7 +28,7 @@ async function overview(parcelId) {
   ]);
   const damageAccounts = Object.fromEntries(posted.map((entry) => [entry.kind === "CARRIER" ? "CARRIER" : "UNLOADER", entry.partyKey]));
   return {
-    parcel: { id: parcel.id, trackingCode: parcel.trackingCode, receiverName: parcel.receiverName, receiverPhone: parcel.receiverPhone, receiverCity: parcel.receiverCity },
+    parcel: { id: parcel.id, crmResponse: parcel.crmResponse, trackingCode: parcel.trackingCode, receiverName: parcel.receiverName, receiverPhone: parcel.receiverPhone, receiverCity: parcel.receiverCity },
     calls: parcel.calls, issues: parcel.issues,
     info: { causes: json(parcel.issueCauses), blames: json(parcel.issueBlames), damageAmount: parcel.damageAmount, resolved: parcel.issueResolved, problem: parcel.hasIssue, accounts, damageAccounts },
   };
@@ -51,17 +51,20 @@ async function addCall(req, res) {
     const flags = result === "ANSWERED" ? { delivered: Boolean(b.delivered), hasReturn: Boolean(b.hasReturn), hasRefund: Boolean(b.hasRefund) } : { delivered: false, hasReturn: false, hasRefund: false };
     const now = new Date();
     const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    const call = await prisma.parcelCall.create({
-      data: {
-        parcelId: pid(req),
-        callDate: b.callDate ? new Date(b.callDate) : now,
-        callTime: String(b.callTime || hhmm).slice(0, 8),
-        caller: req.user?.name || req.user?.username || null,
-        party: PARTIES.includes(b.party) ? b.party : "RECEIVER",
-        result,
-        text,
-        ...flags,
-      },
+    const call = await prisma.$transaction(async (db) => {
+      if (result === "NO_ANSWER_2") await db.parcel.update({ where: { id: pid(req) }, data: { crmResponse: result } });
+      return db.parcelCall.create({
+        data: {
+          parcelId: pid(req),
+          callDate: b.callDate ? new Date(b.callDate) : now,
+          callTime: String(b.callTime || hhmm).slice(0, 8),
+          caller: req.user?.name || req.user?.username || null,
+          party: PARTIES.includes(b.party) ? b.party : "RECEIVER",
+          result,
+          text,
+          ...flags,
+        },
+      });
     });
     res.status(201).json({ call });
   } catch (err) { fail(res, err); }
@@ -75,8 +78,10 @@ async function addIssue(req, res) {
   try {
     const text = String(req.body?.text || "").trim();
     if (!text) return res.status(400).json({ error: "متن اشکال را بنویسید." });
-    const issue = await prisma.parcelIssue.create({ data: { parcelId: pid(req), text, issueDate: req.body.issueDate ? new Date(req.body.issueDate) : new Date() } });
-    await prisma.parcel.update({ where: { id: pid(req) }, data: { hasIssue: true } });
+    const issue = await prisma.$transaction(async (db) => {
+      await db.parcel.update({ where: { id: pid(req) }, data: { hasIssue: true, issueResolved: false } });
+      return db.parcelIssue.create({ data: { parcelId: pid(req), text, issueDate: req.body.issueDate ? new Date(req.body.issueDate) : new Date() } });
+    });
     res.status(201).json({ issue });
   } catch (err) { fail(res, err); }
 }
@@ -99,7 +104,7 @@ async function saveInfo(req, res) {
     if (amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) return res.status(400).json({ error: "مبلغ خسارت را به ریال و به‌صورت عدد صحیح وارد کنید." });
     const causes = CAUSES.filter((cause) => Array.isArray(b.causes) && b.causes.includes(cause));
     const blames = BLAMES.filter((blame) => Array.isArray(b.blames) && b.blames.includes(blame));
-    if (amount > 0 && (!causes.length || !blames.length)) return res.status(400).json({ error: "برای ثبت خسارت، علت و مقصر را مشخص کنید." });
+    if (amount > 0 && !causes.length) return res.status(400).json({ error: "برای ثبت خسارت، علت را مشخص کنید." });
     await prisma.$transaction(async (db) => {
       // Lock the parcel before reading and reconciling its financial entries.
       const parcel = await db.parcel.update({
@@ -107,7 +112,7 @@ async function saveInfo(req, res) {
         data: {
           issueCauses: JSON.stringify(causes), issueBlames: JSON.stringify(blames),
           damageAmount: amount, issueResolved: Boolean(b.resolved),
-          ...(causes.length || blames.length || amount > 0 ? { hasIssue: true } : {}),
+          ...(b.problem === true || causes.length || blames.length || amount > 0 ? { hasIssue: true } : {}),
         },
         include: { invoice: { select: { invoiceNumber: true, senderName: true, partnerCompanyId: true } } },
       });

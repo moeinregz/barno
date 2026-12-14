@@ -65,6 +65,7 @@ app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/invoices", invoiceRoutes);
+app.use("/api/operations", require("./routes/operations.routes"));
 app.use("/api/crm", crmRoutes); // صفحه‌ی CRM / ERM
 app.use("/api/arrivals", arrivalsRoutes); // وضعیت رسیدن محموله به مقصد
 app.use("/api/overview", staffOverviewRoutes); // انبار (موجودی) و خلاصه‌ی داشبورد کارکنان

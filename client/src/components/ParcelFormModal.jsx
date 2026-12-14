@@ -1,3 +1,4 @@
+import { usePettyCashPicker } from "./PettyCashPicker";
 import { useState, useRef, useEffect, useCallback } from "react";
 import MoneyInput from "./MoneyInput";
 import { X, AlertTriangle } from "lucide-react";
@@ -167,17 +168,21 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
     }
   }
 
+  const { pick, picker } = usePettyCashPicker();
+
   async function handleSubmit(e) {
     e.preventDefault();
     setSaving(true);
     setError("");
     try {
       const payload = applyItemsSummary(form, cleanItems(form.items));
+      const pettyCashAccountId = await pick(parcel || {}, payload);
+      if (pettyCashAccountId === undefined) return;
       if (isEdit) {
         if (manualContent !== null) payload.content = manualContent.trim();
-        await api.put(`/parcels/${parcel.id}`, payload);
+        await api.put(`/parcels/${parcel.id}`, { ...payload, pettyCashAccountId });
       } else {
-        await api.post(`/parcels/invoices/${invoiceId}/parcels`, payload);
+        await api.post(`/parcels/invoices/${invoiceId}/parcels`, { ...payload, pettyCashAccountId });
       }
       onSaved();
     } catch (err) {
@@ -581,6 +586,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
             {saving ? "در حال ذخیره..." : isEdit ? "ذخیره تغییرات" : "افزودن مرسوله"}
           </button>
         </div>
+        {picker}
       </form>
     </div>
   );

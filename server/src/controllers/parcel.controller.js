@@ -1,3 +1,4 @@
+const pettyCash = require("../services/pettyCash.service");
 const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
 const prisma = require("../config/prisma");
 const { generateTrackingCode } = require("../utils/trackingCode");
@@ -55,7 +56,27 @@ async function addParcel(req, res) {
   const trackingCode = await generateTrackingCode();
   const data = await buildParcelCreateData(req.body, trackingCode);
 
-  const parcel = await prisma.parcel.create({ data: { ...data, invoiceId } });
+  let parcel;
+  try {
+    const accountId = req.body.pettyCashAccountId;
+    if (accountId == null) {
+      parcel = await prisma.parcel.create({ data: { ...data, invoiceId } });
+    } else {
+      const expenses = {};
+      for (const field of Object.keys(pettyCash.fields)) {
+        if (data[field] == null) continue;
+        expenses[field] = data[field];
+        delete data[field];
+      }
+      parcel = await prisma.$transaction(async (db) => {
+        const created = await db.parcel.create({ data: { ...data, invoiceId } });
+        return pettyCash.updateExpenses(db, created.id, expenses, accountId, req.user?.id);
+      });
+    }
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
   await upsertReceiverFromShipment(parcel);
   if (invoice.approvalStatus === "APPROVED" && !invoice.pendingFoxproEntry) notifyParcelsRegistered(prisma, [parcel]);
 
@@ -77,14 +98,14 @@ async function getParcel(req, res) {
 
 const DATE_FIELDS = ["promisedDeliveryDate", "dispatchDate", "actualDeliveryDate", "arrivedDate"];
 const NUMBER_FIELDS = [
-  "waitingCost",
+  "waitingCost", "ambassadorCost",
   "goodsQuantity", "goodsValue", "freightCost", "insuranceCost", "otherCosts", "declaredCityCost", "agreedFreightCost", "agreedCityCost",
   "extraFreightCost", "outOfCityExtraFreightCost", "vatCost", "loadingCost", "discount", "damageCost",
   "carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost",
   "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra", "postInsuranceCost", "postFreightCost",
 ];
 const EDITABLE_FIELDS = [
-  "waitingCost", "waitingNote", "arrivedDate",
+  "waitingCost", "ambassadorCost", "waitingNote", "arrivedDate",
   "receiverName", "receiverPhone", "receiverCity", "receiverAddress",
   "content", "goodsQuantity", "goodsValue", "items",
   "paymentMethod", "deliveryMethod", "destinationHub",
@@ -174,11 +195,16 @@ async function updateParcel(req, res) {
     data.history = { create: { stage: autoStage, note: autoStageNote(autoStage, merged.isReturnLoad) } };
   }
 
-  const parcel = await prisma.parcel.update({
-    where: { id },
-    data,
-    include: { invoice: { select: { partnerCompanyId: true } } },
-  });
+  const include = { invoice: { select: { partnerCompanyId: true } } };
+  let parcel;
+  try {
+    parcel = Object.keys(pettyCash.fields).some((field) => data[field] !== undefined)
+      ? await prisma.$transaction((db) => pettyCash.updateExpenses(db, id, data, body.pettyCashAccountId, req.user?.id, include, { required: req.requirePettyCash }))
+      : await prisma.parcel.update({ where: { id }, data, include });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
   await upsertReceiverFromShipment(parcel);
 
   // پلاک یا تاریخ ارسال عوض شده (یا هنوز ارسال موفقی نداشته)؟ در پس‌زمینه به پاکشوما می‌فرستیم؛
@@ -251,7 +277,7 @@ async function updateWarehouseInfo(req, res) {
     // همان مسیر ویرایش مرسوله (محاسبه‌ی مرحله، ارسال پلاک به پاکشوما و ...)
     let status = 200; let payload = null;
     const fakeRes = { status(c) { status = c; return fakeRes; }, json(v) { payload = v; return fakeRes; } };
-    await updateParcel({ params: { id: String(tid) }, body, user: req.user }, fakeRes);
+    await updateParcel({ params: { id: String(tid) }, body: { ...body, pettyCashAccountId: b.pettyCashAccountId }, user: req.user, requirePettyCash: true }, fakeRes);
     if (status >= 400) return res.status(status).json(payload || { error: "ذخیره نشد." });
     if (tid === id) mine = payload;
   }
@@ -379,7 +405,15 @@ async function listCarrierNames(req, res) {
 // Flat cross-invoice parcel list, used by the warehouse-exit receipt page
 // (which needs to sort/filter parcels regardless of which invoice they
 // belong to) and any future per-parcel reporting.
-async function listParcels(req, res) {
+const warehouseExitRecorded = {
+  OR: [
+    { warehouseExitAt: { not: null } },
+    { warehouseExitDriver: { not: "" } },
+    { warehouseExitMode: { not: "" } },
+  ],
+};
+
+async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
   const { search, city, carrierName, leftWarehouse, sort, noHub, returnLoad, havale, paymentMethod, deliveryMethod } = req.query;
   const page = Math.max(Number(req.query.page) || 1, 1);
   const pageSize = Math.min(Number(req.query.pageSize) || 20, 200);
@@ -389,9 +423,24 @@ async function listParcels(req, res) {
     where.AND.push({ invoice: { partnerCompanyId: req.user.partnerCompanyId } });
   }
 
+  if (req.user.role !== "COMPANY" && exitFilter === "pending") {
+    where.AND.push({
+      warehouseExitAt: null,
+      AND: [
+        { OR: [{ warehouseExitDriver: null }, { warehouseExitDriver: "" }] },
+        { OR: [{ warehouseExitMode: null }, { warehouseExitMode: "" }] },
+      ],
+      isSend: false, dispatchDate: null, arrivedAtDestination: false, isTahvil: false,
+      invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false },
+      OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { lte: 2 } }],
+    });
+  } else if (req.user.role !== "COMPANY" && exitFilter === "registered") {
+    where.AND.push(warehouseExitRecorded);
+  }
   if (search) {
     where.AND.push({
       OR: [
+        ...(req.user.role !== "COMPANY" && exitFilter === "registered" ? [{ warehouseExitDriver: { contains: search } }] : []),
         { trackingCode: { contains: search } },
         { receiverName: { contains: search } },
         { receiverPhone: { contains: search } },
@@ -433,9 +482,44 @@ async function listParcels(req, res) {
   // هم‌روزها: به ترتیب عدد شماره‌ی فاکتور؛ و گیرنده‌های یک فاکتور به ترتیب ثبت.
   let orderBy = [{ createdAt: "desc" }, { invoice: { invoiceSeq: "desc" } }, { id: "asc" }];
   if (sort === "dispatchDate") orderBy = [{ dispatchDate: "desc" }, { id: "desc" }];
+  else if (sort === "warehouseExitAt" && exitFilter === "registered") orderBy = [{ warehouseExitAt: "desc" }, { id: "desc" }];
   else if (sort === "senderName") orderBy = [{ invoice: { senderName: "asc" } }, { id: "desc" }];
 
   const finalWhere = where.AND.length ? where : {};
+  if (exitFilter === "registered" && req.user.role !== "COMPANY" && req.query.grouped === "1") {
+    const isDated = { warehouseExitAt: { not: null } };
+    const [dated, undated] = await Promise.all([
+      prisma.parcel.groupBy({
+        by: ["warehouseExitBatch", "warehouseExitAt", "warehouseExitDriver", "warehouseExitMode"],
+        where: { AND: [finalWhere, isDated] },
+        orderBy: [{ warehouseExitAt: "desc" }, { warehouseExitBatch: "desc" }, { warehouseExitDriver: "asc" }, { warehouseExitMode: "asc" }],
+      }),
+      prisma.parcel.findMany({ where: { AND: [finalWhere, { warehouseExitAt: null }] }, select: { id: true }, orderBy: { id: "desc" } }),
+    ]);
+    const groups = [...dated, ...undated];
+    const visible = groups.slice((page - 1) * pageSize, page * pageSize);
+    const groupFilter = ({ id, warehouseExitBatch, warehouseExitAt, warehouseExitDriver, warehouseExitMode }) =>
+      id ? { id } : warehouseExitBatch ? { warehouseExitBatch } : { warehouseExitBatch: null, warehouseExitAt, warehouseExitDriver, warehouseExitMode };
+    const rows = visible.length ? await prisma.parcel.findMany({
+      where: { OR: visible.map(groupFilter) }, orderBy: { id: "asc" },
+      include: { invoice: { select: { invoiceNumber: true, senderName: true } } },
+    }) : [];
+    const keyOf = (item) => item.warehouseExitBatch || (item.warehouseExitAt
+      ? JSON.stringify([item.warehouseExitAt, item.warehouseExitDriver, item.warehouseExitMode]) : String(item.id));
+    const byGroup = new Map(visible.map((group) => [keyOf(group), []]));
+    for (const row of rows) byGroup.get(keyOf(row))?.push(row);
+    const receipts = [...byGroup].filter(([, items]) => items.length).map(([id, items]) => {
+      const first = items[0];
+      return {
+        id, driver: first.warehouseExitDriver, mode: first.warehouseExitMode, date: first.warehouseExitAt,
+        items: items.map((item) => ({
+          id: item.id, invoiceNumber: item.invoice?.invoiceNumber, sender: item.invoice?.senderName,
+          receiver: item.receiverName, city: item.receiverCity, tracking: item.trackingCode, carrier: item.carrierName,
+        })),
+      };
+    });
+    return res.json({ receipts, total: groups.length, page, pageSize, totalPages: Math.ceil(groups.length / pageSize) });
+  }
   const [parcels, total] = await Promise.all([
     prisma.parcel.findMany({
       where: finalWhere,

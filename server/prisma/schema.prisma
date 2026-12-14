@@ -322,6 +322,13 @@ model Invoice {
 // همه فیلدهای مالی، وضعیت ۵ مرحله‌ای، فایل‌ها و بیجک روی همین مدل هستند
 // چون هرکدام مستقل برای هر گیرنده تعریف می‌شوند.
 model Parcel {
+  crmResponse        String? @db.VarChar(20)
+  warehouseExitAt    DateTime?
+  warehouseExitBatch String? @db.VarChar(36)
+  ambassadorCost     Float?
+  warehouseExitDriver String?
+  warehouseExitMode   String? @db.VarChar(12)
+
   id           Int    @id @default(autoincrement())
   trackingCode String @unique
   bijakNumber  String? // شماره بیجک این مرسوله
@@ -876,4 +883,27 @@ model PakshomaLoadSchedule {
   lastRunAt    DateTime?
   lastResult   Json?
   updatedAt    DateTime  @updatedAt
+}
+
+model PettyCashAccount {
+  id Int @id @default(autoincrement())
+  name String
+  balance Decimal @default(0) @db.Decimal(18, 0)
+  entries PettyCashEntry[]
+  createdAt DateTime @default(now())
+}
+
+model PettyCashEntry {
+  id Int @id @default(autoincrement())
+  accountId Int
+  account PettyCashAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  amount Decimal @db.Decimal(18, 0)
+  title String
+  location String?
+  source String? @db.VarChar(80)
+  requestKey String? @unique @db.VarChar(36)
+  createdByUserId Int?
+  createdAt DateTime @default(now())
+  @@index([source])
+  @@index([accountId, id])
 }

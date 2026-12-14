@@ -1,3 +1,4 @@
+import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Wallet, Search, Save, Loader2, ChevronDown, ChevronUp, Package, CheckCircle2, AlertTriangle, FileText } from "lucide-react";
@@ -14,7 +15,7 @@ const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 const str = (v) => (v === null || v === undefined ? "" : String(v));
 
 const MONEY_KEYS = ["freightCost", "extraFreightCost", "discount", "vatCost", "insuranceCost", "outOfCityExtraFreightCost", "loadingCost", "declaredCityCost", "otherCosts",
-  "postInsuranceCost", "postFreightCost", "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra"];
+  "ambassadorCost", "postInsuranceCost", "postFreightCost", "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra"];
 const SETTLE_KEYS = ["carrierSettleDate", "carrierSettleBy", "unloadSettleDate", "unloadSettleBy"];
 
 const toForm = (x) => {
@@ -48,12 +49,13 @@ function Toggle({ checked, onChange, children }) {
 }
 
 export default function FinanceInvoiceCosts() {
+  const { pick, picker } = usePettyCashPicker();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("n") || "");
   const [matches, setMatches] = useState([]);
   const [invoice, setInvoice] = useState(null);
   const [forms, setForms] = useState([]);
-  const [saved, setSaved] = useState({});   // id -> snapshot ذخیره‌شده
+  const [saved, setSaved] = useState({});   // id -> فرم ذخیره‌شده
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [savingId, setSavingId] = useState(null);
@@ -75,7 +77,7 @@ export default function FinanceInvoiceCosts() {
       setInvoice(inv);
       const fs = (inv.parcels || []).map(toForm);
       setForms(fs);
-      setSaved(Object.fromEntries(fs.map((f) => [f.id, snapshot(f)])));
+      setSaved(Object.fromEntries(fs.map((f) => [f.id, f])));
       setOpen(fs.length === 1 ? fs[0].id : null);
       setQ(inv.invoiceNumber);
       setParams({ id: String(inv.id) }, { replace: true });
@@ -92,7 +94,7 @@ export default function FinanceInvoiceCosts() {
 
   const setF = (id, patch) => setForms((l) => l.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   const upd = (id, k) => (e) => setF(id, { [k]: e && e.target ? e.target.value : e });
-  const dirty = (f) => saved[f.id] !== snapshot(f);
+  const dirty = (f) => !saved[f.id] || snapshot(saved[f.id]) !== snapshot(f);
 
   async function saveOne(f) {
     setSavingId(f.id); setErr(""); setOk("");
@@ -101,8 +103,10 @@ export default function FinanceInvoiceCosts() {
     body.carrierSettled = f.carrierSettled; body.unloadSettled = f.unloadSettled;
     SETTLE_KEYS.forEach((k) => { body[k] = f[k] === "" ? null : f[k]; });
     try {
-      await api.put(`/parcels/${f.id}`, body);
-      setSaved((s) => ({ ...s, [f.id]: snapshot(f) }));
+      const pettyCashAccountId = await pick(saved[f.id] || {}, body);
+      if (pettyCashAccountId === undefined) return false;
+      await api.put(`/parcels/${f.id}`, { ...body, pettyCashAccountId });
+      setSaved((s) => ({ ...s, [f.id]: f }));
       setOk(`اطلاعات مالی «${f.receiverName}» ذخیره شد.`);
       return true;
     } catch (ex) { setErr(ex.response?.data?.error || `ذخیره‌ی «${f.receiverName}» ناموفق بود.`); return false; }
@@ -214,6 +218,7 @@ export default function FinanceInvoiceCosts() {
                           <div className="grid gap-2 sm:grid-cols-2">
                             <Field label="هزینه تخلیه بار (٪)"><input className="input" dir="ltr" inputMode="decimal" value={f.unloadPercent} onChange={upd(f.id, "unloadPercent")} /></Field>
                             <Field label="حمل تا محل به تخلیه بار"><MoneyInput className="input" value={f.unloadCarryToSite} onChange={upd(f.id, "unloadCarryToSite")} /></Field>
+                            <Field label="هزینه سفیر"><MoneyInput className="input" value={f.ambassadorCost} onChange={upd(f.id, "ambassadorCost")} /></Field>
                             <Field label="حمل تا محل به سفر"><MoneyInput className="input" value={f.unloadCarryToTrip} onChange={upd(f.id, "unloadCarryToTrip")} /></Field>
                             <Field label="اضافه خارج شهر"><MoneyInput className="input" value={f.unloadOutOfCityExtra} onChange={upd(f.id, "unloadOutOfCityExtra")} /></Field>
                           </div>
@@ -232,7 +237,7 @@ export default function FinanceInvoiceCosts() {
                       </div>
 
                       <div className="flex justify-end">
-                        <button type="button" onClick={() => saveOne(f)} disabled={savingId === f.id || !dirty(f)} className="btn-primary inline-flex items-center gap-2 disabled:opacity-50">
+                        <button type="button" onClick={() => saveOne(f)} disabled={savingId !== null || !dirty(f)} className="btn-primary inline-flex items-center gap-2 disabled:opacity-50">
                           {savingId === f.id ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} ذخیره‌ی این گیرنده
                         </button>
                       </div>
@@ -251,6 +256,7 @@ export default function FinanceInvoiceCosts() {
           </div>
         </>
       )}
+      {picker}
     </Layout>
   );
 }

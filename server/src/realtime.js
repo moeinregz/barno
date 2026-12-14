@@ -57,10 +57,14 @@ function topicsForPath(path) {
     case "parcels":
     case "partner": // عامل sync فاکس‌پرو / API شرکت‌ها
     case "receivers":
-      return ["invoices", "parcels", "fund", "deliveryCodes"];
+      return ["invoices", "parcels", "fund", "deliveryCodes", ...(seg === "parcels" ? ["pettyCash"] : [])];
     case "delivery-codes":
     case "public": // ثبت کد تحویل از صفحه‌ی عمومی راننده -> پنل ادمین/کارمند فوری تازه شود
       return ["deliveryCodes", "parcels"];
+    case "operations":
+      return parts[1] === "petty-cash" ? ["pettyCash"] : ["parcels", "invoices"];
+    case "crm":
+      return ["parcels", "pettyCash"];
     case "parcel-calls":
       return ["parcels", "fund", "finance"];
     case "fund":

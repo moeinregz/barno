@@ -1,3 +1,5 @@
+import MoneyInput from "../components/MoneyInput";
+import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { stepsOf } from "../utils/steps";
 import { Grid, Column, Cell } from "../components/DetailGrid";
 import { useSort, SortTh } from "../components/SortHeader";
@@ -22,12 +24,86 @@ const TABS = [
   { key: "delivered", label: "تحویل شده", patch: { sent: "", arrived: "", delivered: "1", late: "" } },
   { key: "sent", label: "همه‌ی ارسال‌شده‌ها", patch: { sent: "1", arrived: "", delivered: "", late: "" } },
 ];
+const money = (value) => value == null ? null : `${value.toLocaleString("fa-IR")} ریال`;
 const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date());
 const Chip = ({ label, children }) => (children === undefined || children === null || children === "" ? null : (
   <span className="inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-white px-1.5 py-0.5">
     <span className="text-[10.5px] text-ink-soft">{label}:</span><b className="font-semibold text-navy">{children}</b>
   </span>
 ));
+
+function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
+  const [draft, setDraft] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState(null);
+  const { pick, picker } = usePettyCashPicker();
+
+  const value = (key) => draft[key] ?? detail[key] ?? "";
+  const number = (key) => Number(value(key)) || 0;
+  const baseFreight = Number(detail.freightCost) || 0;
+  const unloadFee = value("unloadPercent") === "" ? "" : Math.round(number("unloadPercent") * baseFreight / 100);
+  const total = Number(unloadFee) + number("unloadCarryToSite") + (detail.unloadCarryToTrip || 0) + (detail.unloadOutOfCityExtra || 0);
+  const changed = Object.keys(draft).filter((key) => {
+    const next = draft[key] === "" ? null : Number(draft[key]);
+    return next !== (detail[key] ?? null);
+  });
+
+  function change(key, next) {
+    setDraft((current) => ({ ...current, [key]: next }));
+    setMessage(null);
+  }
+
+  function field(key, label, { editable = isAdmin, inputValue = value(key), onChange = (next) => change(key, next) } = {}) {
+    return <Cell label={label}>
+      {editable
+        ? <MoneyInput className="input h-8 w-full" aria-label={label} value={inputValue} disabled={saving} onChange={(event) => onChange(event.target.value)} />
+        : <div className="input">{key === "unloadPercent" && inputValue !== "" ? `${inputValue}٪` : money(inputValue === "" ? null : inputValue)}</div>}
+    </Cell>;
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (saving || !changed.length) return;
+    const body = Object.fromEntries(changed.map((key) => [key, draft[key] === "" ? null : Number(draft[key])]));
+    if (changed.some((key) => {
+      const amount = body[key];
+      return amount !== null && (key === "unloadPercent"
+        ? !Number.isFinite(amount) || amount < 0 || amount > 100
+        : !Number.isSafeInteger(amount) || amount < 0);
+    })) {
+      setMessage({ text: "مبلغ را به ریال و درصد را بین صفر و صد وارد کنید.", ok: false });
+      return;
+    }
+    setSaving(true); setMessage(null);
+    try {
+      const costs = { ...body, ...(changed.includes("unloadPercent") ? { unloadFee: Number(unloadFee) } : {}) };
+      const pettyCashAccountId = await pick(detail, costs, { required: true });
+      if (pettyCashAccountId === undefined) return;
+      const { data } = await api.put(`/crm/parcels/${detail.id}/arrival-expense`, { ...body, pettyCashAccountId });
+      onSaved(data);
+      setDraft({});
+      setMessage({ text: "هزینه‌ها ذخیره شدند.", ok: true });
+    } catch (error) {
+      setMessage({ text: error.response?.data?.error || "هزینه‌ها ذخیره نشدند.", ok: false });
+    } finally { setSaving(false); }
+  }
+
+  return <form className="recipient-details" onSubmit={save}>
+    {children({
+      field,
+      unloadFeeField: field("unloadFee", "هزینه تخلیه بار", {
+        editable: isAdmin && baseFreight > 0, inputValue: unloadFee,
+        onChange: (next) => change("unloadPercent", next === "" ? "" : String(Number(next) * 100 / baseFreight)),
+      }),
+      total,
+    })}
+    <div className="recipient-actions">
+      {(isAdmin || detail.outOfCity) && <button type="submit" className="btn-primary h-8 px-4 text-xs" disabled={saving || !changed.length}>ذخیره هزینه‌ها</button>}
+      {message && <span role={message.ok ? "status" : "alert"} className={message.ok ? "text-success" : "text-danger"}>{message.text}</span>}
+    </div>
+    {picker}
+  </form>;
+}
 
 export default function ArrivalStatus() {
   const { user } = useAuth();
@@ -234,7 +310,9 @@ export default function ArrivalStatus() {
                     <tr key={`${r.id}-d`} className="border-t border-gold bg-gold-soft/40">
                       <td colSpan={cols} className="p-0">
                         {!d ? <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div> : (
-                          <div className="recipient-details">
+                          <ArrivalCostEditor key={r.id} detail={{ ...d, id: r.id }} isAdmin={isAdmin}
+                            onSaved={(costs) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...costs } }))}>
+                            {({ field, unloadFeeField, total }) => <>
                             <Grid>
                               <Column wide>
                                 <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
@@ -263,11 +341,24 @@ export default function ArrivalStatus() {
                               </Column>
                               <Column>
                                 <Cell label="خارج از شهر">{d.outOfCity ? "بله" : "خیر"}</Cell>
-                                <Cell label="هزینه اضافه خارج از شهر">{d.outOfCity && d.outOfCityExtraFreightCost != null ? d.outOfCityExtraFreightCost.toLocaleString("fa-IR") : "—"}</Cell>
+                                {d.outOfCity ? field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true }) : <Cell label="هزینه اضافه خارج از شهر" />}
+                              </Column>
+                              <Column>
+                                {field("carrierFreightCost", "کرایه باربری")}
+                                {field("carrierOtherCosts", "سایر هزینه باربری")}
+                                {field("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
+                                {field("carrierCityCost", "طلب خرج شهری از باربری")}
+                              </Column>
+                              <Column>
+                                {field("unloadPercent", "درصد کف تخلیه")}
+                                {unloadFeeField}
+                                {field("unloadCarryToSite", "هزینه حمل تا محل")}
+                                <Cell label="جمع کل هزینه‌های تخلیه بار" tone="bg-gold-soft"><div className="input font-bold text-gold-dark">{money(total)}</div></Cell>
                               </Column>
                               <Column>
                                 <Cell label="سفیر">{d.ambassador}</Cell>
                                 <Cell label="توضیح سفیر">{d.ambassadorNote}</Cell>
+                                {field("ambassadorCost", "هزینه سفیر")}
                               </Column>
                             </Grid>
                             {r.issueDescription && <Grid>
@@ -278,7 +369,8 @@ export default function ArrivalStatus() {
                             <div className="recipient-actions">
                               <button type="button" onClick={() => setCallsFor(r.id)} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
                             </div>
-                          </div>
+                            </>}
+                          </ArrivalCostEditor>
                         )}
                       </td>
                     </tr>
