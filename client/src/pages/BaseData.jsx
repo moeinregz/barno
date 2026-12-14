@@ -258,7 +258,7 @@ export default function BaseData({ fixedTable = null }) {
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
     } catch { setError("دانلود فایل ناموفق بود."); }
   }
-  async function uploadXlsx(e) {
+  async function uploadXlsx(e, assignCarriers = false) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -267,7 +267,11 @@ export default function BaseData({ fixedTable = null }) {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const { data } = await api.post(`/admin/base-tables/${table.key}/import`, fd);
+      const { data } = await api.post(assignCarriers ? "/admin/base-tables/persons/import?assignCarriers=1" : `/admin/base-tables/${table.key}/import`, fd);
+      if (assignCarriers) {
+        const { data: options } = await api.get("/admin/base-tables/person-options");
+        setPeople(options.rows);
+      }
       setImportResult(data);
       loadRows(); loadMeta();
     } catch (ex) { setError(ex.response?.data?.error || "بارگذاری اکسل ناموفق بود."); }
@@ -371,8 +375,12 @@ export default function BaseData({ fixedTable = null }) {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-sm font-bold text-navy hover:bg-accent-soft"><Download size={16} /> خروجی</button>
               <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-navy bg-white px-3 py-2 text-sm font-bold text-navy hover:bg-accent-soft ${importing ? "opacity-60 pointer-events-none" : ""}`}>
                 {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} بارگذاری اکسل
-                <input type="file" accept=".xlsx" className="hidden" onChange={uploadXlsx} />
+                <input type="file" accept=".xlsx" className="hidden" onChange={(event) => uploadXlsx(event)} />
               </label>
+              {table.key === "carriers" && <label className="btn-secondary cursor-pointer">
+                <Upload size={16} /> تطبیق متصدیان تهران از اکسل
+                <input type="file" accept=".xlsx" className="sr-only" disabled={importing} onChange={(event) => uploadXlsx(event, true)} />
+              </label>}
               <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => setModal({ mode: "new", row: null })}>
                 <Plus size={16} /> افزودن
               </button>
@@ -426,6 +434,10 @@ export default function BaseData({ fixedTable = null }) {
               <div className="rounded-xl bg-accent-soft p-3"><div className="text-xl font-black text-navy">{importResult.updated}</div>به‌روز شد</div>
               <div className="rounded-xl bg-danger/10 p-3"><div className="text-xl font-black text-danger">{importResult.skipped}</div>رد شد</div>
             </div>
+            {importResult.carriers && <p className="mt-3 text-sm text-navy">
+              {importResult.carriers.assigned} باربری متصل شد، {importResult.carriers.alreadyAssigned} مورد از قبل متصل،
+              {" "}{importResult.carriers.ambiguous} ردیف نیازمند بررسی و {importResult.carriers.unmatched} ردیف بدون تطبیق
+            </p>}
             {importResult.errors?.length > 0 && (
               <ul className="mt-3 max-h-48 space-y-1 overflow-auto rounded-xl bg-danger/5 p-3 text-xs text-danger">
                 {importResult.errors.map((x, i) => <li key={i}>ردیف {x.row}: {x.message}</li>)}

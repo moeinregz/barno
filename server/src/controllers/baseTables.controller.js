@@ -264,7 +264,69 @@ async function assignWarehousePeople(db, cityPeople) {
   return result;
 }
 
-async function importOperatorNames(names, cityPeople) {
+const cityParts = (value) => String(value || "")
+  .replace(/^دهدشت\s+(کهگ[یي]لو[یي]ه)/, "دهدشت - $1")
+  .split(/\s*[-–—]\s*/, 2).map((part) => part.trim());
+const carrierCode = (value) => enDigits(value).replace(/\s/g, "");
+
+async function assignCarrierPeople(db, sheetRows) {
+  const [carriers, people] = await Promise.all([
+    db.baseCarrier.findMany({ select: { id: true, code: true, cityName: true, name: true, personId: true } }),
+    db.basePerson.findMany({ select: { id: true, name: true } }),
+  ]);
+  const idsByName = new Map();
+  for (const person of people) {
+    const key = normalizePersonName(person.name);
+    idsByName.set(key, idsByName.has(key) ? null : person.id);
+  }
+  const matches = new Map();
+  const result = { assigned: 0, alreadyAssigned: 0, ambiguous: 0, unmatched: 0, errors: [] };
+  const report = (rows, message) => {
+    for (const row of rows) {
+      if (result.errors.length >= 50) break;
+      result.errors.push({ row: row.number, message });
+    }
+  };
+
+  for (const row of sheetRows) {
+    const [city, province = ""] = cityParts(row.city);
+    const sameCity = city ? carriers.filter((carrier) => {
+      const [candidate, candidateProvince = ""] = cityParts(carrier.cityName);
+      if (province && candidateProvince) return cityKey(city, province) === cityKey(candidate, candidateProvince);
+      return cityPart(city) === cityPart(candidate);
+    }) : [];
+    const key = row.carrierCode && row.cityCode ? `${row.carrierCode}-${row.cityCode}` : "";
+    const byCode = key && carriers.find((carrier) => carrierCode(carrier.code) === key);
+    const byName = sameCity.filter((carrier) => row.carrierName && normalizePersonName(carrier.name) === normalizePersonName(row.carrierName));
+    const candidates = byCode ? (sameCity.includes(byCode) ? [byCode] : [])
+      : row.carrierName ? byName : sameCity;
+    if (candidates.length !== 1) {
+      if (candidates.length) result.ambiguous += 1;
+      else result.unmatched += 1;
+      report([row], candidates.length ? "در این شهر چند باربری مطابق وجود دارد." : "باربری مطابق با شهر و مشخصات اکسل پیدا نشد.");
+      continue;
+    }
+    const carrier = candidates[0];
+    if (!matches.has(carrier.id)) matches.set(carrier.id, { carrier, rows: [] });
+    matches.get(carrier.id).rows.push(row);
+  }
+
+  for (const { carrier, rows } of matches.values()) {
+    const names = new Set(rows.map((row) => row.person));
+    const id = names.size === 1 ? idsByName.get(rows[0].person) : null;
+    if (!id || (carrier.personId != null && carrier.personId !== id)) {
+      result.ambiguous += rows.length;
+      report(rows, !id ? "برای این باربری یا شخص چند گزینه وجود دارد." : "برای این باربری قبلاً شخص دیگری ثبت شده است.");
+      continue;
+    }
+    if (carrier.personId === id) { result.alreadyAssigned += 1; continue; }
+    const changed = await db.baseCarrier.updateMany({ where: { id: carrier.id, personId: null }, data: { personId: id } });
+    result.assigned += changed.count;
+  }
+  return result;
+}
+
+async function importOperatorNames(names, cityPeople, carrierRows) {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await prisma.$transaction(async (db) => {
@@ -274,7 +336,8 @@ async function importOperatorNames(names, cityPeople) {
           .map(([, name]) => ({ name, role: "متصدی تهران" }));
         if (newPeople.length) await db.basePerson.createMany({ data: newPeople });
         const warehouses = cityPeople ? await assignWarehousePeople(db, cityPeople) : undefined;
-        return { created: newPeople.length, updated: 0, skipped: names.size - newPeople.length, errors: [], warehouses };
+        const carriers = carrierRows ? await assignCarrierPeople(db, carrierRows) : undefined;
+        return { created: newPeople.length, updated: carriers?.assigned || 0, skipped: names.size - newPeople.length, errors: carriers?.errors || [], warehouses, carriers };
       }, { isolationLevel: "Serializable" });
     } catch (err) {
       if (err?.code !== "P2034" || attempt >= 2) throw err;
@@ -294,16 +357,24 @@ async function importExcel(req, res) {
       const headers = new Set(["متصدی تهران", "نام متصدی تهران"]);
       const cityPeople = new Map();
       const assignWarehouses = req.query?.assignWarehouses === "1";
+      const assignCarriers = req.query?.assignCarriers === "1";
+      const carrierRows = [];
       let foundColumn = false;
       let foundCity = false;
       for (const sheet of wb.worksheets) {
         let operatorColumn = 0;
         let cityColumn = 0;
+        let cityCodeColumn = 0;
+        let carrierCodeColumn = 0;
+        let carrierNameColumn = 0;
         sheet.eachRow((row) => {
           if (!operatorColumn) {
             row.eachCell((cell, column) => {
               const title = normHead(cellText(cell));
               if (title === "نام شهر") cityColumn = column;
+              if (title === "کد شهر") cityCodeColumn = column;
+              if (title === "کد باربری") carrierCodeColumn = column;
+              if (title === "نام باربری تهران" || title === "نام باربری") carrierNameColumn = column;
               if (headers.has(title)) {
                 operatorColumn = column;
                 foundColumn = true;
@@ -316,6 +387,13 @@ async function importExcel(req, res) {
           if (!name || /^[-–—]+$/.test(name) || headers.has(normHead(name))) return;
           const key = normalizePersonName(name);
           if (!names.has(key)) names.set(key, name);
+          if (assignCarriers && cityColumn) {
+            const read = (column) => column ? cellText(row.getCell(column)) || "" : "";
+            carrierRows.push({
+              number: row.number, person: key, city: read(cityColumn), cityCode: carrierCode(read(cityCodeColumn)),
+              carrierCode: carrierCode(read(carrierCodeColumn)), carrierName: read(carrierNameColumn),
+            });
+          }
           if (assignWarehouses && cityColumn) {
             const cityAndProvince = cellText(row.getCell(cityColumn));
             const parts = cityAndProvince?.replace(/^دهدشت\s+(کهگ[یي]لو[یي]ه)/, "دهدشت - $1").split(/\s*[-–—]\s*/);
@@ -326,8 +404,8 @@ async function importExcel(req, res) {
           }
         });
       }
-      if (assignWarehouses && !foundCity) return res.status(400).json({ error: "ستون‌های نام شهر و متصدی تهران در یک برگه پیدا نشدند." });
-      if (foundColumn) return res.json(await importOperatorNames(names, assignWarehouses ? cityPeople : null));
+      if ((assignWarehouses || assignCarriers) && !foundCity) return res.status(400).json({ error: "ستون‌های نام شهر و متصدی تهران در یک برگه پیدا نشدند." });
+      if (foundColumn) return res.json(await importOperatorNames(names, assignWarehouses ? cityPeople : null, assignCarriers ? carrierRows : null));
     }
     const ws = wb.worksheets[0];
     if (!ws || ws.rowCount < 2) return res.status(400).json({ error: "فایل خالی است یا ردیف داده ندارد." });
