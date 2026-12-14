@@ -20,6 +20,8 @@ export default function WarehousesAdmin() {
   const [savingId, setSavingId] = useState(null);
   const [regeocodingId, setRegeocodingId] = useState(null);
   const [error, setError] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,6 +91,26 @@ export default function WarehousesAdmin() {
     setEditingCoordsId(null);
     setEditLat("");
     setEditLng("");
+  }
+
+  async function importPeople(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setImporting(true);
+    setError("");
+    setImportResult(null);
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const { data } = await api.post("/admin/base-tables/persons/import?assignWarehouses=1", form);
+      setImportResult(data);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.error || "ورود اشخاص و تطبیق انبارها انجام نشد.");
+    } finally {
+      setImporting(false);
+    }
   }
 
   async function saveEditCoords(id) {
@@ -184,11 +206,28 @@ export default function WarehousesAdmin() {
           ))}
         </select>
 
+        <label className="btn-primary cursor-pointer">
+          {importing ? "در حال تطبیق…" : "تطبیق اشخاص از اکسل"}
+          <input type="file" className="sr-only" accept=".xlsx" disabled={importing} onChange={importPeople} />
+        </label>
         <span className="text-xs text-ink-soft">
           {filtered.length} شهرستان{province !== "ALL" || search ? " (فیلترشده)" : ""} از {warehouses.length}
         </span>
       </div>
 
+      {importResult && (
+        <div className="card mb-4 p-3 text-sm" role="status">
+          {importResult.created} شخص جدید، {importResult.warehouses.assigned} انبار تطبیق‌یافته،
+          {" "}{importResult.warehouses.alreadyAssigned} انبار با شخص ثبت‌شده،
+          {" "}{importResult.warehouses.ambiguous} نیازمند بررسی و {importResult.warehouses.unmatched} بدون تطبیق
+          {importResult.warehouses.needsReview.length > 0 && (
+            <details className="mt-2">
+              <summary className="cursor-pointer">شهرستان‌های نیازمند بررسی</summary>
+              <p>{importResult.warehouses.needsReview.join("، ")}</p>
+            </details>
+          )}
+        </div>
+      )}
       {error && <p className="text-sm text-danger mb-3">{error}</p>}
 
       <div className="card overflow-x-auto">
@@ -198,6 +237,7 @@ export default function WarehousesAdmin() {
               <th>استان</th>
               <th>شهرستان</th>
               <th>نوع</th>
+              <th>نام شخص</th>
               <th>آدرس دقیق</th>
               <th>مختصات</th>
               <th></th>
@@ -205,10 +245,10 @@ export default function WarehousesAdmin() {
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={6} className="px-3 py-6 text-center text-ink-soft">در حال بارگذاری...</td></tr>
+              <tr><td colSpan={7} className="px-3 py-6 text-center text-ink-soft">در حال بارگذاری...</td></tr>
             )}
             {!loading && paged.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-6 text-center text-ink-soft">نتیجه‌ای پیدا نشد.</td></tr>
+              <tr><td colSpan={7} className="px-3 py-6 text-center text-ink-soft">نتیجه‌ای پیدا نشد.</td></tr>
             )}
             {!loading && paged.map((w) => (
               <tr key={w.id}>
@@ -219,6 +259,7 @@ export default function WarehousesAdmin() {
                     {w.isMain ? "اصلی" : "اقماری"}
                   </span>
                 </td>
+                <td className="px-3 py-2.5">{w.person?.name || "—"}</td>
                 <td className="px-3 py-2.5 min-w-[260px]">
                   {editingId === w.id ? (
                     <div className="flex items-center gap-1.5">
