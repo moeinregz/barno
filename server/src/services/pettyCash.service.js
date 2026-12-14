@@ -1,4 +1,5 @@
 const fields = {
+  ambassadorCost: "هزینه سفیر",
   carrierFreightCost: "کرایه باربری", carrierOtherCosts: "سایر هزینه‌های باربری", carrierCityCost: "خرج شهری باربری",
   waitingCost: "هزینه معطلی", outOfCityExtraFreightCost: "هزینه اضافه خارج از شهر",
   loadingCost: "هزینه بارگیری", otherCosts: "سایر هزینه‌ها", extraFreightCost: "کرایه اضافه",

@@ -3,6 +3,7 @@ import { useState } from "react";
 import api from "../api/axios";
 
 const costFields = [
+  "ambassadorCost",
   "carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "waitingCost",
   "outOfCityExtraFreightCost", "loadingCost", "otherCosts", "extraFreightCost",
   "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra",

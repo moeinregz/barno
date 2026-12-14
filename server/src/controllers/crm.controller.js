@@ -139,6 +139,13 @@ async function detail(req, res) {
         ambassador: cityInfo?.ambassador, ambassadorNote: cityInfo?.ambassadorNote,
         waitingCost: p.waitingCost, waitingNote: p.waitingNote,
         requiresDeliveryReceipt: isPakshomaInvoice(p.invoice), deliveryProofPhotoUrl: p.deliveryProofPhotoUrl,
+        carrierFreightCost: p.carrierFreightCost, carrierOtherCosts: p.carrierOtherCosts,
+        declaredCarrierFreightCost: p.declaredCarrierFreightCost, carrierCityCost: p.carrierCityCost,
+        unloadPercent: p.unloadPercent, unloadCarryToSite: p.unloadCarryToSite,
+        unloadFee: p.unloadPercent == null ? null : p.unloadPercent / 100 * (p.freightCost ?? 0),
+        unloadTotal: p.unloadPercent == null && p.unloadCarryToSite == null && p.unloadCarryToTrip == null && p.unloadOutOfCityExtra == null ? null :
+          (p.unloadPercent ?? 0) / 100 * (p.freightCost ?? 0) + (p.unloadCarryToSite ?? 0) + (p.unloadCarryToTrip ?? 0) + (p.unloadOutOfCityExtra ?? 0),
+        ambassadorCost: p.ambassadorCost,
         ...rowOf(p), items: parseItems(p.items) || [], content: p.content, receiverAddress: p.receiverAddress, outOfCity: p.outOfCity, outOfCityExtraFreightCost: p.outOfCityExtraFreightCost,
         deliveryMethod: p.deliveryMethod, carrierName: p.carrierName, tehranAgentPhone: p.tehranAgentPhone, destinationHub: p.destinationHub,
         bijakNumber: p.bijakNumber, havaleNumber: p.havaleNumber, receiverPhone: p.receiverPhone || "", receiverTel: p.receiverTel || "", goodsQuantity: p.goodsQuantity,
@@ -211,8 +218,8 @@ async function setFlags(req, res) {
 
 // ویرایش اطلاعات ورودی هر گیرنده از کشوی CRM (فقط فیلدهای غیرمالی؛ هزینه‌ها از صفحه‌ی مالی).
 const INFO_FIELDS = [
-  "receiverCity", "receiverAddress", "destinationHub", "paymentMethod", "deliveryMethod",
-  "outOfCity", "outOfCityExtraFreightCost", "carrierName", "tehranAgentPhone", "bijakNumber", "receiptNumber",
+  "receiverAddress", "paymentMethod", "deliveryMethod",
+  "outOfCity", "outOfCityExtraFreightCost", "carrierName", "bijakNumber", "receiptNumber",
   "promisedDeliveryNote",
 ];
 async function setInfo(req, res) {

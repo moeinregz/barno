@@ -14,6 +14,7 @@ const INSURANCE = [{ value: "NORMAL", label: "عادی" }, { value: "GOLD", labe
 const CALL = [
   { value: "ANSWERED", label: "پاسخگو" },
   { value: "NO_ANSWER", label: "عدم پاسخ" },
+  { value: "NO_ANSWER_2", label: "عدم پاسخ دوباره" },
   { value: "NOT_RECEIVED", label: "عدم تحویل گیرنده" },
   { value: "WRONG_NUMBER", label: "شماره تماس اشتباهی" },
 ];

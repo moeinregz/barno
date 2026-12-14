@@ -15,7 +15,7 @@ const displayFields = [
 const dateFields = [["dispatchDate", "ارسال"], ["arrivedDate", "رسیدن به مقصد"], ["actualDeliveryDate", "تحویل"], ["promisedDeliveryDate", "موعود"]];
 const causeLabels = { DAMAGED: "خسارت دیده", WRONG_SEND: "ارسال اشتباهی", REGISTRATION: "امور ثبت", DELAY: "تأخیر بار", NO_UNLOAD_RESPONSE: "عدم پاسخگویی تخلیه بار", EXTRA_PAYMENT: "پرداخت اضافی گیرنده", RETURN_TEHRAN: "بازگشت به تهران", MISSING_GOODS: "مفقودی کالا", MISC: "متفرقه" };
 const blameLabels = { SENDER: "فرستنده", CARRIER: "باربری", UNLOADER: "تخلیه بار", BARNO: "بارنو" };
-const resultLabel = { ANSWERED: "پاسخ داد", NO_ANSWER: "پاسخ نداد", NOT_RECEIVED: "بار نرسیده", WRONG_NUMBER: "شماره اشتباه" };
+const resultLabel = { ANSWERED: "پاسخ داد", NO_ANSWER: "پاسخ نداد", NO_ANSWER_2: "عدم پاسخ دوباره", NOT_RECEIVED: "بار نرسیده", WRONG_NUMBER: "شماره اشتباه" };
 
 export default function ProblemCases() {
   const [query, setQuery] = useState("");
@@ -46,7 +46,7 @@ export default function ProblemCases() {
     {error && <p className="mb-3 text-danger" role="alert">{error}</p>}
     <div className="card overflow-x-auto">
       <table className="table-modern w-full text-sm">
-        <thead><tr>{["گیرنده", "فاکتور و رهگیری", "مقصد", "کالا", "آخرین اشکال", "خسارت"].map((title) => <th key={title}>{title}</th>)}</tr></thead>
+        <thead><tr>{["گیرنده", "فاکتور و رهگیری", "مقصد", "کالا", "آخرین اشکال", "علت مشکل", "خسارت"].map((title) => <th key={title}>{title}</th>)}</tr></thead>
         <tbody>
           {data.rows.map((row) => {
             const goods = row.items.map((item) => [item.title, item.quantity && `× ${item.quantity}`].filter(Boolean).join(" ")).join("، ") || row.content;
@@ -54,9 +54,10 @@ export default function ProblemCases() {
               <tr key={row.id}>
                 <td>{row.receiverName}</td><td>{row.invoice?.invoiceNumber} · {row.trackingCode}</td><td>{row.receiverCity}</td><td>{goods}</td>
                 <td>{row.issues[0]?.text || row.issueDescription || (row.crmResponse === "NO_ANSWER_2" ? "پاسخ نداد ۲" : "مشکل ثبت‌شده")}</td>
+                <td>{row.causes.map((cause) => causeLabels[cause] || cause).join("، ") || "—"}</td>
                 <td>{Number(row.damageAmount || row.damageCost || 0).toLocaleString("fa-IR")} ریال</td>
               </tr>,
-              <tr key={`${row.id}-detail`}><td colSpan={6}>
+              <tr key={`${row.id}-detail`}><td colSpan={7}>
                 <details>
                   <summary className="cursor-pointer font-bold text-navy">جزئیات گیرنده و سابقهٔ تماس</summary>
                   <dl className="my-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -80,7 +81,7 @@ export default function ProblemCases() {
               </td></tr>,
             ];
           })}
-          {!data.rows.length && <tr><td colSpan={6} className="text-center text-ink-soft">موردی پیدا نشد.</td></tr>}
+          {!data.rows.length && <tr><td colSpan={7} className="text-center text-ink-soft">موردی پیدا نشد.</td></tr>}
         </tbody>
       </table>
     </div>

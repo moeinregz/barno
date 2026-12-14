@@ -94,7 +94,7 @@ const afterMutation = (t) => { if (t.model === "pakshomaProduct") require("../ut
 // (فقط‌خواندنی؛ ویرایش از خود CRM/ERM).
 async function withParcelCalls(manualRows, q, result) {
   const where = {};
-  if (["ANSWERED", "NO_ANSWER", "NOT_RECEIVED", "WRONG_NUMBER"].includes(result)) where.result = result;
+  if (["ANSWERED", "NO_ANSWER", "NO_ANSWER_2", "NOT_RECEIVED", "WRONG_NUMBER"].includes(result)) where.result = result;
   if (q) where.OR = [{ text: { contains: q } }, { caller: { contains: q } }, { parcel: { receiverName: { contains: q } } }, { parcel: { trackingCode: { contains: q } } }, { parcel: { receiverPhone: { contains: q } } }];
   const calls = await prisma.parcelCall.findMany({ where, orderBy: { callDate: "desc" }, take: 2000, include: { parcel: { select: { receiverName: true, receiverPhone: true, trackingCode: true } } } });
   const iso = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(d);

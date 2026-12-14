@@ -15,7 +15,7 @@ const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 const str = (v) => (v === null || v === undefined ? "" : String(v));
 
 const MONEY_KEYS = ["freightCost", "extraFreightCost", "discount", "vatCost", "insuranceCost", "outOfCityExtraFreightCost", "loadingCost", "declaredCityCost", "otherCosts",
-  "postInsuranceCost", "postFreightCost", "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra"];
+  "ambassadorCost", "postInsuranceCost", "postFreightCost", "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra"];
 const SETTLE_KEYS = ["carrierSettleDate", "carrierSettleBy", "unloadSettleDate", "unloadSettleBy"];
 
 const toForm = (x) => {
@@ -218,6 +218,7 @@ export default function FinanceInvoiceCosts() {
                           <div className="grid gap-2 sm:grid-cols-2">
                             <Field label="هزینه تخلیه بار (٪)"><input className="input" dir="ltr" inputMode="decimal" value={f.unloadPercent} onChange={upd(f.id, "unloadPercent")} /></Field>
                             <Field label="حمل تا محل به تخلیه بار"><MoneyInput className="input" value={f.unloadCarryToSite} onChange={upd(f.id, "unloadCarryToSite")} /></Field>
+                            <Field label="هزینه سفیر"><MoneyInput className="input" value={f.ambassadorCost} onChange={upd(f.id, "ambassadorCost")} /></Field>
                             <Field label="حمل تا محل به سفر"><MoneyInput className="input" value={f.unloadCarryToTrip} onChange={upd(f.id, "unloadCarryToTrip")} /></Field>
                             <Field label="اضافه خارج شهر"><MoneyInput className="input" value={f.unloadOutOfCityExtra} onChange={upd(f.id, "unloadOutOfCityExtra")} /></Field>
                           </div>

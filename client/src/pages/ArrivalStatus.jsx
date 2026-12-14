@@ -24,6 +24,7 @@ const TABS = [
   { key: "delivered", label: "تحویل شده", patch: { sent: "", arrived: "", delivered: "1", late: "" } },
   { key: "sent", label: "همه‌ی ارسال‌شده‌ها", patch: { sent: "1", arrived: "", delivered: "", late: "" } },
 ];
+const money = (value) => value == null ? null : `${value.toLocaleString("fa-IR")} ریال`;
 const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date());
 const Chip = ({ label, children }) => (children === undefined || children === null || children === "" ? null : (
   <span className="inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-white px-1.5 py-0.5">
@@ -272,6 +273,18 @@ export default function ArrivalStatus() {
                         {!d ? <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div> : (
                           <div className="recipient-details">
                             <Grid>
+                              <Column>
+                                <Cell label="کرایه باربری">{money(d.carrierFreightCost)}</Cell>
+                                <Cell label="سایر هزینه باربری">{money(d.carrierOtherCosts)}</Cell>
+                                <Cell label="کرایه اعلامی باربری">{money(d.declaredCarrierFreightCost)}</Cell>
+                                <Cell label="طلب خرج شهری از باربری">{money(d.carrierCityCost)}</Cell>
+                              </Column>
+                              <Column>
+                                <Cell label="درصد کف تخلیه">{d.unloadPercent == null ? null : `${d.unloadPercent.toLocaleString("fa-IR")}٪`}</Cell>
+                                <Cell label="هزینه تخلیه بار">{money(d.unloadFee)}</Cell>
+                                <Cell label="هزینه حمل تا محل">{money(d.unloadCarryToSite)}</Cell>
+                                <Cell label="جمع کل هزینه‌های تخلیه بار">{money(d.unloadTotal)}</Cell>
+                              </Column>
                               <Column wide>
                                 <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
                                 <Cell label="ارسال"><span className="font-normal">{stepsOf(r).sent ? `✔${r.dispatchDate ? ` ${formatDate(r.dispatchDate)}` : ""}` : ""}</span></Cell>
@@ -307,6 +320,7 @@ export default function ArrivalStatus() {
                               <Column>
                                 <Cell label="سفیر">{d.ambassador}</Cell>
                                 <Cell label="توضیح سفیر">{d.ambassadorNote}</Cell>
+                                <Cell label="هزینه سفیر">{money(d.ambassadorCost)}</Cell>
                               </Column>
                             </Grid>
                             {r.issueDescription && <Grid>

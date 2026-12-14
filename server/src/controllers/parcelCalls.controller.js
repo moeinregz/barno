@@ -3,7 +3,7 @@ const prisma = require("../config/prisma");
 const { accountChoices, reference, syncDamage } = require("../services/damageAccounting.service");
 const { toEnglishDigits } = require("../utils/refs");
 
-const RESULTS = ["ANSWERED", "NO_ANSWER", "NOT_RECEIVED", "WRONG_NUMBER"];
+const RESULTS = ["ANSWERED", "NO_ANSWER", "NO_ANSWER_2", "NOT_RECEIVED", "WRONG_NUMBER"];
 const PARTIES = ["RECEIVER", "UNLOADER"];
 const CAUSES = ["DAMAGED", "WRONG_SEND", "REGISTRATION", "DELAY", "NO_UNLOAD_RESPONSE", "EXTRA_PAYMENT", "RETURN_TEHRAN", "MISSING_GOODS", "MISC"];
 const BLAMES = ["SENDER", "CARRIER", "UNLOADER", "BARNO"];
@@ -51,17 +51,20 @@ async function addCall(req, res) {
     const flags = result === "ANSWERED" ? { delivered: Boolean(b.delivered), hasReturn: Boolean(b.hasReturn), hasRefund: Boolean(b.hasRefund) } : { delivered: false, hasReturn: false, hasRefund: false };
     const now = new Date();
     const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    const call = await prisma.parcelCall.create({
-      data: {
-        parcelId: pid(req),
-        callDate: b.callDate ? new Date(b.callDate) : now,
-        callTime: String(b.callTime || hhmm).slice(0, 8),
-        caller: req.user?.name || req.user?.username || null,
-        party: PARTIES.includes(b.party) ? b.party : "RECEIVER",
-        result,
-        text,
-        ...flags,
-      },
+    const call = await prisma.$transaction(async (db) => {
+      if (result === "NO_ANSWER_2") await db.parcel.update({ where: { id: pid(req) }, data: { crmResponse: result } });
+      return db.parcelCall.create({
+        data: {
+          parcelId: pid(req),
+          callDate: b.callDate ? new Date(b.callDate) : now,
+          callTime: String(b.callTime || hhmm).slice(0, 8),
+          caller: req.user?.name || req.user?.username || null,
+          party: PARTIES.includes(b.party) ? b.party : "RECEIVER",
+          result,
+          text,
+          ...flags,
+        },
+      });
     });
     res.status(201).json({ call });
   } catch (err) { fail(res, err); }

@@ -320,6 +320,8 @@ model Invoice {
 model Parcel {
   crmResponse        String? @db.VarChar(20)
   warehouseExitAt    DateTime?
+  warehouseExitBatch String? @db.VarChar(36)
+  ambassadorCost     Float?
   warehouseExitDriver String?
   warehouseExitMode   String? @db.VarChar(12)
 
