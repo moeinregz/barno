@@ -32,36 +32,75 @@ const Chip = ({ label, children }) => (children === undefined || children === nu
   </span>
 ));
 
-function ArrivalExpense({ parcelId, value, onSaved }) {
-  const [amount, setAmount] = useState(value == null ? "" : String(value));
+function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
+  const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [message, setMessage] = useState(null);
   const { pick, picker } = usePettyCashPicker();
+
+  const value = (key) => draft[key] ?? detail[key] ?? "";
+  const number = (key) => Number(value(key)) || 0;
+  const baseFreight = Number(detail.freightCost) || 0;
+  const unloadFee = value("unloadPercent") === "" ? "" : Math.round(number("unloadPercent") * baseFreight / 100);
+  const total = Number(unloadFee) + number("unloadCarryToSite") + (detail.unloadCarryToTrip || 0) + (detail.unloadOutOfCityExtra || 0);
+  const changed = Object.keys(draft).filter((key) => {
+    const next = draft[key] === "" ? null : Number(draft[key]);
+    return next !== (detail[key] ?? null);
+  });
+
+  function change(key, next) {
+    setDraft((current) => ({ ...current, [key]: next }));
+    setMessage(null);
+  }
+
+  function field(key, label, { editable = isAdmin, inputValue = value(key), onChange = (next) => change(key, next) } = {}) {
+    return <Cell label={label}>
+      {editable
+        ? <MoneyInput className="input h-8 w-full" aria-label={label} value={inputValue} disabled={saving} onChange={(event) => onChange(event.target.value)} />
+        : <div className="input">{key === "unloadPercent" && inputValue !== "" ? `${inputValue}٪` : money(inputValue === "" ? null : inputValue)}</div>}
+    </Cell>;
+  }
 
   async function save(event) {
     event.preventDefault();
-    setError("");
-    const cost = amount === "" ? null : Number(amount);
-    if (cost !== null && (!Number.isSafeInteger(cost) || cost < 0)) {
-      setError("مبلغ را به ریال و به‌صورت عدد صحیح وارد کنید.");
+    if (saving || !changed.length) return;
+    const body = Object.fromEntries(changed.map((key) => [key, draft[key] === "" ? null : Number(draft[key])]));
+    if (changed.some((key) => {
+      const amount = body[key];
+      return amount !== null && (key === "unloadPercent"
+        ? !Number.isFinite(amount) || amount < 0 || amount > 100
+        : !Number.isSafeInteger(amount) || amount < 0);
+    })) {
+      setMessage({ text: "مبلغ را به ریال و درصد را بین صفر و صد وارد کنید.", ok: false });
       return;
     }
-    setSaving(true);
+    setSaving(true); setMessage(null);
     try {
-      const body = { outOfCityExtraFreightCost: cost };
-      const pettyCashAccountId = await pick({ outOfCityExtraFreightCost: value }, body, { required: true });
+      const costs = { ...body, ...(changed.includes("unloadPercent") ? { unloadFee: Number(unloadFee) } : {}) };
+      const pettyCashAccountId = await pick(detail, costs, { required: true });
       if (pettyCashAccountId === undefined) return;
-      const { data } = await api.put(`/crm/parcels/${parcelId}/arrival-expense`, { ...body, pettyCashAccountId });
-      onSaved(data.outOfCityExtraFreightCost);
-    } catch (err) {
-      setError(err.response?.data?.error || "هزینه ثبت نشد.");
+      const { data } = await api.put(`/crm/parcels/${detail.id}/arrival-expense`, { ...body, pettyCashAccountId });
+      onSaved(data);
+      setDraft({});
+      setMessage({ text: "هزینه‌ها ذخیره شدند.", ok: true });
+    } catch (error) {
+      setMessage({ text: error.response?.data?.error || "هزینه‌ها ذخیره نشدند.", ok: false });
     } finally { setSaving(false); }
   }
 
-  return <form className="space-y-1" onSubmit={save}>
-    <MoneyInput className="input" aria-label="هزینه اضافه خارج از شهر" value={amount} disabled={saving} onChange={(event) => setAmount(event.target.value)} />
-    <button type="submit" className="btn-primary h-7 px-2 text-xs" disabled={saving || Number(amount) === Number(value)}>ذخیره هزینه</button>
-    {error && <div className="text-xs text-danger" role="alert">{error}</div>}
+  return <form className="recipient-details" onSubmit={save}>
+    {children({
+      field,
+      unloadFeeField: field("unloadFee", "هزینه تخلیه بار", {
+        editable: isAdmin && baseFreight > 0, inputValue: unloadFee,
+        onChange: (next) => change("unloadPercent", next === "" ? "" : String(Number(next) * 100 / baseFreight)),
+      }),
+      total,
+    })}
+    <div className="recipient-actions">
+      {(isAdmin || detail.outOfCity) && <button type="submit" className="btn-primary h-8 px-4 text-xs" disabled={saving || !changed.length}>ذخیره هزینه‌ها</button>}
+      {message && <span role={message.ok ? "status" : "alert"} className={message.ok ? "text-success" : "text-danger"}>{message.text}</span>}
+    </div>
     {picker}
   </form>;
 }
@@ -271,20 +310,10 @@ export default function ArrivalStatus() {
                     <tr key={`${r.id}-d`} className="border-t border-gold bg-gold-soft/40">
                       <td colSpan={cols} className="p-0">
                         {!d ? <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div> : (
-                          <div className="recipient-details">
+                          <ArrivalCostEditor key={r.id} detail={{ ...d, id: r.id }} isAdmin={isAdmin}
+                            onSaved={(costs) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...costs } }))}>
+                            {({ field, unloadFeeField, total }) => <>
                             <Grid>
-                              <Column>
-                                <Cell label="کرایه باربری">{money(d.carrierFreightCost)}</Cell>
-                                <Cell label="سایر هزینه باربری">{money(d.carrierOtherCosts)}</Cell>
-                                <Cell label="کرایه اعلامی باربری">{money(d.declaredCarrierFreightCost)}</Cell>
-                                <Cell label="طلب خرج شهری از باربری">{money(d.carrierCityCost)}</Cell>
-                              </Column>
-                              <Column>
-                                <Cell label="درصد کف تخلیه">{d.unloadPercent == null ? null : `${d.unloadPercent.toLocaleString("fa-IR")}٪`}</Cell>
-                                <Cell label="هزینه تخلیه بار">{money(d.unloadFee)}</Cell>
-                                <Cell label="هزینه حمل تا محل">{money(d.unloadCarryToSite)}</Cell>
-                                <Cell label="جمع کل هزینه‌های تخلیه بار">{money(d.unloadTotal)}</Cell>
-                              </Column>
                               <Column wide>
                                 <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
                                 <Cell label="ارسال"><span className="font-normal">{stepsOf(r).sent ? `✔${r.dispatchDate ? ` ${formatDate(r.dispatchDate)}` : ""}` : ""}</span></Cell>
@@ -312,15 +341,24 @@ export default function ArrivalStatus() {
                               </Column>
                               <Column>
                                 <Cell label="خارج از شهر">{d.outOfCity ? "بله" : "خیر"}</Cell>
-                                <Cell label="هزینه اضافه خارج از شهر">{d.outOfCity && (
-                                    <ArrivalExpense key={`${r.id}:${d.outOfCityExtraFreightCost}`} parcelId={r.id} value={d.outOfCityExtraFreightCost}
-                                      onSaved={(cost) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], outOfCityExtraFreightCost: cost } }))} />
-                                  )}</Cell>
+                                {d.outOfCity ? field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true }) : <Cell label="هزینه اضافه خارج از شهر" />}
+                              </Column>
+                              <Column>
+                                {field("carrierFreightCost", "کرایه باربری")}
+                                {field("carrierOtherCosts", "سایر هزینه باربری")}
+                                {field("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
+                                {field("carrierCityCost", "طلب خرج شهری از باربری")}
+                              </Column>
+                              <Column>
+                                {field("unloadPercent", "درصد کف تخلیه")}
+                                {unloadFeeField}
+                                {field("unloadCarryToSite", "هزینه حمل تا محل")}
+                                <Cell label="جمع کل هزینه‌های تخلیه بار" tone="bg-gold-soft"><div className="input font-bold text-gold-dark">{money(total)}</div></Cell>
                               </Column>
                               <Column>
                                 <Cell label="سفیر">{d.ambassador}</Cell>
                                 <Cell label="توضیح سفیر">{d.ambassadorNote}</Cell>
-                                <Cell label="هزینه سفیر">{money(d.ambassadorCost)}</Cell>
+                                {field("ambassadorCost", "هزینه سفیر")}
                               </Column>
                             </Grid>
                             {r.issueDescription && <Grid>
@@ -331,7 +369,8 @@ export default function ArrivalStatus() {
                             <div className="recipient-actions">
                               <button type="button" onClick={() => setCallsFor(r.id)} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
                             </div>
-                          </div>
+                            </>}
+                          </ArrivalCostEditor>
                         )}
                       </td>
                     </tr>

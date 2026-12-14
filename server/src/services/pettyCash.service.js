@@ -17,15 +17,20 @@ async function post(db, accountId, amount, details) {
 }
 
 // Call inside the same transaction as the parcel write. A parcel lock serializes retries and edits.
-async function updateExpenses(db, parcelId, data, accountId, userId, include, { required = false } = {}) {
+async function updateExpenses(db, parcelId, data, accountId, userId, include, { required = false, trackUnloadFee = false } = {}) {
   await db.$queryRaw`SELECT id FROM Parcel WHERE id = ${parcelId} FOR UPDATE`;
   const parcel = await db.parcel.findUnique({ where: { id: parcelId } });
   if (!parcel) throw problem("مرسوله پیدا نشد.");
-  for (const [field, label] of Object.entries(fields)) {
-    if (data[field] === undefined || Number(data[field]) === Number(parcel[field])) continue;
-    const value = Number(data[field]);
+  const paidFields = { ...fields, ...(trackUnloadFee ? { unloadFee: "هزینه تخلیه بار" } : {}) };
+  const unloadFee = (percent) => Math.round((percent ?? 0) * (parcel.freightCost ?? 0) / 100);
+  for (const [field, label] of Object.entries(paidFields)) {
+    const derived = field === "unloadFee";
+    const next = derived && data.unloadPercent !== undefined ? unloadFee(data.unloadPercent) : data[field];
+    const previous = derived ? unloadFee(parcel.unloadPercent) : Number(parcel[field]) || 0;
+    if (next === undefined || Number(next) === previous) continue;
+    const value = Number(next);
     if (!Number.isSafeInteger(value) || value < 0) throw problem("مبلغ هزینه را به ریال و به‌صورت عدد صحیح وارد کنید.");
-    const delta = value - (Number(parcel[field]) || 0);
+    const delta = value - previous;
     const source = `PARCEL:${parcelId}:${field}`;
     const details = { source, title: `${label} · ${parcel.receiverName} · ${parcel.trackingCode}`.slice(0, 185), location: parcel.receiverCity?.slice(0, 191), createdByUserId: userId };
     if (delta > 0 && required && accountId == null) throw problem("تنخواه پرداخت‌کننده را انتخاب کنید.");

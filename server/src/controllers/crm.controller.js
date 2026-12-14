@@ -141,8 +141,9 @@ async function detail(req, res) {
         requiresDeliveryReceipt: isPakshomaInvoice(p.invoice), deliveryProofPhotoUrl: p.deliveryProofPhotoUrl,
         carrierFreightCost: p.carrierFreightCost, carrierOtherCosts: p.carrierOtherCosts,
         declaredCarrierFreightCost: p.declaredCarrierFreightCost, carrierCityCost: p.carrierCityCost,
+        freightCost: p.freightCost, unloadCarryToTrip: p.unloadCarryToTrip, unloadOutOfCityExtra: p.unloadOutOfCityExtra,
         unloadPercent: p.unloadPercent, unloadCarryToSite: p.unloadCarryToSite,
-        unloadFee: p.unloadPercent == null ? null : p.unloadPercent / 100 * (p.freightCost ?? 0),
+        unloadFee: p.unloadPercent == null ? null : Math.round(p.unloadPercent / 100 * (p.freightCost ?? 0)),
         unloadTotal: p.unloadPercent == null && p.unloadCarryToSite == null && p.unloadCarryToTrip == null && p.unloadOutOfCityExtra == null ? null :
           (p.unloadPercent ?? 0) / 100 * (p.freightCost ?? 0) + (p.unloadCarryToSite ?? 0) + (p.unloadCarryToTrip ?? 0) + (p.unloadOutOfCityExtra ?? 0),
         ambassadorCost: p.ambassadorCost,
@@ -257,17 +258,34 @@ async function setInfo(req, res) {
   }
 }
 
+const arrivalExpenseFields = [
+  "outOfCityExtraFreightCost", "carrierFreightCost", "carrierOtherCosts", "declaredCarrierFreightCost",
+  "carrierCityCost", "unloadPercent", "unloadCarryToSite", "ambassadorCost",
+];
+
 async function setArrivalExpense(req, res) {
   try {
     const id = Number(req.params.id);
-    const amount = req.body?.outOfCityExtraFreightCost;
-    if (!Number.isSafeInteger(id) || id < 1 || (amount !== null && (!Number.isSafeInteger(amount) || amount < 0))) {
-      return res.status(400).json({ error: "مبلغ هزینه را به ریال و به‌صورت عدد صحیح وارد کنید." });
+    const body = req.body || {};
+    const fields = arrivalExpenseFields.filter((key) => body[key] !== undefined);
+    if (!Number.isSafeInteger(id) || id < 1 || !fields.length || fields.some((key) => {
+      const value = body[key];
+      return value !== null && (key === "unloadPercent"
+        ? !Number.isFinite(value) || value < 0 || value > 100
+        : !Number.isSafeInteger(value) || value < 0);
+    })) return res.status(400).json({ error: "مبلغ را به ریال و درصد را بین صفر و صد وارد کنید." });
+
+    if (req.user.role !== "ADMIN" && fields.some((key) => key !== "outOfCityExtraFreightCost")) {
+      return res.status(403).json({ error: "ویرایش این هزینه‌ها فقط برای مدیر امکان‌پذیر است." });
     }
+    const data = Object.fromEntries(fields.map((key) => [key, body[key]]));
     const parcel = await prisma.$transaction((db) => pettyCash.updateExpenses(
-      db, id, { outOfCityExtraFreightCost: amount }, req.body?.pettyCashAccountId, req.user?.id, undefined, { required: true },
+      db, id, data, body.pettyCashAccountId, req.user.id, undefined, { required: true, trackUnloadFee: true },
     ));
-    res.json({ outOfCityExtraFreightCost: parcel.outOfCityExtraFreightCost });
+    res.json({
+      ...Object.fromEntries(arrivalExpenseFields.map((key) => [key, parcel[key]])),
+      unloadFee: parcel.unloadPercent == null ? null : Math.round(parcel.unloadPercent / 100 * (parcel.freightCost ?? 0)),
+    });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     fail(res, err);
