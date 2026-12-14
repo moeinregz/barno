@@ -4,7 +4,7 @@ import api from "../api/axios";
 import { formatDate } from "../stages";
 
 // «اطلاعات تماس‌های گرفته‌شده» هر گیرنده (معادل فرم CRM/ERM فاکس‌پرو): تماس‌ها، اشکال‌ها، علت و مقصر و خسارت.
-const RESULTS = { ANSWERED: "پاسخگو", NO_ANSWER: "عدم پاسخ", NOT_RECEIVED: "عدم تحویل گیرنده", WRONG_NUMBER: "شماره تماس اشتباهی" };
+const RESULTS = { ANSWERED: "پاسخگو", NO_ANSWER: "عدم پاسخ", NO_ANSWER_2: "عدم پاسخ دوباره", NOT_RECEIVED: "عدم تحویل گیرنده", WRONG_NUMBER: "شماره تماس اشتباهی" };
 const PARTIES = { RECEIVER: "گیرنده", UNLOADER: "تخلیه بار" };
 const CAUSES = { DAMAGED: "خسارت دیده", WRONG_SEND: "ارسال اشتباهی", REGISTRATION: "امور ثبت", DELAY: "تاخیر بار", NO_UNLOAD_RESPONSE: "عدم پاسخگویی تخلیه بار", EXTRA_PAYMENT: "پرداخت اضافی گیرنده", RETURN_TEHRAN: "بازگشت به تهران", MISSING_GOODS: "مفقودی کالا", MISC: "متفرقه" };
 const BLAMES = { SENDER: "فرستنده", CARRIER: "باربری", UNLOADER: "تخلیه بار", BARNO: "بارنو" };
@@ -38,15 +38,6 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
     setBusy(true); setErr("");
     try { await fn(); await load(); } catch (e) { setErr(e.response?.data?.error || "انجام نشد."); } finally { setBusy(false); }
   }
-  async function saveResponse(status) {
-    setBusy(true); setErr("");
-    try {
-      const { data: result } = await api.put(`/operations/parcels/${parcelId}/response`, { status });
-      setData((current) => ({ ...current, parcel: { ...current.parcel, crmResponse: result.status } }));
-    } catch (error) {
-      setErr(error.response?.data?.error || "وضعیت پاسخ ثبت نشد.");
-    } finally { setBusy(false); }
-  }
   const outcomeOf = (c) => Object.keys(OUTCOMES).find((k) => c[k]) || "";
   const setOutcome = (k) => setCall({ ...call, delivered: false, hasReturn: false, hasRefund: false, [k]: true });
   const addCall = async () => {
@@ -78,17 +69,8 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
         </div>
 
         <div className="space-y-5 p-5">
+          {p?.crmResponse === "NO_ANSWER_2" && <p className="text-sm text-danger" role="status">گیرنده در تب امور مشکل‌داران است.</p>}
           {err && <div className="rounded-lg bg-danger/10 p-2 text-sm text-danger">{err}</div>}
-
-          <label className="block max-w-sm">
-            <span className="label">وضعیت پاسخ گیرنده</span>
-            <select className={inp} value={p?.crmResponse || ""} disabled={busy || !p} onChange={(event) => saveResponse(event.target.value)}>
-              <option value="">انتخاب وضعیت</option>
-              <option value="NO_ANSWER">پاسخ نداد</option>
-              <option value="NO_ANSWER_2">پاسخ نداد ۲</option>
-            </select>
-            {p?.crmResponse === "NO_ANSWER_2" && <span className="mt-1 block text-xs text-danger" role="status">گیرنده در تب امور مشکل‌داران قرار گرفت.</span>}
-          </label>
 
           <section>
             <h3 className="mb-2 font-bold text-navy">ثبت تماس جدید</h3>
@@ -96,7 +78,7 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
               <div className="flex gap-4">{Object.entries(PARTIES).map(([k, v]) => (
                 <label key={k} className="flex items-center gap-1.5 text-sm"><input type="radio" checked={call.party === k} onChange={() => setCall({ ...call, party: k })} /> {v}</label>
               ))}</div>
-              <select className={inp} value={call.result} onChange={(e) => setCall({ ...call, result: e.target.value, delivered: false, hasReturn: false, hasRefund: false })}>
+              <select className={inp} aria-label="نتیجه تماس" value={call.result} onChange={(e) => setCall({ ...call, result: e.target.value, delivered: false, hasReturn: false, hasRefund: false })}>
                 {Object.entries(RESULTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
               <textarea className={`${inp} sm:col-span-2`} rows={2} placeholder="متن تماس (اجباری)" value={call.text} onChange={(e) => setCall({ ...call, text: e.target.value })} />

@@ -28,6 +28,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [items, setItems] = useState([]);
+  const [receipts, setReceipts] = useState([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
@@ -89,6 +90,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
             page,
             pageSize,
             sort: showRegistered ? "warehouseExitAt" : sortBy,
+            grouped: showRegistered ? "1" : undefined,
             search: search || undefined,
             city: city || undefined,
             carrierName: carrierName || undefined,
@@ -96,7 +98,8 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
           },
         });
         if (sequence !== loadSequence.current) return;
-        setItems(data.items.filter((item) => Boolean(item.warehouseExitAt || item.warehouseExitDriver || item.warehouseExitMode) === showRegistered));
+        if (showRegistered) setReceipts(data.receipts);
+        else setItems(data.items.filter((item) => !(item.warehouseExitAt || item.warehouseExitDriver || item.warehouseExitMode)));
         setTotal(data.total);
         setTotalPages(data.totalPages || 1);
       } catch (error) {
@@ -265,7 +268,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
 
         {loading ? (
           <p className="text-ink-soft text-sm">در حال بارگذاری...</p>
-        ) : (
+        ) : showRegistered ? <ExitReceiptGroups receipts={receipts} /> : (
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="border-b-2 border-navy text-right">
@@ -347,7 +350,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
         {!loading && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm print:hidden">
             <p className="text-ink-soft">
-              {total.toLocaleString("en-US")} مرسوله · صفحه {page.toLocaleString("en-US")} از {totalPages.toLocaleString("en-US")}
+              {total.toLocaleString("en-US")} {showRegistered ? "رسید" : "مرسوله"} · صفحه {page.toLocaleString("en-US")} از {totalPages.toLocaleString("en-US")}
             </p>
             <div className="flex items-center gap-2">
               <select className="input !w-auto !py-1.5 text-xs" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
@@ -379,4 +382,29 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
       )}
     </Layout>
   );
+}
+
+const exitTime = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran" });
+function ExitReceiptGroups({ receipts }) {
+  if (!receipts.length) return <p className="py-6 text-center text-sm text-ink-soft">رسید ثبت‌شده‌ای با این فیلتر پیدا نشد.</p>;
+  return <div className="space-y-2">
+    {receipts.map((receipt) => (
+      <details key={receipt.id} className="rounded-lg border border-line-strong">
+        <summary className="cursor-pointer rounded-lg bg-accent-soft px-3 py-2 text-sm text-navy">
+          <span className="ms-2 inline-flex flex-wrap gap-x-4 gap-y-1">
+            <strong>{receipt.driver || "راننده ثبت نشده"}</strong>
+            <span>{receipt.mode === "DIRECT" ? "مستقیم به مقصد" : receipt.mode === "CARRIER" ? "انتقال به باربری" : "مسیر ثبت نشده"}</span>
+            {receipt.date && <span>{formatDate(receipt.date)} · {exitTime.format(new Date(receipt.date))}</span>}
+            <span>{receipt.items.length.toLocaleString("fa-IR")} گیرنده</span>
+          </span>
+        </summary>
+        <div className="overflow-x-auto">
+          <table className="table-modern w-full text-sm">
+            <thead><tr>{["گیرنده", "فاکتور", "رهگیری", "فرستنده", "مقصد", "باربری"].map((title) => <th key={title}>{title}</th>)}</tr></thead>
+            <tbody>{receipt.items.map((row) => <tr key={row.id}><td>{row.receiver}</td><td>{row.invoiceNumber}</td><td>{row.tracking}</td><td>{row.sender}</td><td>{row.city}</td><td>{row.carrier}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </details>
+    ))}
+  </div>;
 }

@@ -1,3 +1,4 @@
+const { randomUUID } = require("node:crypto");
 const router = require("express").Router();
 const prisma = require("../config/prisma");
 const { verifyToken, requireRole } = require("../middleware/auth");
@@ -63,6 +64,7 @@ router.post("/warehouse-exits", staff, run(async (req, res) => {
       ids.some((id) => !Number.isSafeInteger(id) || id < 1)) throw problem("نام ماشین یا راننده، نوع مسیر و گیرنده‌ها را مشخص کنید.");
   const parcelIds = [...new Set(ids)].sort((a, b) => a - b);
   const now = new Date();
+  const warehouseExitBatch = randomUUID();
   await prisma.$transaction(async (db) => {
     for (const id of parcelIds) {
       await db.$queryRaw`SELECT id FROM Parcel WHERE id = ${id} FOR UPDATE`;
@@ -74,7 +76,7 @@ router.post("/warehouse-exits", staff, run(async (req, res) => {
       if (mode === "DIRECT" && parcel.foxproRowId != null && req.user.role !== "ADMIN") {
         throw problem("ارسال مستقیم مرسولهٔ فاکس‌پرو باید توسط مدیر ثبت شود.");
       }
-      const data = { warehouseExitAt: now, warehouseExitDriver: driver, warehouseExitMode: mode };
+      const data = { warehouseExitAt: now, warehouseExitBatch, warehouseExitDriver: driver, warehouseExitMode: mode };
       if (mode === "DIRECT") {
         data.isSend = true;
         data.dispatchDate = now;

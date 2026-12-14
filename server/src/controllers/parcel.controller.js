@@ -98,14 +98,14 @@ async function getParcel(req, res) {
 
 const DATE_FIELDS = ["promisedDeliveryDate", "dispatchDate", "actualDeliveryDate", "arrivedDate"];
 const NUMBER_FIELDS = [
-  "waitingCost",
+  "waitingCost", "ambassadorCost",
   "goodsQuantity", "goodsValue", "freightCost", "insuranceCost", "otherCosts", "declaredCityCost", "agreedFreightCost", "agreedCityCost",
   "extraFreightCost", "outOfCityExtraFreightCost", "vatCost", "loadingCost", "discount", "damageCost",
   "carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost",
   "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra", "postInsuranceCost", "postFreightCost",
 ];
 const EDITABLE_FIELDS = [
-  "waitingCost", "waitingNote", "arrivedDate",
+  "waitingCost", "ambassadorCost", "waitingNote", "arrivedDate",
   "receiverName", "receiverPhone", "receiverCity", "receiverAddress",
   "content", "goodsQuantity", "goodsValue", "items",
   "paymentMethod", "deliveryMethod", "destinationHub",
@@ -486,6 +486,40 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
   else if (sort === "senderName") orderBy = [{ invoice: { senderName: "asc" } }, { id: "desc" }];
 
   const finalWhere = where.AND.length ? where : {};
+  if (exitFilter === "registered" && req.user.role !== "COMPANY" && req.query.grouped === "1") {
+    const isDated = { warehouseExitAt: { not: null } };
+    const [dated, undated] = await Promise.all([
+      prisma.parcel.groupBy({
+        by: ["warehouseExitBatch", "warehouseExitAt", "warehouseExitDriver", "warehouseExitMode"],
+        where: { AND: [finalWhere, isDated] },
+        orderBy: [{ warehouseExitAt: "desc" }, { warehouseExitBatch: "desc" }, { warehouseExitDriver: "asc" }, { warehouseExitMode: "asc" }],
+      }),
+      prisma.parcel.findMany({ where: { AND: [finalWhere, { warehouseExitAt: null }] }, select: { id: true }, orderBy: { id: "desc" } }),
+    ]);
+    const groups = [...dated, ...undated];
+    const visible = groups.slice((page - 1) * pageSize, page * pageSize);
+    const groupFilter = ({ id, warehouseExitBatch, warehouseExitAt, warehouseExitDriver, warehouseExitMode }) =>
+      id ? { id } : warehouseExitBatch ? { warehouseExitBatch } : { warehouseExitBatch: null, warehouseExitAt, warehouseExitDriver, warehouseExitMode };
+    const rows = visible.length ? await prisma.parcel.findMany({
+      where: { OR: visible.map(groupFilter) }, orderBy: { id: "asc" },
+      include: { invoice: { select: { invoiceNumber: true, senderName: true } } },
+    }) : [];
+    const keyOf = (item) => item.warehouseExitBatch || (item.warehouseExitAt
+      ? JSON.stringify([item.warehouseExitAt, item.warehouseExitDriver, item.warehouseExitMode]) : String(item.id));
+    const byGroup = new Map(visible.map((group) => [keyOf(group), []]));
+    for (const row of rows) byGroup.get(keyOf(row))?.push(row);
+    const receipts = [...byGroup].filter(([, items]) => items.length).map(([id, items]) => {
+      const first = items[0];
+      return {
+        id, driver: first.warehouseExitDriver, mode: first.warehouseExitMode, date: first.warehouseExitAt,
+        items: items.map((item) => ({
+          id: item.id, invoiceNumber: item.invoice?.invoiceNumber, sender: item.invoice?.senderName,
+          receiver: item.receiverName, city: item.receiverCity, tracking: item.trackingCode, carrier: item.carrierName,
+        })),
+      };
+    });
+    return res.json({ receipts, total: groups.length, page, pageSize, totalPages: Math.ceil(groups.length / pageSize) });
+  }
   const [parcels, total] = await Promise.all([
     prisma.parcel.findMany({
       where: finalWhere,
