@@ -326,19 +326,98 @@ async function assignCarrierPeople(db, sheetRows) {
   return result;
 }
 
-async function importOperatorNames(names, cityPeople, carrierRows) {
+const contactFields = {
+  mobile: "موبایل", phone: "تلفن", cardNumber: "شماره کارت", sheba: "شماره شبا",
+};
+
+function operatorPhone(value) {
+  const clean = enDigits(value).replace(/[\s()–—-]/g, "");
+  const local = clean.replace(/^(?:\+98|0098|98)(?=\d{10}$)/, "");
+  const phone = /^[1-9]\d{9}$/.test(local) ? `0${local}` : local;
+  return /^0[1-9]\d{9}$/.test(phone) ? phone : null;
+}
+
+function operatorContacts(row, columns, warnings) {
+  const read = (column) => column ? cellText(row.getCell(column)) : null;
+  const warn = (message) => { if (warnings.length < 50) warnings.push({ row: row.number, message }); };
+  const phones = new Set();
+  for (const column of columns.phones) {
+    const raw = read(column);
+    if (!raw) continue;
+    const phone = operatorPhone(raw);
+    if (phone) phones.add(phone);
+    else warn("فرمت شماره تماس قابل ثبت نیست.");
+  }
+  const mobile = [...phones].find((phone) => phone.startsWith("09"));
+  const phone = [...phones].find((value) => !value.startsWith("09")) || [...phones].find((value) => value !== mobile);
+
+  const rawCard = read(columns.card);
+  const card = enDigits(rawCard).replace(/[\s–—-]/g, "");
+  // Excel numeric cells can lose precision before import. The workbook stores cards as text.
+  const cardValue = columns.card ? row.getCell(columns.card).value : null;
+  const numericCard = typeof cardValue === "number" || typeof cardValue?.result === "number";
+  const cardNumber = !numericCard && /^\d{16}$/.test(card) ? card : null;
+  if (rawCard && !cardNumber) warn("شماره کارت باید به‌صورت متن ۱۶ رقمی ذخیره شده باشد.");
+
+  const rawSheba = read(columns.sheba);
+  const iban = enDigits(rawSheba).toUpperCase().replace(/[\s–—-]/g, "").replace(/^IR/, "");
+  const sheba = /^\d{24}$/.test(iban) ? `IR${iban}` : null;
+  if (rawSheba && !sheba) warn("فرمت شماره شبا قابل ثبت نیست.");
+  return { mobile, phone, cardNumber, sheba };
+}
+
+async function importOperatorNames(names, cityPeople, carrierRows, warnings) {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await prisma.$transaction(async (db) => {
-        const people = await db.basePerson.findMany({ select: { name: true } });
-        const existing = new Set(people.map(({ name }) => normalizePersonName(name)));
-        const newPeople = [...names].filter(([key]) => !existing.has(key))
-          .map(([, name]) => ({ name, role: "متصدی تهران" }));
+        const people = await db.basePerson.findMany({
+          select: { id: true, name: true, mobile: true, phone: true, cardNumber: true, sheba: true },
+        });
+        const existing = new Map();
+        for (const person of people) {
+          const key = normalizePersonName(person.name);
+          existing.set(key, existing.has(key) ? null : person);
+        }
+        const newPeople = [];
+        const errors = [...warnings];
+        let peopleUpdated = 0;
+        const report = (row, message) => { if (errors.length < 50) errors.push({ row, message }); };
+        for (const [key, record] of names) {
+          const changes = {};
+          const person = existing.get(key);
+          if (existing.has(key) && !person) {
+            report(record.row, "چند شخص با این نام ثبت شده‌اند.");
+            continue;
+          }
+          for (const [field, label] of Object.entries(contactFields)) {
+            const values = record.details[field];
+            if (values.size > 1) {
+              report(record.row, `برای «${label}» چند مقدار وجود دارد.`);
+              continue;
+            }
+            const [value] = values;
+            if (!value) continue;
+            if (!String(person?.[field] ?? "").trim()) changes[field] = value;
+            else {
+              const saved = field === "mobile" || field === "phone" ? operatorPhone(person[field]) :
+                enDigits(person[field]).toUpperCase().replace(/[\s–—-]/g, "");
+              if (saved !== value) report(record.row, `«${label}» با مقدار ثبت‌شده تفاوت دارد.`);
+            }
+          }
+          if (!person) newPeople.push({ name: record.name, role: "متصدی تهران", ...changes });
+          else if (Object.keys(changes).length) {
+            await db.basePerson.update({ where: { id: person.id }, data: changes });
+            peopleUpdated += 1;
+          }
+        }
         if (newPeople.length) await db.basePerson.createMany({ data: newPeople });
         const warehouses = cityPeople ? await assignWarehousePeople(db, cityPeople) : undefined;
         const carriers = carrierRows ? await assignCarrierPeople(db, carrierRows) : undefined;
-        return { created: newPeople.length, updated: carriers?.assigned || 0, skipped: names.size - newPeople.length, errors: carriers?.errors || [], warehouses, carriers };
-      }, { isolationLevel: "Serializable" });
+        return {
+          created: newPeople.length, updated: peopleUpdated, skipped: names.size - newPeople.length - peopleUpdated,
+          errors: [...errors, ...(carriers?.errors || [])].slice(0, 50), warehouses, carriers,
+        };
+      }, { isolationLevel: "Serializable", timeout: 30000 });
     } catch (err) {
       if (err?.code !== "P2034" || attempt >= 2) throw err;
     }
@@ -359,6 +438,7 @@ async function importExcel(req, res) {
       const assignWarehouses = req.query?.assignWarehouses === "1";
       const assignCarriers = req.query?.assignCarriers === "1";
       const carrierRows = [];
+      const warnings = [];
       let foundColumn = false;
       let foundCity = false;
       for (const sheet of wb.worksheets) {
@@ -367,6 +447,7 @@ async function importExcel(req, res) {
         let cityCodeColumn = 0;
         let carrierCodeColumn = 0;
         let carrierNameColumn = 0;
+        const operatorColumns = { phones: [], card: 0, sheba: 0 };
         sheet.eachRow((row) => {
           if (!operatorColumn) {
             row.eachCell((cell, column) => {
@@ -380,13 +461,28 @@ async function importExcel(req, res) {
                 foundColumn = true;
               }
             });
+            if (operatorColumn) {
+              let reachedNextOperator = false;
+              row.eachCell((cell, column) => {
+                if (column <= operatorColumn || reachedNextOperator) return;
+                const title = normHead(cellText(cell));
+                if (title.includes("متصدی")) { reachedNextOperator = true; return; }
+                if (title.startsWith("شماره تماس")) operatorColumns.phones.push(column);
+                if (/^(شماره|شمارت) کارت/.test(title)) operatorColumns.card = column;
+                if (title === "شماره شبا") operatorColumns.sheba = column;
+              });
+            }
             foundCity ||= Boolean(operatorColumn && cityColumn);
             return;
           }
           const name = cellText(row.getCell(operatorColumn));
           if (!name || /^[-–—]+$/.test(name) || headers.has(normHead(name))) return;
           const key = normalizePersonName(name);
-          if (!names.has(key)) names.set(key, name);
+          if (!names.has(key)) names.set(key, { name, row: row.number, details: Object.fromEntries(Object.keys(contactFields).map((field) => [field, new Set()])) });
+          const details = names.get(key).details;
+          for (const [field, value] of Object.entries(operatorContacts(row, operatorColumns, warnings))) {
+            if (value) details[field].add(value);
+          }
           if (assignCarriers && cityColumn) {
             const read = (column) => column ? cellText(row.getCell(column)) || "" : "";
             carrierRows.push({
@@ -405,7 +501,7 @@ async function importExcel(req, res) {
         });
       }
       if ((assignWarehouses || assignCarriers) && !foundCity) return res.status(400).json({ error: "ستون‌های نام شهر و متصدی تهران در یک برگه پیدا نشدند." });
-      if (foundColumn) return res.json(await importOperatorNames(names, assignWarehouses ? cityPeople : null, assignCarriers ? carrierRows : null));
+      if (foundColumn) return res.json(await importOperatorNames(names, assignWarehouses ? cityPeople : null, assignCarriers ? carrierRows : null, warnings));
     }
     const ws = wb.worksheets[0];
     if (!ws || ws.rowCount < 2) return res.status(400).json({ error: "فایل خالی است یا ردیف داده ندارد." });
