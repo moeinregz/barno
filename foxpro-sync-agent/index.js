@@ -922,7 +922,24 @@ async function fixSenders(apply) {
   }
 }
 
+async function exportCarrierDirectory(filename) {
+  const pool = await sql.connect(sqlConfig);
+  try {
+    const { recordset } = await pool.request().query("SELECT [Code], [Name] FROM [Barbary] ORDER BY [Code]");
+    const carriers = recordset.map((row) => ({ code: String(row.Code ?? "").trim(), name: String(row.Name ?? "").trim() }));
+    fs.writeFileSync(filename, JSON.stringify(carriers, null, 2), { flag: "wx" });
+    log(`Barbary: ${carriers.length} rows → ${filename}`);
+  } finally {
+    await pool.close();
+  }
+}
+
 async function main() {
+  const exportIndex = process.argv.indexOf("--export-carriers");
+  if (exportIndex !== -1) {
+    await exportCarrierDirectory(process.argv[exportIndex + 1] || "barbary.json");
+    return;
+  }
   if (process.argv.includes("--fix-senders")) {
     await fixSenders(process.argv.includes("--apply"));
     process.exit(0);

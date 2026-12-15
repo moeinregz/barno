@@ -1,3 +1,4 @@
+const { carrierDirectory, unloadingDirectory, warehouseLabel, warehouseKey } = require("../services/partyDirectory.service");
 const { withDamageDetails } = require("../services/damageDetails.service");
 const prisma = require("../config/prisma");
 const { invoiceTotals } = require("../utils/invoiceTotals");
@@ -73,37 +74,21 @@ async function customerRows(from, to) {
 }
 
 async function carrierLikeRows(kind, from, to) {
-  const [ledger, cities, unloadings] = await Promise.all([
+  const [ledger, cities, accounts] = await Promise.all([
     ledgerByParty(kind, from, to),
     prisma.baseCity.findMany(),
-    prisma.baseUnloading.findMany({ orderBy: { id: "asc" }, include: { person: { select: { name: true } } } }),
+    kind === "CARRIER" ? carrierDirectory(prisma) : unloadingDirectory(prisma),
   ]);
   const cityCode = new Map(cities.map((c) => [c.name.trim(), c.code]));
-  let base;
-  if (kind === "CARRIER") {
-    const list = await prisma.baseCarrier.findMany({ orderBy: { code: "asc" }, include: { person: { select: { name: true } } } });
-    const normalizeName = (name) => trim(name).replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/\s+/g, " ");
-    const operators = new Map();
-    for (const unloading of unloadings) {
-      const name = normalizeName(unloading.originCarrier);
-      const operator = normalizeName(unloading.tehranOperatorName);
-      if (!name || !operator) continue;
-      if (!operators.has(name)) operators.set(name, new Set());
-      operators.get(name).add(operator);
-    }
-    base = list.map((c) => {
-      const people = operators.get(normalizeName(c.name));
-      return {
-        key: `k:${c.id}`, code: c.code, name: c.name, cityName: c.cityName, cityCode: cityCode.get(c.cityName.trim()) || "—",
-        personName: c.person?.name || (people?.size === 1 ? [...people][0] : null),
-      };
-    });
-  } else {
-    base = unloadings.map((u) => ({
-      key: `u:${u.id}`, code: String(u.id), name: u.unloadCarrierName || u.originCarrier, unloadName: u.unloadName,
-      personName: u.person?.name || trim(u.unloadOperatorName) || null, cityName: u.destCity, cityCode: cityCode.get(u.destCity.trim()) || "—",
+  const base = kind === "CARRIER"
+    ? accounts.map((c) => ({
+      key: `k:${c.id}`, code: c.code, name: c.name, cityName: c.cityName,
+      cityCode: cityCode.get(c.cityName.trim()) || "—", personName: c.person?.name || null,
+    }))
+    : accounts.map((u) => ({
+      key: warehouseKey(u), code: String(u.id), name: warehouseLabel(u), unloadName: u.city,
+      cityName: warehouseLabel(u), cityCode: cityCode.get(warehouseLabel(u)) || "—", personName: u.person?.name || null,
     }));
-  }
   const known = new Set(base.map((row) => row.key));
   for (const [key, entry] of ledger) {
     if (!known.has(key)) base.push({ key, code: "—", name: entry.partyName, cityName: "—", cityCode: "—" });
@@ -190,9 +175,9 @@ async function parties(req, res) {
   if (kind === "CUSTOMER") {
     for (const c of await prisma.baseCustomer.findMany({ orderBy: { code: "asc" } })) out.push({ key: `c:${c.id}`, code: c.code, name: c.name });
   } else if (kind === "CARRIER") {
-    for (const c of await prisma.baseCarrier.findMany({ orderBy: { code: "asc" } })) out.push({ key: `k:${c.id}`, code: c.code, name: `${c.name} - ${c.cityName}` });
+    for (const c of await carrierDirectory(prisma)) out.push({ key: `k:${c.id}`, code: c.code, name: c.name });
   } else {
-    for (const u of await prisma.baseUnloading.findMany({ orderBy: { id: "asc" }, include: { person: { select: { name: true } } } })) out.push({ key: `u:${u.id}`, code: String(u.id), name: `${u.unloadName} - ${u.destCity}` });
+    for (const u of await unloadingDirectory(prisma)) out.push({ key: warehouseKey(u), code: String(u.id), name: warehouseLabel(u) });
   }
   res.json({ parties: out });
 }
