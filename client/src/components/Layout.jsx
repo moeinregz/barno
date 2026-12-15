@@ -81,6 +81,7 @@ export default function Layout({ children, wide }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [parcelReminder, setParcelReminder] = useState(null);
   const isAdmin = user?.role === "ADMIN";
   const isEmployee = user?.role === "EMPLOYEE";
   const isCompany = user?.role === "COMPANY";
@@ -163,6 +164,14 @@ export default function Layout({ children, wide }) {
   useLiveRefresh(["invoices", "parcels", "fund"], refreshStaffCounts);
   useLiveRefresh(["notifications", "tickets"], refreshNotifications);
   useSocketEvent("ticket:new", alarmForUnansweredTickets);
+  useSocketEvent("notification:new", (notification) => {
+    if (notification.kind === "PARCEL_REMINDER") setParcelReminder(notification);
+  });
+  useEffect(() => {
+    if (!parcelReminder) return;
+    const timeout = setTimeout(() => setParcelReminder(null), 12000);
+    return () => clearTimeout(timeout);
+  }, [parcelReminder]);
 
   // پشتیبان (اگر اتصال سوکت به هر دلیل برقرار نبود): چک دوره‌ای قبلی.
   useEffect(() => {
@@ -534,7 +543,16 @@ export default function Layout({ children, wide }) {
             خروج
           </button>
         </header>
-        <main className="w-full max-w-none p-3 md:px-5 md:py-4">{children}</main>
+        <main className="w-full max-w-none p-3 md:px-5 md:py-4">{parcelReminder && <aside className="fixed bottom-4 end-4 z-[70] m-2 max-w-sm rounded-xl border border-accent bg-white p-3 text-navy shadow-card" role="status">
+          <div className="flex gap-2">
+            <button type="button" className="flex-1 text-start" onClick={() => { navigate(parcelReminder.link); setParcelReminder(null); }}>
+              <span className="block text-sm font-bold">{parcelReminder.title}</span>
+              <span className="text-xs text-teal">باز کردن جزئیات گیرنده</span>
+            </button>
+            <button type="button" aria-label="بستن یادآوری" className="px-2 text-lg" onClick={() => setParcelReminder(null)}>×</button>
+          </div>
+        </aside>}
+        {children}</main>
       </div>
     </div>
   );

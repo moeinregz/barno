@@ -1,3 +1,4 @@
+import RecipientReminder from "../components/RecipientReminder";
 import RecipientTickets from "../components/RecipientTickets";
 import { Link, useSearchParams } from "react-router-dom";
 import ProblemCases from "./ProblemCases";
@@ -28,6 +29,7 @@ const inp = "input";
 
 export default function CrmErm() {
   const [params] = useSearchParams();
+  const focusId = Number(params.get("recipient")) || null;
   const showingProblems = params.get("tab") === "problems";
   const tabClass = (active) => `rounded-lg px-3 py-2 text-sm font-bold ${active ? "bg-navy text-white" : "text-navy hover:bg-accent-soft"}`;
 
@@ -38,12 +40,12 @@ export default function CrmErm() {
         <Link to="/crm" aria-current={!showingProblems ? "page" : undefined} className={tabClass(!showingProblems)}>پیگیری گیرنده‌ها</Link>
         <Link to="/crm?tab=problems" aria-current={showingProblems ? "page" : undefined} className={tabClass(showingProblems)}>امور مشکل‌داران</Link>
       </nav>
-      {showingProblems ? <ProblemCases /> : <RecipientTracking />}
+      {showingProblems ? <ProblemCases /> : <RecipientTracking key={focusId || "all"} focusId={focusId} />}
     </Layout>
   );
 }
 
-function RecipientTracking() {
+function RecipientTracking({ focusId }) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [f, setF] = useState(EMPTY);
@@ -52,7 +54,7 @@ function RecipientTracking() {
   const [data, setData] = useState({ rows: [], total: 0, pageSize: 50 });
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
-  const [openId, setOpenId] = useState(null);   // گیرنده‌ای که کشوی اطلاعاتش زیر ردیف باز است
+  const [openId, setOpenId] = useState(focusId);   // گیرنده‌ای که کشوی اطلاعاتش زیر ردیف باز است
   const [details, setDetails] = useState({});   // id -> جزئیات
   const [callsFor, setCallsFor] = useState(null);
   const [unlock, setUnlock] = useState(false);
@@ -68,16 +70,18 @@ function RecipientTracking() {
     setErr("");
     try {
       const params = Object.fromEntries(Object.entries(applied).filter(([, v]) => v !== ""));
-      const { data: d } = await api.get("/crm/parcels", { params: { ...params, page, pageSize: 50 } });
+      const { data: d } = await api.get("/crm/parcels", { params: { ...params, ...(focusId ? { recipient: focusId } : {}), page, pageSize: 50 } });
       setData(d);
     } catch (e) { setErr(e.response?.data?.error || "بارگذاری نشد."); }
     finally { setLoading(false); }
-  }, [applied, page]);
+  }, [applied, page, focusId]);
   useEffect(() => { load(); }, [load]);
 
   const loadDetail = useCallback(async (id) => {
     try { const { data: d } = await api.get(`/crm/parcels/${id}`); setDetails((m) => ({ ...m, [id]: d.parcel })); } catch { /* ignore */ }
   }, []);
+
+  useEffect(() => { if (focusId) loadDetail(focusId); }, [focusId, loadDetail]);
 
   // یک کلیک = باز/بسته‌کردن کشو (با کمی تاخیر تا دو کلیک با یک کلیک قاطی نشود)؛ دو کلیک = پنجره‌ی تماس‌ها
   const rowClick = (id) => {
@@ -132,6 +136,7 @@ function RecipientTracking() {
         <span className="text-xs font-bold text-navy">{data.total} گیرنده</span>
       </div>
 
+      {focusId && <Link className="mb-2 inline-block text-sm text-teal underline" to="/crm">بازگشت به همهٔ گیرنده‌ها</Link>}
       <form onSubmit={search} className="card compact mb-2 p-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-1 text-[11px] font-bold text-ink-soft">از<JalaliDateInput value={f.from} onChange={(v) => set("from", v)} /></div>
@@ -340,6 +345,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
         </Column>
         <Column>
           <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={row.id} /></Cell>
+          <Cell label="یادآوری"><RecipientReminder key={row.id} parcelId={row.id} /></Cell>
         </Column>
         <Column>
           <Cell label="کالا">{items}</Cell>

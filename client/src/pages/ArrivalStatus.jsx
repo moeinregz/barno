@@ -1,3 +1,4 @@
+import RecipientReminder from "../components/RecipientReminder";
 import RecipientTickets from "../components/RecipientTickets";
 import MoneyInput from "../components/MoneyInput";
 import { usePettyCashPicker } from "../components/PettyCashPicker";
@@ -356,6 +357,7 @@ export default function ArrivalStatus() {
                               </Column>
                               <Column>
                                 <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={r.id} /></Cell>
+                                <Cell label="یادآوری"><RecipientReminder key={r.id} parcelId={r.id} /></Cell>
                               </Column>
                               <Column>
                                 <Cell label="کالا">{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>

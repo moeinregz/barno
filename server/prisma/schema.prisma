@@ -38,6 +38,7 @@ model User {
 
   passwordResetOtps PasswordResetOtp[]
   ticketReminders   TicketReminder[]
+  parcelReminders   ParcelReminder[]
   notifications     Notification[]
 }
 
@@ -329,6 +330,8 @@ model Parcel {
   warehouseExitDriver String?
   warehouseExitMode   String? @db.VarChar(12)
 
+  reminders ParcelReminder[]
+
   id           Int    @id @default(autoincrement())
   trackingCode String @unique
   bijakNumber  String? // شماره بیجک این مرسوله
@@ -578,8 +581,20 @@ model TicketReminder {
   @@index([sent, remindAt])
 }
 
-// نوتیفیکیشن‌های داخل پنل (فعلاً فقط برای یادآوری تیکت استفاده می‌شود، ولی
-// کلی نوشته شده که بعداً برای چیزهای دیگر هم قابل استفاده باشد).
+model ParcelReminder {
+  userId         Int
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parcelId       Int
+  parcel         Parcel   @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  intervalMinutes Int
+  nextAt         DateTime
+
+  @@id([userId, parcelId])
+  @@index([nextAt])
+  @@index([parcelId])
+}
+
+// اعلان‌های داخل پنل برای یادآوری تیکت و پیگیری گیرنده.
 model Notification {
   id        Int      @id @default(autoincrement())
   userId    Int
