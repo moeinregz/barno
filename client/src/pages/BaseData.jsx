@@ -45,6 +45,9 @@ const isNum = (f) => f.type === "int" || f.type === "float";
 const empty = (v) => v === null || v === undefined || v === "";
 
 function Cell({ field, row, people = [] }) {
+  if (field.personRef && row.cityOperators?.length) {
+    return <span className="whitespace-nowrap">{row.cityOperators.length} شهر دارای متصدی</span>;
+  }
   const v = row[field.key];
   if (empty(v)) return <span className="text-ink-soft/50">—</span>;
   if (field.personRef) return people.find((p) => p.id === v)?.name || "—";
@@ -124,13 +127,26 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                       <div key={f.key} className={`rounded-xl bg-bg/70 px-3 py-2 ${f.type === "longtext" ? "sm:col-span-2" : ""}`}>
                         <dt className="text-[11px] font-bold text-ink-soft">{f.label}</dt>
                         <dd className="mt-0.5 text-sm font-bold text-navy whitespace-pre-wrap break-words">
-                          {empty(row[f.key]) ? <span className="text-ink-soft/50">—</span> : f.type === "longtext" ? row[f.key] : <Cell field={f} row={row} people={people} />}
+                          {empty(row[f.key]) ? <span className="text-ink-soft/50">—</span> : f.type === "longtext" ? row[f.key] : <Cell field={f} row={{ ...row, cityOperators: undefined }} people={people} />}
                         </dd>
                       </div>
                     ))}
                   </dl>
                 </section>
               ))}
+              {row.cityOperators?.length > 0 && (
+                <section className="rounded-2xl border border-line bg-white p-4">
+                  <h3 className="mb-2 text-sm font-extrabold text-navy">متصدیان به تفکیک شهر</h3>
+                  <dl className="divide-y divide-line text-sm">
+                    {row.cityOperators.map((entry) => (
+                      <div key={entry.code} className="grid grid-cols-2 gap-3 py-2">
+                        <dt>{entry.cityName}</dt>
+                        <dd className="font-bold text-navy">{people.find((person) => person.id === entry.personId)?.name || "—"}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
               {err && <p className="text-sm text-danger">{err}</p>}
               {row?.readOnly ? <p className="text-xs text-ink-soft">این تماس از صفحه‌ی CRM / ERM ثبت شده و فقط از همان‌جا قابل ویرایش است.</p> : (
               <div className="flex justify-between gap-2 pt-1">
@@ -442,7 +458,7 @@ export default function BaseData({ fixedTable = null }) {
               برای اتصال اشخاص به باربری‌ها، از دکمهٔ «تطبیق متصدیان تهران از اکسل» استفاده کنید.
             </p>}
             {importResult.carriers && <p className="mt-3 text-sm text-navy">
-              {importResult.carriers.assigned} باربری متصل شد، {importResult.carriers.alreadyAssigned} مورد از قبل متصل،
+              {importResult.carriers.assigned} اتصال باربری و شهر ثبت شد، {importResult.carriers.alreadyAssigned} مورد از قبل متصل،
               {" "}{importResult.carriers.ambiguous} ردیف نیازمند بررسی و {importResult.carriers.unmatched} ردیف بدون تطبیق
             </p>}
             {importResult.errors?.length > 0 && (

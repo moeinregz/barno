@@ -1,3 +1,4 @@
+const { createHash } = require("node:crypto");
 const { officialCarrier } = require("../services/partyDirectory.service");
 const prisma = require("../config/prisma");
 const { TABLES } = require("../data/baseTables");
@@ -93,6 +94,16 @@ async function list(req, res) {
     }
     if (and.length) where.AND = and;
     let rows = await prisma[t.model].findMany({ where, orderBy: t.orderBy, take: 2000 });
+    if (req.params.table === "carriers" && rows.length) {
+      const byCode = new Map(rows.map((row) => [row.code, []]));
+      const local = await prisma.baseCarrier.findMany({
+        where: { OR: rows.map((row) => ({ code: { startsWith: `${row.code}-city-` } })), personId: { not: null } },
+        orderBy: { cityName: "asc" },
+        select: { code: true, cityName: true, personId: true },
+      });
+      for (const entry of local) byCode.get(entry.code.split("-city-")[0])?.push(entry);
+      rows = rows.map((row) => ({ ...row, cityOperators: byCode.get(row.code) }));
+    }
     if (req.params.table === "callReports") rows = await withParcelCalls(rows, q, req.query.result);
     res.json({ rows });
   } catch (err) { fail(res, err); }
@@ -275,7 +286,7 @@ const carrierCode = (value) => enDigits(value).replace(/\s/g, "");
 
 async function assignCarrierPeople(db, sheetRows) {
   const [carriers, people] = await Promise.all([
-    db.baseCarrier.findMany({ where: officialCarrier, select: { id: true, code: true, personId: true } }),
+    db.baseCarrier.findMany({ where: officialCarrier, select: { id: true, code: true, name: true, personId: true } }),
     db.basePerson.findMany({ where: { OR: [{ role: null }, { role: { not: "متصدی تخلیه بار" } }] }, select: { id: true, name: true } }),
   ]);
   const idsByName = new Map();
@@ -300,21 +311,39 @@ async function assignCarrierPeople(db, sheetRows) {
       report([row], row.carrierCode ? `کد باربری ${row.carrierCode} در فهرست باربری‌ها پیدا نشد.` : "کد باربری خالی است.");
       continue;
     }
-    if (!matches.has(carrier.id)) matches.set(carrier.id, { carrier, rows: [] });
-    matches.get(carrier.id).rows.push(row);
-  }
-
-  for (const { carrier, rows } of matches.values()) {
-    const names = new Set(rows.map((row) => row.person));
-    const id = names.size === 1 ? idsByName.get(rows[0].person) : null;
-    if (!id || (carrier.personId != null && carrier.personId !== id)) {
-      result.ambiguous += rows.length;
-      report(rows, !id ? "برای این کد باربری چند متصدی در اکسل ثبت شده یا نام شخص یکتا نیست." : "برای این باربری قبلاً شخص دیگری ثبت شده است.");
+    if (!row.city) {
+      result.unmatched += 1;
+      report([row], "نام شهر خالی است.");
       continue;
     }
-    if (carrier.personId === id) { result.alreadyAssigned += 1; continue; }
-    const changed = await db.baseCarrier.updateMany({ where: { id: carrier.id, personId: null }, data: { personId: id } });
-    result.assigned += changed.count;
+    const [city, province = ""] = row.city.split(/\s*[-–—]\s*/, 2);
+    const cityHash = createHash("sha256").update(cityKey(city, province)).digest("hex").slice(0, 24);
+    const code = `${carrier.code}-city-${cityHash}`;
+    if (!matches.has(code)) matches.set(code, { carrier, city: row.city, rows: [] });
+    matches.get(code).rows.push(row);
+  }
+
+  const existing = new Map((await db.baseCarrier.findMany({
+    where: { code: { in: [...matches.keys()] } },
+    select: { id: true, code: true, personId: true },
+  })).map((entry) => [entry.code, entry]));
+  for (const [code, { carrier, city, rows }] of matches) {
+    const names = new Set(rows.map((row) => row.person));
+    const id = names.size === 1 ? idsByName.get(rows[0].person) : null;
+    const local = existing.get(code);
+    if (!id || (local?.personId != null && local.personId !== id)) {
+      result.ambiguous += rows.length;
+      report(rows, !id ? `متصدی کد ${carrier.code} در «${city}» یکتا نیست.` : `برای کد ${carrier.code} در «${city}» قبلاً شخص دیگری ثبت شده است.`);
+      continue;
+    }
+    if (local?.personId === id) { result.alreadyAssigned += 1; continue; }
+    if (local) {
+      const changed = await db.baseCarrier.updateMany({ where: { id: local.id, personId: null }, data: { personId: id } });
+      result.assigned += changed.count;
+    } else {
+      await db.baseCarrier.create({ data: { code, name: carrier.name, cityName: city, personId: id } });
+      result.assigned += 1;
+    }
   }
   return result;
 }
@@ -519,16 +548,17 @@ async function importExcel(req, res) {
             if (operatorColumn) operatorColumns = operatorWorkbookColumns(titles, operatorColumn);
             if (unloadOperatorColumn) unloadOperatorColumns = operatorWorkbookColumns(titles, unloadOperatorColumn);
             foundCity ||= Boolean(operatorColumn && cityColumn);
-            foundCarrierCode ||= Boolean(operatorColumn && carrierCodeColumn);
+            foundCarrierCode ||= Boolean(operatorColumn && carrierCodeColumn && cityColumn);
             return;
           }
           if (unloadOperatorColumn) recordOperator(names, row, unloadOperatorColumn, unloadOperatorColumns, "متصدی تخلیه بار", warnings);
-          if (assignCarriers && !carrierCodeColumn) return;
+          if (assignCarriers && (!carrierCodeColumn || !cityColumn)) return;
           const key = operatorColumn ? recordOperator(names, row, operatorColumn, operatorColumns, "متصدی تهران", warnings, assignCarriers) : null;
           if (!key) return;
           if (assignCarriers) {
             carrierRows.push({
               number: row.number, person: key, carrierCode: carrierCode(cellText(row.getCell(carrierCodeColumn))),
+              city: cellText(row.getCell(cityColumn)) || "",
             });
           }
           if (assignWarehouses && cityColumn) {
@@ -541,7 +571,7 @@ async function importExcel(req, res) {
           }
         });
       }
-      if (assignCarriers && !foundCarrierCode) return res.status(400).json({ error: "ستون‌های کد باربری و متصدی تهران در یک برگه پیدا نشدند." });
+      if (assignCarriers && !foundCarrierCode) return res.status(400).json({ error: "ستون‌های کد باربری، نام شهر و متصدی تهران در یک برگه پیدا نشدند." });
       if (assignWarehouses && !foundCity) return res.status(400).json({ error: "ستون‌های نام شهر و متصدی تهران در یک برگه پیدا نشدند." });
       if (foundColumn) return res.json(await importOperatorNames(names, assignWarehouses ? cityPeople : null, assignCarriers ? carrierRows : null, warnings));
     }
