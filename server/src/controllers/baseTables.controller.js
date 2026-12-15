@@ -271,14 +271,11 @@ async function assignWarehousePeople(db, cityPeople) {
   return result;
 }
 
-const cityParts = (value) => String(value || "")
-  .replace(/^دهدشت\s+(کهگ[یي]لو[یي]ه)/, "دهدشت - $1")
-  .split(/\s*[-–—]\s*/, 2).map((part) => part.trim());
 const carrierCode = (value) => enDigits(value).replace(/\s/g, "");
 
 async function assignCarrierPeople(db, sheetRows) {
   const [carriers, people] = await Promise.all([
-    db.baseCarrier.findMany({ where: officialCarrier, select: { id: true, code: true, cityName: true, name: true, personId: true } }),
+    db.baseCarrier.findMany({ where: officialCarrier, select: { id: true, code: true, personId: true } }),
     db.basePerson.findMany({ where: { OR: [{ role: null }, { role: { not: "متصدی تخلیه بار" } }] }, select: { id: true, name: true } }),
   ]);
   const idsByName = new Map();
@@ -286,6 +283,7 @@ async function assignCarrierPeople(db, sheetRows) {
     const key = normalizePersonName(person.name);
     idsByName.set(key, idsByName.has(key) ? null : person.id);
   }
+  const carriersByCode = new Map(carriers.map((carrier) => [carrierCode(carrier.code), carrier]));
   const matches = new Map();
   const result = { assigned: 0, alreadyAssigned: 0, ambiguous: 0, unmatched: 0, errors: [] };
   const report = (rows, message) => {
@@ -296,22 +294,12 @@ async function assignCarrierPeople(db, sheetRows) {
   };
 
   for (const row of sheetRows) {
-    const [city, province = ""] = cityParts(row.city);
-    const sameCity = city ? carriers.filter((carrier) => {
-      const [candidate, candidateProvince = ""] = cityParts(carrier.cityName);
-      if (province && candidateProvince) return cityKey(city, province) === cityKey(candidate, candidateProvince);
-      return cityPart(city) === cityPart(candidate);
-    }) : [];
-    const byCode = row.carrierCode && carriers.find((carrier) => carrierCode(carrier.code) === row.carrierCode);
-    const byName = row.carrierName ? carriers.filter((carrier) => normalizePersonName(carrier.name) === normalizePersonName(row.carrierName)) : [];
-    const candidates = row.carrierCode ? (byCode ? [byCode] : []) : byName.length ? byName : sameCity;
-    if (candidates.length !== 1) {
-      if (candidates.length) result.ambiguous += 1;
-      else result.unmatched += 1;
-      report([row], candidates.length ? "چند باربری با مشخصات اکسل مطابقت دارند." : "باربری مطابق با کد، نام یا شهر اکسل پیدا نشد.");
+    const carrier = carriersByCode.get(row.carrierCode);
+    if (!carrier) {
+      result.unmatched += 1;
+      report([row], row.carrierCode ? `کد باربری ${row.carrierCode} در فهرست باربری‌ها پیدا نشد.` : "کد باربری خالی است.");
       continue;
     }
-    const carrier = candidates[0];
     if (!matches.has(carrier.id)) matches.set(carrier.id, { carrier, rows: [] });
     matches.get(carrier.id).rows.push(row);
   }
@@ -342,16 +330,19 @@ function operatorPhone(value) {
   return /^0[1-9]\d{9}$/.test(phone) ? phone : null;
 }
 
-function operatorContacts(row, columns, warnings) {
+function operatorContacts(row, columns, warnings, firstPhoneOnly) {
   const read = (column) => column ? cellText(row.getCell(column)) : null;
   const warn = (message) => { if (warnings.length < 50) warnings.push({ row: row.number, message }); };
   const phones = new Set();
   for (const column of columns.phones) {
     for (const raw of String(read(column) || "").split(/[,،;/\n]+/).filter((value) => value.trim())) {
       const phone = operatorPhone(raw);
-      if (phone) phones.add(phone);
-      else warn("فرمت یکی از شماره‌های تماس قابل ثبت نیست.");
+      if (phone) {
+        phones.add(phone);
+        if (firstPhoneOnly) break;
+      } else warn("فرمت یکی از شماره‌های تماس قابل ثبت نیست.");
     }
+    if (firstPhoneOnly && phones.size) break;
   }
 
   const rawCard = read(columns.card);
@@ -381,7 +372,7 @@ function operatorWorkbookColumns(titles, operatorColumn) {
   return columns;
 }
 
-function recordOperator(names, row, operatorColumn, columns, role, warnings) {
+function recordOperator(names, row, operatorColumn, columns, role, warnings, firstPhoneOnly = false) {
   const name = cellText(row.getCell(operatorColumn));
   const key = name && normalizePersonName(name);
   if (!key || /^[-–—]+$/.test(key) || ["متصدی تهران", "نام متصدی تهران", "نام متصدی تخلیه بار"].includes(normHead(name))) return null;
@@ -393,7 +384,7 @@ function recordOperator(names, row, operatorColumn, columns, role, warnings) {
     record.ambiguousRole = true;
     return key;
   }
-  const { phones, ...details } = operatorContacts(row, columns, warnings);
+  const { phones, ...details } = operatorContacts(row, columns, warnings, firstPhoneOnly);
   for (const phone of phones) record.phones.add(phone);
   for (const [field, value] of Object.entries(details)) if (value) record.details[field].add(value);
   return key;
@@ -501,14 +492,13 @@ async function importExcel(req, res) {
       const warnings = [];
       let foundColumn = false;
       let foundCity = false;
+      let foundCarrierCode = false;
       for (const sheet of wb.worksheets) {
         let operatorColumn = 0;
         let unloadOperatorColumn = 0;
         let operatorColumns, unloadOperatorColumns;
         let cityColumn = 0;
-        let cityCodeColumn = 0;
         let carrierCodeColumn = 0;
-        let carrierNameColumn = 0;
         sheet.eachRow((row) => {
           if (!operatorColumn && !unloadOperatorColumn) {
             const titles = new Map();
@@ -520,9 +510,7 @@ async function importExcel(req, res) {
                 foundColumn = true;
               }
               if (title === "نام شهر") cityColumn = column;
-              if (title === "کد شهر") cityCodeColumn = column;
               if (title === "کد باربری") carrierCodeColumn = column;
-              if (title === "نام باربری تهران" || title === "نام باربری") carrierNameColumn = column;
               if (headers.has(title)) {
                 operatorColumn = column;
                 foundColumn = true;
@@ -531,16 +519,16 @@ async function importExcel(req, res) {
             if (operatorColumn) operatorColumns = operatorWorkbookColumns(titles, operatorColumn);
             if (unloadOperatorColumn) unloadOperatorColumns = operatorWorkbookColumns(titles, unloadOperatorColumn);
             foundCity ||= Boolean(operatorColumn && cityColumn);
+            foundCarrierCode ||= Boolean(operatorColumn && carrierCodeColumn);
             return;
           }
           if (unloadOperatorColumn) recordOperator(names, row, unloadOperatorColumn, unloadOperatorColumns, "متصدی تخلیه بار", warnings);
-          const key = operatorColumn ? recordOperator(names, row, operatorColumn, operatorColumns, "متصدی تهران", warnings) : null;
+          if (assignCarriers && !carrierCodeColumn) return;
+          const key = operatorColumn ? recordOperator(names, row, operatorColumn, operatorColumns, "متصدی تهران", warnings, assignCarriers) : null;
           if (!key) return;
-          if (assignCarriers && cityColumn) {
-            const read = (column) => column ? cellText(row.getCell(column)) || "" : "";
+          if (assignCarriers) {
             carrierRows.push({
-              number: row.number, person: key, city: read(cityColumn), cityCode: carrierCode(read(cityCodeColumn)),
-              carrierCode: carrierCode(read(carrierCodeColumn)), carrierName: read(carrierNameColumn),
+              number: row.number, person: key, carrierCode: carrierCode(cellText(row.getCell(carrierCodeColumn))),
             });
           }
           if (assignWarehouses && cityColumn) {
@@ -553,7 +541,8 @@ async function importExcel(req, res) {
           }
         });
       }
-      if ((assignWarehouses || assignCarriers) && !foundCity) return res.status(400).json({ error: "ستون‌های نام شهر و متصدی تهران در یک برگه پیدا نشدند." });
+      if (assignCarriers && !foundCarrierCode) return res.status(400).json({ error: "ستون‌های کد باربری و متصدی تهران در یک برگه پیدا نشدند." });
+      if (assignWarehouses && !foundCity) return res.status(400).json({ error: "ستون‌های نام شهر و متصدی تهران در یک برگه پیدا نشدند." });
       if (foundColumn) return res.json(await importOperatorNames(names, assignWarehouses ? cityPeople : null, assignCarriers ? carrierRows : null, warnings));
     }
     const ws = wb.worksheets[0];
