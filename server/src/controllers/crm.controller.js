@@ -137,7 +137,7 @@ async function detail(req, res) {
         unloadAddress: [...new Set(unloadings.map((u) => trim(u.address)).filter(Boolean))].join(" | "),
         operatorContact: contacts.join(" | ") || p.tehranAgentPhone || "",
         ambassador: cityInfo?.ambassador, ambassadorNote: cityInfo?.ambassadorNote,
-        waitingCost: p.waitingCost, waitingNote: p.waitingNote,
+        waitingCost: p.waitingCost, waitingNote: p.waitingNote, otherCosts: p.otherCosts,
         requiresDeliveryReceipt: isPakshomaInvoice(p.invoice), deliveryProofPhotoUrl: p.deliveryProofPhotoUrl,
         carrierFreightCost: p.carrierFreightCost, carrierOtherCosts: p.carrierOtherCosts,
         declaredCarrierFreightCost: p.declaredCarrierFreightCost, carrierCityCost: p.carrierCityCost,
@@ -221,7 +221,6 @@ async function setFlags(req, res) {
 const INFO_FIELDS = [
   "receiverAddress", "paymentMethod", "deliveryMethod",
   "outOfCity", "outOfCityExtraFreightCost", "carrierName", "bijakNumber", "receiptNumber",
-  "promisedDeliveryNote",
 ];
 async function setInfo(req, res) {
   try {
@@ -258,8 +257,9 @@ async function setInfo(req, res) {
   }
 }
 
+const arrivalStaffFields = new Set(["outOfCity", "outOfCityExtraFreightCost", "waitingCost", "waitingNote"]);
 const arrivalExpenseFields = [
-  "outOfCityExtraFreightCost", "carrierFreightCost", "carrierOtherCosts", "declaredCarrierFreightCost",
+  ...arrivalStaffFields, "otherCosts", "carrierFreightCost", "carrierOtherCosts", "declaredCarrierFreightCost",
   "carrierCityCost", "unloadPercent", "unloadCarryToSite", "ambassadorCost",
 ];
 
@@ -270,15 +270,17 @@ async function setArrivalExpense(req, res) {
     const fields = arrivalExpenseFields.filter((key) => body[key] !== undefined);
     if (!Number.isSafeInteger(id) || id < 1 || !fields.length || fields.some((key) => {
       const value = body[key];
+      if (key === "outOfCity") return typeof value !== "boolean";
+      if (key === "waitingNote") return value !== null && (typeof value !== "string" || value.length > 5000);
       return value !== null && (key === "unloadPercent"
         ? !Number.isFinite(value) || value < 0 || value > 100
         : !Number.isSafeInteger(value) || value < 0);
     })) return res.status(400).json({ error: "مبلغ را به ریال و درصد را بین صفر و صد وارد کنید." });
 
-    if (req.user.role !== "ADMIN" && fields.some((key) => key !== "outOfCityExtraFreightCost")) {
+    if (req.user.role !== "ADMIN" && fields.some((key) => !arrivalStaffFields.has(key))) {
       return res.status(403).json({ error: "ویرایش این هزینه‌ها فقط برای مدیر امکان‌پذیر است." });
     }
-    const data = Object.fromEntries(fields.map((key) => [key, body[key]]));
+    const data = Object.fromEntries(fields.map((key) => [key, key === "waitingNote" ? trim(body[key]) || null : body[key]]));
     const parcel = await prisma.$transaction((db) => pettyCash.updateExpenses(
       db, id, data, body.pettyCashAccountId, req.user.id, undefined, { required: true, trackUnloadFee: true },
     ));

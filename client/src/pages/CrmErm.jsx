@@ -237,7 +237,6 @@ const PAY_DELIVERY = [
 const draftOf = (d) => ({
   payDelivery: `${d.paymentMethod || "PREPAID"}|${d.deliveryMethod || "AT_TERMINAL"}`, outOfCity: d.outOfCity ? "1" : "0", outOfCityExtraFreightCost: d.outOfCityExtraFreightCost != null ? String(d.outOfCityExtraFreightCost) : "",
   waitingCost: d.waitingCost ?? "", waitingNote: d.waitingNote || "",
-  promisedDeliveryNote: d.promisedDeliveryNote || "",
 });
 
 // وضعیت ارسال / رسیده / تحویل فقط نمایشی است؛ ثبتشان از صفحه‌ی «انبار» انجام می‌شود.
@@ -326,7 +325,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
         </Column>
         <Column wide>
           <Cell label="موعود تحویل">{d.promisedDeliveryDate ? formatDate(d.promisedDeliveryDate) : null}</Cell>
-          <Cell label="توضیح موعود">{ti("promisedDeliveryNote")}</Cell>
+          <Cell label="توضیح موعود">{d.promisedDeliveryNote}</Cell>
         </Column>
         <Column>
           <Cell label="کالا">{items}</Cell>

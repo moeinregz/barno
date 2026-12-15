@@ -43,9 +43,16 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   const baseFreight = Number(detail.freightCost) || 0;
   const unloadFee = value("unloadPercent") === "" ? "" : Math.round(number("unloadPercent") * baseFreight / 100);
   const total = Number(unloadFee) + number("unloadCarryToSite") + (detail.unloadCarryToTrip || 0) + (detail.unloadOutOfCityExtra || 0);
+  const outOfCity = draft.outOfCity ?? Boolean(detail.outOfCity);
+  const normalized = (key) => {
+    if (key === "outOfCity") return draft[key];
+    if (key === "waitingNote") return draft[key].trim() || null;
+    return draft[key] === "" ? null : Number(draft[key]);
+  };
   const changed = Object.keys(draft).filter((key) => {
-    const next = draft[key] === "" ? null : Number(draft[key]);
-    return next !== (detail[key] ?? null);
+    if (key === "outOfCityExtraFreightCost" && !outOfCity) return false;
+    const previous = key === "outOfCity" ? Boolean(detail[key]) : detail[key] ?? null;
+    return normalized(key) !== previous;
   });
 
   function change(key, next) {
@@ -64,8 +71,9 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   async function save(event) {
     event.preventDefault();
     if (saving || !changed.length) return;
-    const body = Object.fromEntries(changed.map((key) => [key, draft[key] === "" ? null : Number(draft[key])]));
+    const body = Object.fromEntries(changed.map((key) => [key, normalized(key)]));
     if (changed.some((key) => {
+      if (key === "outOfCity" || key === "waitingNote") return false;
       const amount = body[key];
       return amount !== null && (key === "unloadPercent"
         ? !Number.isFinite(amount) || amount < 0 || amount > 100
@@ -91,6 +99,17 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   return <form className="recipient-details" onSubmit={save}>
     {children({
       field,
+      outOfCity,
+      outOfCityField: <Cell label="خارج از شهر">
+        <select className="input w-full" aria-label="خارج از شهر" value={outOfCity ? "yes" : "no"} disabled={saving}
+          onChange={(event) => change("outOfCity", event.target.value === "yes")}>
+          <option value="yes">بله</option><option value="no">خیر</option>
+        </select>
+      </Cell>,
+      notesField: <Cell label="توضیحات">
+        <textarea className="input w-full" aria-label="توضیحات" rows={2} maxLength={5000} value={value("waitingNote")} disabled={saving}
+          onChange={(event) => change("waitingNote", event.target.value)} />
+      </Cell>,
       unloadFeeField: field("unloadFee", "هزینه تخلیه بار", {
         editable: isAdmin && baseFreight > 0, inputValue: unloadFee,
         onChange: (next) => change("unloadPercent", next === "" ? "" : String(Number(next) * 100 / baseFreight)),
@@ -98,7 +117,7 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
       total,
     })}
     <div className="recipient-actions">
-      {(isAdmin || detail.outOfCity) && <button type="submit" className="btn-primary h-8 px-4 text-xs" disabled={saving || !changed.length}>ذخیره هزینه‌ها</button>}
+      <button type="submit" className="btn-primary h-8 px-4 text-xs" disabled={saving || !changed.length}>ذخیره هزینه‌ها</button>
       {message && <span role={message.ok ? "status" : "alert"} className={message.ok ? "text-success" : "text-danger"}>{message.text}</span>}
     </div>
     {picker}
@@ -321,7 +340,7 @@ export default function ArrivalStatus() {
                         {!d ? <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div> : (
                           <ArrivalCostEditor key={r.id} detail={{ ...d, id: r.id }} isAdmin={isAdmin}
                             onSaved={(costs) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...costs } }))}>
-                            {({ field, unloadFeeField, total }) => <>
+                            {({ field, outOfCity, outOfCityField, notesField, unloadFeeField, total }) => <>
                             <Grid>
                               <Column wide>
                                 <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
@@ -349,8 +368,11 @@ export default function ArrivalStatus() {
                                 <Cell label="نام و شماره متصدی">{d.operatorContact}</Cell>
                               </Column>
                               <Column>
-                                <Cell label="خارج از شهر">{d.outOfCity ? "بله" : "خیر"}</Cell>
-                                {d.outOfCity ? field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true }) : <Cell label="هزینه اضافه خارج از شهر" />}
+                                {outOfCityField}
+                                {outOfCity ? field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true }) : <Cell label="هزینه اضافه خارج از شهر" />}
+                                {field("waitingCost", "هزینه معطلی", { editable: true })}
+                                {field("otherCosts", "سایر هزینه‌ها")}
+                                {notesField}
                               </Column>
                               <Column>
                                 {field("carrierFreightCost", "کرایه باربری")}
