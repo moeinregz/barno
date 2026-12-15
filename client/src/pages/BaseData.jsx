@@ -101,6 +101,17 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
     catch (ex) { setErr(ex.response?.data?.error || "حذف ناموفق بود."); setBusy(false); }
   }
 
+  async function unlinkPerson() {
+    if (!window.confirm("اتصال شخص به این انبار قطع شود؟")) return;
+    setBusy(true); setErr("");
+    try {
+      await api.put(`/admin/base-tables/${table.key}/${row.id}`, { personId: null });
+      onSaved();
+    } catch (ex) {
+      setErr(ex.response?.data?.error || "قطع اتصال شخص انجام نشد.");
+    } finally { setBusy(false); }
+  }
+
   const title = mode === "new" ? `افزودن به ${table.title}` : mode === "edit" ? "ویرایش اطلاعات" : "اطلاعات کامل";
 
   return (
@@ -154,6 +165,9 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                 {!table.existingRowsOnly && <button type="button" className="inline-flex items-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft px-4 py-2 text-sm font-bold text-danger hover:bg-danger hover:text-white transition" onClick={del} disabled={busy}>
                   <Trash2 size={16} /> حذف
                 </button>}
+                {table.key === "unloadingWarehouses" && row.personId != null && (
+                  <button type="button" className="btn-ghost text-danger" onClick={unlinkPerson} disabled={busy}>قطع اتصال شخص</button>
+                )}
                 <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => setMode("edit")}><Pencil size={16} /> ویرایش</button>
               </div>
               )}
@@ -206,6 +220,9 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
               <datalist id="base-senders">{senders.map((c) => <option key={c} value={c} />)}</datalist>
               {err && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{err}</p>}
               <div className="flex justify-end gap-2">
+                {table.key === "unloadingWarehouses" && form.personId && (
+                  <button type="button" className="btn-ghost me-auto text-danger" onClick={() => set("personId", "")}>قطع اتصال شخص</button>
+                )}
                 <button type="button" className="rounded-xl border border-line bg-white px-5 py-2 text-sm font-bold text-navy hover:bg-accent-soft" onClick={mode === "new" ? onClose : () => setMode("view")}>انصراف</button>
                 <button type="submit" className="btn-primary min-w-[110px]" disabled={busy}>{busy ? "در حال ذخیره..." : "ذخیره"}</button>
               </div>

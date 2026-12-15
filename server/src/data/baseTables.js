@@ -22,6 +22,28 @@ const CALL = [
 
 const f = (key, label, type = "text", extra = {}) => ({ key, label, type, ...extra });
 
+const unloadingProfileFields = [
+  f("originCarrier", "باربری مبدا", "text", { group: "اطلاعات اصلی" }),
+  f("unloadName", "نام تخلیه بار", "text", { group: "اطلاعات اصلی" }),
+  f("phone", "تلفن تخلیه بار", undefined, { group: "اطلاعات اصلی" }),
+  f("tehranOperatorName", "نام متصدی تهران", undefined, { group: "متصدی و انباردار تهران" }),
+  f("tehranOperatorMobile", "موبایل متصدی تهران", undefined, { group: "متصدی و انباردار تهران" }),
+  f("tehranOperatorPhone", "تلفن متصدی تهران", undefined, { group: "متصدی و انباردار تهران" }),
+  f("tehranKeeperName", "نام انباردار تهران", undefined, { group: "متصدی و انباردار تهران" }),
+  f("tehranKeeperMobile", "موبایل انباردار تهران", undefined, { group: "متصدی و انباردار تهران" }),
+  f("lineSheba", "شماره شبای خط", undefined, { group: "حساب بانکی" }),
+  f("unloadCarrierName", "نام باربری تخلیه بار", undefined, { group: "تخلیه بار" }),
+  f("unloadOperatorName", "نام متصدی تخلیه بار", undefined, { group: "تخلیه بار" }),
+  f("cardNumber", "شماره کارت", undefined, { group: "حساب بانکی" }),
+  f("cardOwner", "نام صاحب کارت", undefined, { group: "حساب بانکی" }),
+  f("shebaNumber", "شماره شبا", undefined, { group: "حساب بانکی" }),
+  f("shebaOwner", "نام صاحب شبا", undefined, { group: "حساب بانکی" }),
+  f("floorPercent", "درصد کف تخلیه", "float", { group: "تخلیه بار" }),
+  f("cityKind", "نوع شهر", "enum", { options: KIND , group: "اطلاعات اصلی" }),
+  f("ambassadorInfo", "مشخصات سفیر", "longtext", { group: "سفیر و توضیحات" }),
+  f("shortDesc", "شرح مختصر", "longtext", { group: "سفیر و توضیحات" }),
+];
+
 const TABLES = {
   cities: {
     icon: "MapPin", model: "baseCity", title: "شهرها", orderBy: [{ code: "asc" }],
@@ -106,6 +128,7 @@ const TABLES = {
       f("address", "نشانی دقیق", "longtext", { group: "نشانی و موقعیت" }),
       f("lat", "عرض جغرافیایی", "float", { min: -90, max: 90, group: "نشانی و موقعیت" }),
       f("lng", "طول جغرافیایی", "float", { min: -180, max: 180, group: "نشانی و موقعیت" }),
+      ...unloadingProfileFields,
     ],
   },
   unloadings: {
@@ -113,28 +136,10 @@ const TABLES = {
     list: ["originCarrier", "destCity", "unloadName", "personId", "address", "phone"],
     search: ["originCarrier", "destCity", "unloadName", "unloadCarrierName", "phone"],
     fields: [
-      f("originCarrier", "باربری مبدا", "text", { required: true , group: "اطلاعات اصلی" }),
-      f("destCity", "شهر مقصد", "text", { required: true, cityRef: true , group: "اطلاعات اصلی" }),
-      f("unloadName", "نام تخلیه بار", "text", { required: true , group: "اطلاعات اصلی" }),
+      f("destCity", "شهر مقصد", "text", { required: true, cityRef: true, group: "اطلاعات اصلی" }),
       f("personId", "شخص مرتبط", "int", { personRef: true, group: "مشخصات" }),
       f("address", "آدرس / نشانی تخلیه بار", "longtext", { group: "اطلاعات اصلی" }),
-      f("phone", "تلفن تخلیه بار", undefined, { group: "اطلاعات اصلی" }),
-      f("tehranOperatorName", "نام متصدی تهران", undefined, { group: "متصدی و انباردار تهران" }),
-      f("tehranOperatorMobile", "موبایل متصدی تهران", undefined, { group: "متصدی و انباردار تهران" }),
-      f("tehranOperatorPhone", "تلفن متصدی تهران", undefined, { group: "متصدی و انباردار تهران" }),
-      f("tehranKeeperName", "نام انباردار تهران", undefined, { group: "متصدی و انباردار تهران" }),
-      f("tehranKeeperMobile", "موبایل انباردار تهران", undefined, { group: "متصدی و انباردار تهران" }),
-      f("lineSheba", "شماره شبای خط", undefined, { group: "حساب بانکی" }),
-      f("unloadCarrierName", "نام باربری تخلیه بار", undefined, { group: "تخلیه بار" }),
-      f("unloadOperatorName", "نام متصدی تخلیه بار", undefined, { group: "تخلیه بار" }),
-      f("cardNumber", "شماره کارت", undefined, { group: "حساب بانکی" }),
-      f("cardOwner", "نام صاحب کارت", undefined, { group: "حساب بانکی" }),
-      f("shebaNumber", "شماره شبا", undefined, { group: "حساب بانکی" }),
-      f("shebaOwner", "نام صاحب شبا", undefined, { group: "حساب بانکی" }),
-      f("floorPercent", "درصد کف تخلیه", "float", { group: "تخلیه بار" }),
-      f("cityKind", "نوع شهر", "enum", { options: KIND , group: "اطلاعات اصلی" }),
-      f("ambassadorInfo", "مشخصات سفیر", "longtext", { group: "سفیر و توضیحات" }),
-      f("shortDesc", "شرح مختصر", "longtext", { group: "سفیر و توضیحات" }),
+      ...unloadingProfileFields.map((field) => ["originCarrier", "unloadName"].includes(field.key) ? { ...field, required: true } : field),
     ],
   },
   rates: {
