@@ -1,3 +1,4 @@
+const { officialCarrier } = require("../services/partyDirectory.service");
 // تعریف جدول‌های «اطلاعات پایه». کنترلر عمومی و صفحه‌ی ادمین هردو از همین فایل می‌خوانند،
 // پس اضافه کردن ستون/جدول جدید فقط ویرایش همین فایل (+ schema.prisma) است.
 //   fields[].type: text | longtext | int | float | date | enum
@@ -44,11 +45,11 @@ const TABLES = {
     ],
   },
   carriers: {
-    icon: "Truck", model: "baseCarrier", title: "باربری‌ها", orderBy: [{ code: "asc" }],
+    icon: "Truck", model: "baseCarrier", where: officialCarrier, title: "باربری‌ها", orderBy: [{ code: "asc" }],
     list: ["code", "name", "cityName", "personId"], search: ["code", "cityName", "name"],
     fields: [
       f("code", "کد", "text", { required: true, unique: true , group: "مشخصات" }),
-      f("cityName", "نام شهر", "text", { required: true, cityRef: true , group: "مشخصات" }),
+      f("cityName", "نام شهر", "text", { cityRef: true , group: "مشخصات" }),
       f("name", "نام باربری", "text", { required: true , group: "مشخصات" }),
       f("personId", "شخص مرتبط", "int", { personRef: true, group: "مشخصات" }),
       f("address", "آدرس", "longtext", { group: "تماس" }),
@@ -94,7 +95,7 @@ const TABLES = {
     ],
   },
   unloadings: {
-    icon: "Warehouse", model: "baseUnloading", title: "تخلیه بارها", orderBy: [{ id: "asc" }],
+    icon: "Warehouse", model: "baseUnloading", hidden: true, title: "تخلیه بارها", orderBy: [{ id: "asc" }],
     list: ["originCarrier", "destCity", "unloadName", "personId", "address", "phone"],
     search: ["originCarrier", "destCity", "unloadName", "unloadCarrierName", "phone"],
     fields: [

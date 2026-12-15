@@ -307,6 +307,9 @@ export default function BaseData({ fixedTable = null }) {
 
       {/* نوار جدول‌ها */}
       <div className={`flex flex-wrap gap-2 mb-5 ${fixedTable ? "hidden" : ""}`}>
+        <Link to="/warehouses" className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2 text-sm font-bold text-navy hover:bg-accent-soft">
+          <Warehouse size={16} /> انبارهای تخلیه بار
+        </Link>
         {(tables || []).map((t) => {
           const I = ICONS[t.icon] || Database;
           const active = t.key === tableKey;

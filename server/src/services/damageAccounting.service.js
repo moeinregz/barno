@@ -1,3 +1,4 @@
+const { carrierDirectory, unloadingDirectory, warehouseLabel, warehouseKey } = require("./partyDirectory.service");
 const { toEnglishDigits } = require("../utils/refs");
 
 const clean = (v) => String(v ?? "").trim();
@@ -15,24 +16,22 @@ async function accountChoices(db, p, roles) {
   const result = {};
   if (roles.includes("CARRIER")) {
     const carrier = name(p.carrierName);
-    const rows = carrier ? await db.baseCarrier.findMany({ select: { id: true, name: true, cityName: true }, orderBy: { id: "asc" } }) : [];
+    const rows = carrier ? await carrierDirectory(db) : [];
     const exact = rows.filter((row) => name(row.name) === carrier);
-    const local = exact.filter((row) => cityMatches(row.cityName,p.receiverCity) || cityMatches(row.cityName,p.destinationHub));
+    const local = exact.filter((row) => cityMatches(row.cityName, p.receiverCity) || cityMatches(row.cityName, p.destinationHub));
     result.CARRIER = (local.length ? local : exact).map((row) => ({
-      key: `k:${row.id}`, name: row.name, label: [row.name,row.cityName].filter(Boolean).join(" — "),
+      key: `k:${row.id}`, name: row.name, label: [row.name, row.cityName].filter(Boolean).join(" — "),
     }));
     if (carrier && !exact.length) result.CARRIER.push({key:`n:${carrier.slice(0,118)}`,name:clean(p.carrierName),label:clean(p.carrierName)});
   }
   if (roles.includes("UNLOADER")) {
-    const hub = name(p.destinationHub);
-    const carrier = name(p.carrierName);
-    const rows = await db.baseUnloading.findMany({ select: { id: true, unloadName: true, destCity: true, originCarrier: true, unloadCarrierName: true }, orderBy: { id: "asc" } });
-    const exact = rows.filter((row) => hub && [row.unloadName,row.unloadCarrierName].some((v) => name(v) === hub));
-    const hubCity = rows.filter((row) => cityMatches(row.destCity,hub));
-    const destination = exact.length ? exact : hubCity.length ? hubCity : rows.filter((row) => cityMatches(row.destCity,p.receiverCity));
-    const routed = destination.filter((row) => carrier && name(row.originCarrier) === carrier);
-    result.UNLOADER = (routed.length ? routed : destination).map((row) => ({
-      key: `u:${row.id}`, name: row.unloadName, label: [row.unloadName,row.destCity,row.originCarrier].filter(Boolean).join(" — "),
+    const rows = await unloadingDirectory(db);
+    const hub = clean(p.destinationHub);
+    const exact = rows.filter((row) => name(warehouseLabel(row)) === name(hub));
+    const hubCity = rows.filter((row) => cityMatches(warehouseLabel(row), hub));
+    const destination = exact.length ? exact : hubCity.length ? hubCity : rows.filter((row) => cityMatches(warehouseLabel(row), p.receiverCity));
+    result.UNLOADER = destination.map((row) => ({
+      key: warehouseKey(row), name: warehouseLabel(row), label: warehouseLabel(row),
     }));
   }
   return result;

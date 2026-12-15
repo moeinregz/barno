@@ -1,3 +1,4 @@
+const { officialCarrier } = require("../services/partyDirectory.service");
 const prisma = require("../config/prisma");
 const { TABLES } = require("../data/baseTables");
 
@@ -44,6 +45,12 @@ function coerce(t, body) {
       throw Object.assign(new Error(`«${fd.label}» الزامی است.`), { status: 400 });
     }
   }
+  if (t.model === "baseCarrier") {
+    if (data.code && !/^\d+$/.test(data.code)) {
+      throw Object.assign(new Error("کد باربری باید کد عددی جدول Barbary باشد."), { status: 400 });
+    }
+    if (data.cityName === null || (!("id" in body) && !("cityName" in data))) data.cityName = "";
+  }
   return data;
 }
 
@@ -65,7 +72,7 @@ async function meta(req, res) {
     const out = [];
     for (const [key, t] of Object.entries(TABLES)) {
       let count = null;
-      try { count = await prisma[t.model].count(); } catch { /* جدول هنوز ساخته نشده */ }
+      try { count = await prisma[t.model].count(t.where ? { where: t.where } : undefined); } catch { /* جدول هنوز ساخته نشده */ }
       out.push({ key, title: t.title, icon: t.icon, hidden: !!t.hidden, list: t.list, fields: t.fields, filters: t.filters || null, count });
     }
     res.json({ tables: out });
@@ -76,7 +83,7 @@ async function meta(req, res) {
 async function list(req, res) {
   const t = tableOr404(req, res); if (!t) return;
   try {
-    const where = {};
+    const where = { ...t.where };
     const q = String(req.query.q || "").trim();
     if (q) where.OR = t.search.map((k) => ({ [k]: { contains: q } }));
     const and = [];
@@ -214,7 +221,7 @@ async function template(req, res) {
 async function exportRows(req, res) {
   const t = tableOr404(req, res); if (!t) return;
   try {
-    const rows = await prisma[t.model].findMany({ orderBy: t.orderBy, take: 20000 });
+    const rows = await prisma[t.model].findMany({ where: t.where, orderBy: t.orderBy, take: 20000 });
     await sendWorkbook(res, `${t.title}.xlsx`, buildWorkbook(t, rows));
   } catch (err) { fail(res, err); }
 }
@@ -271,7 +278,7 @@ const carrierCode = (value) => enDigits(value).replace(/\s/g, "");
 
 async function assignCarrierPeople(db, sheetRows) {
   const [carriers, people] = await Promise.all([
-    db.baseCarrier.findMany({ select: { id: true, code: true, cityName: true, name: true, personId: true } }),
+    db.baseCarrier.findMany({ where: officialCarrier, select: { id: true, code: true, cityName: true, name: true, personId: true } }),
     db.basePerson.findMany({ where: { OR: [{ role: null }, { role: { not: "متصدی تخلیه بار" } }] }, select: { id: true, name: true } }),
   ]);
   const idsByName = new Map();
@@ -295,15 +302,13 @@ async function assignCarrierPeople(db, sheetRows) {
       if (province && candidateProvince) return cityKey(city, province) === cityKey(candidate, candidateProvince);
       return cityPart(city) === cityPart(candidate);
     }) : [];
-    const key = row.carrierCode && row.cityCode ? `${row.carrierCode}-${row.cityCode}` : "";
-    const byCode = key && carriers.find((carrier) => carrierCode(carrier.code) === key);
-    const byName = sameCity.filter((carrier) => row.carrierName && normalizePersonName(carrier.name) === normalizePersonName(row.carrierName));
-    const candidates = byCode ? (sameCity.includes(byCode) ? [byCode] : [])
-      : row.carrierName ? byName : sameCity;
+    const byCode = row.carrierCode && carriers.find((carrier) => carrierCode(carrier.code) === row.carrierCode);
+    const byName = row.carrierName ? carriers.filter((carrier) => normalizePersonName(carrier.name) === normalizePersonName(row.carrierName)) : [];
+    const candidates = byCode ? [byCode] : byName.length ? byName : sameCity;
     if (candidates.length !== 1) {
       if (candidates.length) result.ambiguous += 1;
       else result.unmatched += 1;
-      report([row], candidates.length ? "در این شهر چند باربری مطابق وجود دارد." : "باربری مطابق با شهر و مشخصات اکسل پیدا نشد.");
+      report([row], candidates.length ? "چند باربری با مشخصات اکسل مطابقت دارند." : "باربری مطابق با کد، نام یا شهر اکسل پیدا نشد.");
       continue;
     }
     const carrier = candidates[0];
@@ -316,7 +321,7 @@ async function assignCarrierPeople(db, sheetRows) {
     const id = names.size === 1 ? idsByName.get(rows[0].person) : null;
     if (!id || (carrier.personId != null && carrier.personId !== id)) {
       result.ambiguous += rows.length;
-      report(rows, !id ? "برای این باربری یا شخص چند گزینه وجود دارد." : "برای این باربری قبلاً شخص دیگری ثبت شده است.");
+      report(rows, !id ? "برای این کد باربری چند متصدی در اکسل ثبت شده یا نام شخص یکتا نیست." : "برای این باربری قبلاً شخص دیگری ثبت شده است.");
       continue;
     }
     if (carrier.personId === id) { result.alreadyAssigned += 1; continue; }
