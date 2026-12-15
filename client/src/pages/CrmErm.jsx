@@ -338,10 +338,6 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
             {stepsOf(row).delivered && d.deliveryProofPhotoUrl && <a className="block text-teal underline" href={fileUrl(d.deliveryProofPhotoUrl)} target="_blank" rel="noreferrer">مشاهده رسید تحویل</a>}
           </Cell>
         </Column>
-        <Column wide>
-          <Cell label="موعود تحویل">{d.promisedDeliveryDate ? formatDate(d.promisedDeliveryDate) : null}</Cell>
-          <Cell label="توضیح موعود">{d.promisedDeliveryNote}</Cell>
-        </Column>
         <Column>
           <Cell label="کالا">{items}</Cell>
           <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
@@ -349,10 +345,13 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label="آدرس دقیق">{row.exactAddress}</Cell>
           <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
         </Column>
-        <Column>
+        <Column wide>
           <Cell label="شماره تخلیه بار (تهران)">{d.tehranAgentPhone}</Cell>
           <Cell label="آدرس تخلیه بار">{d.unloadAddress}</Cell>
           <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
+          <hr className="mx-1.5 my-1 h-[3px] rounded-full border-0 bg-blue-700" />
+          <Cell label="موعود تحویل">{d.promisedDeliveryDate ? formatDate(d.promisedDeliveryDate) : null}</Cell>
+          <Cell label="توضیح موعود">{d.promisedDeliveryNote}</Cell>
         </Column>
         <Column>
           <Cell label="خارج شهر">
