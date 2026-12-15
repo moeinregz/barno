@@ -242,7 +242,7 @@ async function updateWarehouseInfo(req, res) {
   const shared = {};
   for (const k of WAREHOUSE_SHARED) if (b[k] !== undefined) shared[k] = clean(b[k]);
   const own = {};
-  for (const k of WAREHOUSE_OWN) if (b[k] !== undefined) own[k] = clean(b[k]);
+  for (const k of WAREHOUSE_OWN) if (b[k] !== undefined) own[k] = k === "promisedDeliveryNote" ? String(b[k] ?? "").trim() : clean(b[k]);
   for (const k of WAREHOUSE_BOOL) if (b[k] !== undefined) own[k] = Boolean(b[k]);
   if (req.user?.role === "ADMIN") {
     for (const k of WAREHOUSE_COSTS) {

@@ -56,7 +56,7 @@ const fromServerParcel = (x) => {
     receiverCity: str(x.receiverCity), receiverAddress: str(x.receiverAddress), destinationHub: str(x.destinationHub),
     paymentMethod: x.paymentMethod || "PREPAID", deliveryMethod: x.deliveryMethod || "AT_TERMINAL", insuranceType: x.insuranceType || "NORMAL",
     isReturnLoad: Boolean(x.isReturnLoad), receivedFromReceiver: Boolean(x.receivedFromReceiver), outOfCity: Boolean(x.outOfCity),
-    promisedDeliveryDate: x.promisedDeliveryDate ? String(x.promisedDeliveryDate).slice(0, 10) : "", notes: str(x.notes),
+    promisedDeliveryDate: x.promisedDeliveryDate ? String(x.promisedDeliveryDate).slice(0, 10) : "", notes: str(x.notes), _savedNotes: str(x.notes).trim(),
     goodsValue: x.goodsValue != null && num(x.goodsValue) !== sum ? str(x.goodsValue) : "", items,
     carrierName: str(x.carrierName), bijakNumber: str(x.bijakNumber), vehicleType: str(x.vehicleType), vehiclePlate: str(x.vehiclePlate), checkinTime: str(x.checkinTime), checkoutTime: str(x.checkoutTime),
     freightCost: str(x.freightCost), extraFreightCost: str(x.extraFreightCost), discount: str(x.discount), vatCost: str(x.vatCost),
@@ -270,7 +270,8 @@ export default function InvoiceEntry() {
         receiverAddress: out(x.receiverAddress), destinationHub: out(x.destinationHub),
         paymentMethod: x.paymentMethod, deliveryMethod: x.deliveryMethod, insuranceType: x.insuranceType,
         isReturnLoad: x.isReturnLoad, receivedFromReceiver: x.receivedFromReceiver, outOfCity: x.outOfCity,
-        promisedDeliveryDate: out(x.promisedDeliveryDate), notes: out(x.notes.trim()),
+        promisedDeliveryDate: out(x.promisedDeliveryDate),
+        ...(x.notes.trim() !== (x._savedNotes ?? "") ? { notes: x.notes.trim() || null, promisedDeliveryNote: x.notes.trim() || null } : {}),
         items, content: items.map((it) => it.title).join("، "),
         goodsQuantity: items.reduce((s, it) => s + (it.quantity || 0), 0) || undefined,
         goodsValue: x.goodsValue !== "" ? Number(x.goodsValue) : itemsValueOf(x) || undefined,
@@ -462,7 +463,7 @@ export default function InvoiceEntry() {
               <Field label="نوع بیمه"><Seg name="بیمه" value={p.insuranceType} onChange={(v) => setP(i, { insuranceType: v })} options={[["NORMAL", "عادی"], ["GOLDEN", "طلایی"]]} /></Field>
 
               <Field label="تاریخ تحویل"><JalaliDateInput value={p.promisedDeliveryDate} onChange={(v) => setP(i, { promisedDeliveryDate: v })} /></Field>
-              <Field label="توضیحات" className="col-span-full xl:col-span-2"><textarea rows={2} className="input" value={p.notes} onChange={upd(i, "notes")} /></Field>
+              <Field label="توضیحات" className="col-span-full xl:col-span-2" hint="در انبار به‌عنوان توضیحات موعود هم نمایش داده می‌شود."><textarea aria-label="توضیحات گیرنده" rows={2} className="input" value={p.notes} onChange={upd(i, "notes")} /></Field>
               {isAdmin && (
                 <div className="col-span-full mt-1 rounded-xl border border-line-strong bg-bg/60 p-2.5">
                   <label className="flex cursor-pointer items-center gap-1.5 text-xs font-extrabold text-navy">

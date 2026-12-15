@@ -11,16 +11,17 @@ const MAX_FILE_MB = 5;
  * @param {(url:string|null)=>void} onChange
  * @param {boolean} [danger] - render with red accents (used for the issue photo)
  */
-export default function FileUploadField({ label, value, onChange, danger = false, compact = false }) {
+export default function FileUploadField({ label, value, onChange, danger = false, compact = false, endpoint = "/uploads", replaceable = false }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
 
   async function handleFile(e) {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     if (file.size > MAX_FILE_MB * 1024 * 1024) {
       setError(`حجم فایل نباید بیشتر از ${MAX_FILE_MB} مگابایت باشد.`);
-      e.target.value = "";
+      input.value = "";
       return;
     }
     setUploading(true);
@@ -28,15 +29,15 @@ export default function FileUploadField({ label, value, onChange, danger = false
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const { data } = await api.post("/uploads", formData, {
+      const { data } = await api.post(endpoint, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      onChange(data.url);
+      await onChange(data.url);
     } catch (err) {
       setError(err.response?.data?.error || "بارگذاری فایل ناموفق بود.");
     } finally {
       setUploading(false);
-      e.target.value = "";
+      input.value = "";
     }
   }
 
@@ -46,15 +47,15 @@ export default function FileUploadField({ label, value, onChange, danger = false
     <div>
       {!compact && <label className={`label ${danger ? "text-danger" : ""}`}>{label}</label>}
 
-      {!value && (
+      {(!value || replaceable) && (
         <label
           className={`flex items-center justify-center gap-2 rounded-lg border border-dashed cursor-pointer transition-colors ${compact ? "px-1.5 py-0.5 text-[11px]" : "px-4 py-5 text-sm"} ${
             danger ? "border-danger/40 text-danger hover:bg-danger/5" : "border-line text-ink-soft hover:bg-bg"
           }`}
         >
           {uploading ? <Loader2 size={16} className="animate-spin" /> : <UploadCloud size={16} />}
-          {uploading ? "در حال بارگذاری..." : compact ? label : "انتخاب فایل (عکس یا PDF - حداکثر ۵ مگابایت)"}
-          <input type="file" accept="image/*,application/pdf" className="hidden" onChange={handleFile} disabled={uploading} />
+          {uploading ? "در حال بارگذاری..." : value ? "جایگزینی رسید" : compact ? label : "انتخاب فایل (عکس یا PDF - حداکثر ۵ مگابایت)"}
+          <input type="file" aria-label={label} accept="image/*,application/pdf" className="hidden" onChange={handleFile} disabled={uploading} />
         </label>
       )}
 
@@ -70,9 +71,9 @@ export default function FileUploadField({ label, value, onChange, danger = false
           <a href={fileUrl(value)} target="_blank" rel="noreferrer" className="text-xs text-teal font-semibold flex-1 truncate">
             {compact ? "مشاهده رسید" : "مشاهده فایل بارگذاری‌شده"}
           </a>
-          <button type="button" onClick={() => onChange(null)} className="text-ink-soft hover:text-danger">
+          {!replaceable && <button type="button" onClick={() => onChange(null)} className="text-ink-soft hover:text-danger">
             <X size={16} />
-          </button>
+          </button>}
         </div>
       )}
 

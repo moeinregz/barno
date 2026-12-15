@@ -46,7 +46,7 @@ async function warehouseStock(req, res) {
       paymentMethod: p.paymentMethod, deliveryMethod: p.deliveryMethod, isReturnLoad: p.isReturnLoad, stage: p.stage,
       // فیلدهای کشوی انبار (کلیک روی گیرنده)
       invoice: { invoiceNumber: p.invoice?.invoiceNumber }, stageLabel: stageLabel(p.stage, p.isReturnLoad), foxproRowId: p.foxproRowId,
-      carrierName: p.carrierName, receiptNumber: p.receiptNumber, notes: p.notes, settleByUnloader: p.settleByUnloader, promisedDeliveryDate: p.promisedDeliveryDate, promisedDeliveryNote: p.promisedDeliveryNote,
+      carrierName: p.carrierName, receiptNumber: p.receiptNumber, notes: p.notes, settleByUnloader: p.settleByUnloader, promisedDeliveryDate: p.promisedDeliveryDate, promisedDeliveryNote: p.promisedDeliveryNote ?? p.notes,
       carrierReceiptUrl: p.carrierReceiptUrl, deliveryProofPhotoUrl: p.deliveryProofPhotoUrl,
       isSend: p.isSend, dispatchDate: p.dispatchDate, arrivedAtDestination: p.arrivedAtDestination, arrivedDate: p.arrivedDate,
       isTahvil: p.isTahvil, actualDeliveryDate: p.actualDeliveryDate,

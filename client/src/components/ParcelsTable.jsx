@@ -2,6 +2,7 @@ import { useState } from "react";
 import api from "../api/axios";
 import { Link } from "react-router-dom";
 import ParcelCallsModal from "./ParcelCallsModal";
+import FileUploadField from "./FileUploadField";
 import { Pencil, Trash2, Receipt, AlertTriangle, PhoneCall, MessageSquare, CheckCircle2, Ticket as TicketIcon } from "lucide-react";
 import StageBadge from "./StageBadge";
 import ParcelStageEditor from "./ParcelStageEditor";
@@ -41,6 +42,7 @@ export default function ParcelsTable({
   }
 
   // ستون‌های «کد مشتری / کد محصول» فقط وقتی نشان داده می‌شود که حداقل یک گیرنده‌ی پاکشوما در لیست باشد.
+  const showReceiptUpload = !showInvoice && (isAdmin || isEmployee);
   const showCodes = (parcels || []).some((p) => p.pakshomaCodes);
 
   return (
@@ -76,6 +78,7 @@ export default function ParcelsTable({
                 <th className="text-right px-2 py-2.5">وضعیت مرسوله</th>
                 <th className="text-right px-2 py-2.5">شماره بیجک</th>
                 <th className="text-right px-2 py-2.5">عملیات</th>
+                {showReceiptUpload && <th className="px-2 py-2.5 text-right whitespace-nowrap">فایل رسید باربری</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -263,11 +266,15 @@ export default function ParcelsTable({
                       )}
                     </div>
                   </td>
+                  {showReceiptUpload && <td className="min-w-[155px] px-2 py-2.5">
+                    <FileUploadField label="بارگذاری رسید تا ۵ مگابایت" compact replaceable
+                      endpoint={`/parcels/${p.id}/carrier-receipt`} value={p.carrierReceiptUrl} onChange={onReload} />
+                  </td>}
                 </tr>
               ))}
               {parcels.length === 0 && (
                 <tr>
-                  <td colSpan={19} className="px-4 py-10 text-center text-ink-soft font-medium">
+                  <td colSpan={17 + (showCodes ? 2 : 0) - (isEmployee ? 5 : 0) + (showReceiptUpload ? 1 : 0)} className="px-4 py-10 text-center text-ink-soft font-medium">
                     گیرنده‌ای با این مشخصات پیدا نشد.
                   </td>
                 </tr>

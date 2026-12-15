@@ -427,7 +427,7 @@ async function updateInvoice(req, res) {
 // فقط فیلدهای غیرمالی؛ هزینه‌ها از بخش «مالی» ثبت می‌شوند.
 const ENTRY_PARCEL_FIELDS = [
   "receiverName", "receiverPhone", "receiverTel", "receiverCity", "receiverAddress", "destinationHub", "customerCode",
-  "paymentMethod", "deliveryMethod", "insuranceType", "isReturnLoad", "receivedFromReceiver", "outOfCity", "promisedDeliveryDate",
+  "paymentMethod", "deliveryMethod", "insuranceType", "isReturnLoad", "receivedFromReceiver", "outOfCity", "promisedDeliveryDate", "promisedDeliveryNote",
   "items", "content", "goodsQuantity", "goodsValue", "carrierName", "bijakNumber", "vehicleType", "vehiclePlate", "checkinTime", "checkoutTime", "notes",
   // هزینه‌ها (فقط ادمین؛ برای کارمند در pick حذف می‌شود)
   "freightCost", "extraFreightCost", "discount", "vatCost", "insuranceCost", "outOfCityExtraFreightCost", "loadingCost", "declaredCityCost",
