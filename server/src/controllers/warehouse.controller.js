@@ -32,9 +32,21 @@ async function listWarehouses(req, res) {
 
 async function updateWarehouse(req, res) {
   const id = Number(req.params.id);
-  const { address, lat, lng } = req.body;
+  const { address, lat, lng, personId } = req.body;
 
   const data = {};
+  if (personId !== undefined) {
+    if (personId === null) {
+      data.personId = null;
+    } else {
+      if (!Number.isInteger(personId) || personId < 1 || personId > 2147483647) {
+        return res.status(400).json({ error: "شخص انتخاب‌شده معتبر نیست." });
+      }
+      const person = await prisma.basePerson.findUnique({ where: { id: personId }, select: { id: true } });
+      if (!person) return res.status(400).json({ error: "شخص انتخاب‌شده در اطلاعات پایه وجود ندارد." });
+      data.personId = person.id;
+    }
+  }
   if (address !== undefined) data.address = address;
   // ویرایش دستی مختصات از پنل - اختیاری، معمولاً فقط آدرس دستی اصلاح می‌شود
   // ولی اگر مختصات هم فرستاده شود (مثلاً بعداً یک نقشه‌ی انتخاب نقطه اضافه شد)
