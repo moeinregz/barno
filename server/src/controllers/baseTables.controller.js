@@ -304,7 +304,7 @@ async function assignCarrierPeople(db, sheetRows) {
     }) : [];
     const byCode = row.carrierCode && carriers.find((carrier) => carrierCode(carrier.code) === row.carrierCode);
     const byName = row.carrierName ? carriers.filter((carrier) => normalizePersonName(carrier.name) === normalizePersonName(row.carrierName)) : [];
-    const candidates = byCode ? [byCode] : byName.length ? byName : sameCity;
+    const candidates = row.carrierCode ? (byCode ? [byCode] : []) : byName.length ? byName : sameCity;
     if (candidates.length !== 1) {
       if (candidates.length) result.ambiguous += 1;
       else result.unmatched += 1;
