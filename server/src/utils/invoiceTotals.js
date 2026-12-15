@@ -12,18 +12,15 @@ function parcelQuantityOf(p) {
   return sum > 0 ? sum : 1;
 }
 
-function invoiceTotals(parcels) {
-  // جمع کل = مجموع «قیمت اصلی + سایر هزینه‌ها»ی هر گیرنده (ارزش افزوده هم داخلش است).
+function invoiceAmount(parcels) {
   const total = (parcels || []).reduce((sum, p) => sum + computeParcelTotal(p), 0);
+  // داده‌های قدیمی فاکس‌پرو گاهی فقط ارزش کالا را دارند.
+  return total > 0 ? total : (parcels || []).reduce((sum, p) => sum + (p.goodsValue || 0), 0);
+}
 
-  // اگر هیچ‌کدام از هزینه‌های کرایه/بیمه/شهرستان/سایر برای هیچ مرسوله‌ای
-  // ثبت نشده باشد (مثلاً چون این فاکتور از داده‌ی قدیمی FoxPro آمده که
-  // این مبالغ را جداگانه ثبت نمی‌کرده)، به‌جای نمایش صفر، مجموع ارزش
-  // کالاها را به‌عنوان جمع کل نشان می‌دهیم تا عدد بی‌معنا نباشد.
-  const finalTotal = total > 0 ? total : (parcels || []).reduce((sum, p) => sum + (p.goodsValue || 0), 0);
-
+function invoiceTotals(parcels) {
   return {
-    totalAmount: finalTotal,
+    totalAmount: invoiceAmount(parcels),
     // «تعداد مرسوله‌ها» = جمع «تعداد مرسوله»ی همه‌ی گیرنده‌ها (مثلاً ۱۰ + ۱۰ + ۵ = ۲۵)، نه تعداد گیرنده‌ها.
     parcelCount: (parcels || []).reduce((sum, p) => sum + parcelQuantityOf(p), 0),
     // هر گیرنده = یک کد رهگیریِ یکتا. چند گیرنده‌ی هم‌نام (مثلاً با استان‌های متفاوت)
@@ -32,4 +29,4 @@ function invoiceTotals(parcels) {
   };
 }
 
-module.exports = { invoiceTotals, parcelQuantityOf };
+module.exports = { invoiceTotals, invoiceAmount, parcelQuantityOf };

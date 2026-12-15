@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search, Download, PlusCircle, ChevronRight, ChevronLeft, AlertTriangle, Wallet, CheckCircle2, Receipt, TrendingUp, Users, FileText } from "lucide-react";
 import Layout from "../components/Layout";
@@ -44,11 +44,24 @@ export default function Dashboard() {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setAppliedSearch(search.trim());
+      setPage(1);
+      setReceiverPage(1);
+    }, 140);
+    return () => clearTimeout(timeout);
+  }, [search]);
+  const invoiceRequest = useRef(null);
+  const summaryRequest = useRef(null);
+  const receiverRequest = useRef(null);
   const [receiptStatus, setReceiptStatus] = useState("");
   const [showExportModal, setShowExportModal] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -75,63 +88,87 @@ export default function Dashboard() {
   const [ticketParcel, setTicketParcel] = useState(null); // ثبت تیکت برای یک گیرنده
 
   const load = useCallback(async ({ silent } = {}) => {
+    invoiceRequest.current?.abort();
+    const request = new AbortController();
+    invoiceRequest.current = request;
     if (!silent) setLoading(true);
     setError("");
     try {
       const { data } = await api.get("/invoices", {
-        params: { search: search || undefined, receiptStatus: receiptStatus || undefined, page, pageSize: 10 },
+        params: { search: appliedSearch || undefined, receiptStatus: receiptStatus || undefined, page, pageSize, compact: "1" },
+        signal: request.signal,
       });
+      if (request.signal.aborted) return;
       setItems(data.items);
       setTotal(data.total);
       setTotalPages(data.totalPages);
     } catch (err) {
-      setError(err.response?.data?.error || "خطا در دریافت اطلاعات.");
+      if (!request.signal.aborted) setError(err.response?.data?.error || "خطا در دریافت اطلاعات.");
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
-  }, [search, receiptStatus, page]);
+  }, [appliedSearch, receiptStatus, page, pageSize]);
 
   const loadSummary = useCallback(async () => {
     if (isEmployee) return;
+    summaryRequest.current?.abort();
+    const request = new AbortController();
+    summaryRequest.current = request;
     try {
       const { data } = await api.get("/invoices/summary", {
-        params: { search: search || undefined, receiptStatus: receiptStatus || undefined },
+        params: { search: appliedSearch || undefined, receiptStatus: receiptStatus || undefined },
+        signal: request.signal,
       });
-      setSummary(data);
+      if (!request.signal.aborted) setSummary(data);
     } catch (err) {
       // اطلاعات خلاصه صرفاً جنبه‌ی نمایشی دارد؛ خطا در دریافتش نباید جدول اصلی را مختل کند.
     }
-  }, [search, receiptStatus, isEmployee]);
+  }, [appliedSearch, receiptStatus, isEmployee]);
 
   useEffect(() => {
-    load();
-    loadSummary();
-  }, [load, loadSummary]);
+    if (viewMode === "invoices") load();
+    return () => invoiceRequest.current?.abort();
+  }, [load, viewMode]);
+
+  useEffect(() => {
+    if (viewMode !== "invoices") return;
+    const timeout = setTimeout(loadSummary, appliedSearch ? 400 : 0);
+    return () => {
+      clearTimeout(timeout);
+      summaryRequest.current?.abort();
+    };
+  }, [loadSummary, viewMode, appliedSearch]);
 
   const loadReceivers = useCallback(async ({ silent } = {}) => {
+    receiverRequest.current?.abort();
+    const request = new AbortController();
+    receiverRequest.current = request;
     if (!silent) setReceiverLoading(true);
     try {
       const { data } = await api.get("/parcels", {
+        signal: request.signal,
         params: {
-          search: search || undefined, page: receiverPage, pageSize: 15,
+          search: appliedSearch || undefined, page: receiverPage, pageSize: 15,
           returnLoad: returnOnly ? "true" : undefined,
           havale: havaleFilter.trim() || undefined,
           paymentMethod: paymentFilter || undefined,
           deliveryMethod: deliveryFilter || undefined,
         },
       });
+      if (request.signal.aborted) return;
       setReceiverItems(data.items);
       setReceiverTotal(data.total);
       setReceiverTotalPages(data.totalPages);
     } catch (err) {
       // خطای این نما نباید کل داشبورد را مختل کند.
     } finally {
-      setReceiverLoading(false);
+      if (!request.signal.aborted) setReceiverLoading(false);
     }
-  }, [search, receiverPage, returnOnly, havaleFilter, paymentFilter, deliveryFilter]);
+  }, [appliedSearch, receiverPage, returnOnly, havaleFilter, paymentFilter, deliveryFilter]);
 
   useEffect(() => {
     if (viewMode === "receivers") loadReceivers();
+    return () => receiverRequest.current?.abort();
   }, [viewMode, loadReceivers]);
 
   // خلاصه‌ی مانده/واریزی/مصرف‌شده‌ی صندوق - برای شرکت همکار فقط خودش، برای
@@ -150,8 +187,7 @@ export default function Dashboard() {
 
   // بلادرنگ: فاکتور/گیرنده/پرداخت جدید بدون رفرش و بدون چشمک‌زدن نمایش داده می‌شود.
   useLiveRefresh(["invoices", "parcels", "fund"], () => {
-    load({ silent: true });
-    loadSummary();
+    if (viewMode === "invoices") { load({ silent: true }); loadSummary(); }
     loadFunds();
     if (viewMode === "receivers") loadReceivers({ silent: true });
   });
@@ -392,11 +428,11 @@ export default function Dashboard() {
             className="input pr-9"
             placeholder={
               viewMode === "invoices"
-                ? "جستجو: شماره فاکتور، نام شرکت، نام گیرنده، کد رهگیری..."
+                ? "جستجو: شماره فاکتور، نام شرکت، گیرنده، رهگیری یا تلفن..."
                 : "جستجو: نام گیرنده، شماره حواله، شماره فاکتور، کد رهگیری..."
             }
             value={search}
-            onChange={(e) => resetPage(setSearch)(e.target.value)}
+            onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         {viewMode === "invoices" && (
@@ -496,7 +532,7 @@ export default function Dashboard() {
                           onChange={() => toggleRow(inv.id)}
                         />
                       </td>
-                      <td className="px-4 py-3 text-ink-soft font-medium">{(page - 1) * 10 + i + 1}</td>
+                      <td className="px-4 py-3 text-ink-soft font-medium">{(page - 1) * pageSize + i + 1}</td>
                       <td className="px-4 py-3">
                         <Link to={`/invoices/${inv.id}`} className="font-bold text-navy hover:text-navy-light tracking-code">
                           {inv.invoiceNumber}
@@ -530,7 +566,7 @@ export default function Dashboard() {
                       </td>
                       <td className="px-4 py-3 font-medium">{inv.companyName || "—"}</td>
                       <td className="px-4 py-3 whitespace-nowrap font-bold money-amount">
-                        {formatMoney(inv.totalAmount, inv.parcels?.[0]?.currency)}
+                        {formatMoney(inv.totalAmount, inv.currency)}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-col gap-1.5 items-start">
@@ -560,17 +596,26 @@ export default function Dashboard() {
             {error && <p className="text-center text-danger py-6 text-sm font-bold">{error}</p>}
           </div>
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-4">
-              <button className="btn-ghost" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <label className="flex items-center gap-2 text-sm text-navy">
+              تعداد فاکتور در هر صفحه
+              <select className="input !w-auto !py-1.5" value={pageSize} onChange={(event) => {
+                setPageSize(Number(event.target.value));
+                setPage(1);
+              }}>
+                {[20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
+            {totalPages > 1 && <>
+              <button className="btn-ghost" disabled={loading || page <= 1} onClick={() => setPage((p) => p - 1)}>
                 <ChevronRight size={16} /> قبلی
               </button>
               <span className="text-sm text-ink-soft font-bold px-2 tracking-code">صفحه {page} از {totalPages}</span>
-              <button className="btn-ghost" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+              <button className="btn-ghost" disabled={loading || page >= totalPages} onClick={() => setPage((p) => p + 1)}>
                 بعدی <ChevronLeft size={16} />
               </button>
-            </div>
-          )}
+            </>}
+          </div>
         </>
       )}
 

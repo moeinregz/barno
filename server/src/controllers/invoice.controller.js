@@ -1,10 +1,11 @@
+const { normalizeRef } = require("../utils/refs");
 const prisma = require("../config/prisma");
 const { generateInvoiceNumber, peekNextInvoiceNumber } = require("../utils/invoiceNumber");
 const { generateTrackingCode } = require("../utils/trackingCode");
 const { stageLabel, normalizedStage } = require("../utils/stages");
 const { stringifyItems, withParsedItems } = require("../utils/parcelItems");
 const { computeMainPrice } = require("../utils/pricing");
-const { invoiceTotals } = require("../utils/invoiceTotals");
+const { invoiceTotals, invoiceAmount } = require("../utils/invoiceTotals");
 const { computeAutoStage, autoStageNote } = require("../utils/autoStage");
 const { resolveNearestWarehouse } = require("./warehouse.controller");
 const { notifyParcelsRegistered } = require("../services/sms.service");
@@ -98,6 +99,53 @@ function redactFinancialsForEmployee(decorated) {
   };
 }
 
+const invoicePriceFields = {
+  agreedFreightCost: true, freightCost: true, extraFreightCost: true, outOfCityExtraFreightCost: true,
+  vatCost: true, loadingCost: true, agreedCityCost: true, declaredCityCost: true,
+  insuranceCost: true, discount: true, otherCosts: true, goodsValue: true,
+};
+
+const dashboardParcelFields = {
+  ...invoicePriceFields, id: true, trackingCode: true, goodsQuantity: true, items: true, currency: true,
+  stage: true, isReturnLoad: true, hasIssue: true, actualDeliveryDate: true, promisedDeliveryDate: true,
+};
+
+const escapeLike = (value) => value.replace(/[\\%_]/g, "\\$&");
+
+function invoiceSearch(search) {
+  const query = normalizeRef(search).replace(/[–—−]/g, "-").replace(/\s+/g, " ").trim();
+  if (!query) return null;
+  const code = query.replace(/\s*([-/.])\s*/g, "$1");
+  if (/^CRG(?:-[A-Z0-9]*)?$/i.test(code)) {
+    const tracking = code.toUpperCase();
+    return { parcels: { some: { trackingCode: /^CRG-[A-Z0-9]{8}$/.test(tracking)
+      ? tracking : { startsWith: tracking } } } };
+  }
+  if (/^INV-[A-Z0-9-]*$/i.test(code)) return { invoiceNumber: { startsWith: code.toUpperCase() } };
+  if (/^[0-9][0-9./-]*$/.test(code)) {
+    const startsWith = escapeLike(code);
+    const parcelRefs = ["trackingCode", "havaleNumber", "receiptNumber", "bijakNumber", "receiverPhone", "receiverTel"];
+    const seq = /^\d{1,9}$/.test(code) ? Number(code) : null;
+    return { OR: [
+      { invoiceNumber: { startsWith } },
+      ...(seq === null ? [] : [{ invoiceSeq: seq }]),
+      { parcels: { some: { OR: parcelRefs.map((field) => ({ [field]: { startsWith } })) } } },
+    ] };
+  }
+  const tokens = query.replace(/\u200c/g, " ").split(/\s+/).filter(Boolean);
+  const textMatch = (field) => ({ AND: tokens.map((token) => {
+    const fa = token.replace(/[يى]/g, "ی").replace(/ك/g, "ک");
+    const variants = [...new Set([fa, fa.replace(/ی/g, "ي").replace(/ک/g, "ك")])];
+    return { OR: variants.map((variant) => ({ [field]: { contains: escapeLike(variant) } })) };
+  }) });
+  return { OR: [
+    textMatch("companyName"), textMatch("senderName"),
+    { parcels: { some: textMatch("receiverName") } },
+    { invoiceNumber: { contains: escapeLike(query) } },
+    { parcels: { some: { trackingCode: { contains: escapeLike(query) } } } },
+  ] };
+}
+
 function invoiceWhereFromQuery(query, reqUser) {
   const { search, receiptStatus, from, to, partnerCompanyId, stage, approvalStatus, paymentStatus } = query;
   const where = { AND: [] };
@@ -118,17 +166,8 @@ function invoiceWhereFromQuery(query, reqUser) {
     where.AND.push({ approvalStatus: "APPROVED", pendingFoxproEntry: false });
   }
 
-  if (search) {
-    where.AND.push({
-      OR: [
-        { invoiceNumber: { contains: search } },
-        { companyName: { contains: search } },
-        { senderName: { contains: search } },
-        { parcels: { some: { receiverName: { contains: search } } } },
-        { parcels: { some: { trackingCode: { contains: search } } } },
-      ],
-    });
-  }
+  const match = invoiceSearch(search);
+  if (match) where.AND.push(match);
 
   if (receiptStatus) where.AND.push({ receiptStatus });
   if (paymentStatus) where.AND.push({ paymentStatus });
@@ -156,8 +195,9 @@ function invoiceWhereFromQuery(query, reqUser) {
 }
 
 async function listInvoices(req, res) {
-  const page = Math.max(Number(req.query.page) || 1, 1);
-  const pageSize = Math.min(Number(req.query.pageSize) || 20, 100);
+  const page = Math.max(Math.trunc(Number(req.query.page)) || 1, 1);
+  const pageSize = Math.min(100, Math.max(Math.trunc(Number(req.query.pageSize)) || 20, 1));
+  const compact = req.query.compact === "1";
   const where = invoiceWhereFromQuery(req.query, req.user);
 
   const [items, total] = await Promise.all([
@@ -168,7 +208,7 @@ async function listInvoices(req, res) {
       orderBy: [{ registeredAt: "desc" }, { invoiceSeq: "desc" }, { id: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { parcels: true, partnerCompany: { select: { name: true } } },
+      include: { parcels: compact ? { select: dashboardParcelFields } : true, partnerCompany: { select: { name: true } } },
     }),
     prisma.invoice.count({ where }),
   ]);
@@ -176,7 +216,10 @@ async function listInvoices(req, res) {
   res.json({
     items: items.map((inv) => {
       const decorated = decorateInvoice(inv);
-      return req.user.role === "EMPLOYEE" ? redactFinancialsForEmployee(decorated) : decorated;
+      const result = req.user.role === "EMPLOYEE" ? redactFinancialsForEmployee(decorated) : decorated;
+      if (!compact) return result;
+      const { parcels, ...invoice } = result;
+      return { ...invoice, currency: parcels?.[0]?.currency };
     }),
     total,
     page,
@@ -738,7 +781,7 @@ async function getInvoiceSummary(req, res) {
 
   const invoices = await prisma.invoice.findMany({
     where,
-    include: { parcels: true },
+    select: { paymentStatus: true, parcels: { select: invoicePriceFields } },
   });
 
   let unpaidTotal = 0;
@@ -747,7 +790,7 @@ async function getInvoiceSummary(req, res) {
   let paidCount = 0;
 
   for (const invoice of invoices) {
-    const { totalAmount } = invoiceTotals(invoice.parcels || []);
+    const totalAmount = invoiceAmount(invoice.parcels);
     if (invoice.paymentStatus === "PAID") {
       paidTotal += totalAmount;
       paidCount += 1;
