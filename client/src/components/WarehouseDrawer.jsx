@@ -128,8 +128,6 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
               </span>
             )}
           </Cell>
-          <Cell label="توضیحات">{inp("notes", "")}</Cell>
-          <Cell label="توضیحات موعود">{inp("promisedDeliveryNote", "")}</Cell>
         </Column>
         <Column>
           {cost("carrierFreightCost", "کرایه باربری")}
@@ -156,6 +154,15 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
           </Cell>
         </Column>
       </Grid>
+
+      <div className="warehouse-recipient-notes">
+        <Cell label="توضیحات">
+          <textarea className={`input w-full ${dirty("notes")}`} aria-label="توضیحات" rows={2} value={draft.notes} onChange={(event) => set("notes", event.target.value)} />
+        </Cell>
+        <Cell label="توضیحات موعود">
+          <textarea className={`input w-full ${dirty("promisedDeliveryNote")}`} aria-label="توضیحات موعود" rows={2} value={draft.promisedDeliveryNote} onChange={(event) => set("promisedDeliveryNote", event.target.value)} />
+        </Cell>
+      </div>
 
       <div className="recipient-actions">
         <button type="submit" disabled={!changed.length || saving} className="btn-primary h-8 px-4 text-xs disabled:opacity-40">

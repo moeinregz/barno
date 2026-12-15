@@ -4,7 +4,7 @@ import { stepsOf } from "../utils/steps";
 import { Grid, Column, Cell } from "../components/DetailGrid";
 import { useSort, SortTh } from "../components/SortHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PackageCheck, Search, Loader2, Lock, ChevronRight, ChevronLeft, RotateCcw, PhoneCall, AlertTriangle, CheckCheck, Undo2 } from "lucide-react";
+import { PackageCheck, Search, Loader2, Lock, ChevronRight, ChevronLeft, ChevronDown, RotateCcw, PhoneCall, AlertTriangle, CheckCheck, Undo2 } from "lucide-react";
 import Layout from "../components/Layout";
 import JalaliDateInput from "../components/JalaliDateInput";
 import ParcelCallsModal from "../components/ParcelCallsModal";
@@ -185,8 +185,8 @@ export default function ArrivalStatus() {
   const pages = Math.max(Math.ceil(data.total / data.pageSize), 1);
   const sm = data.summary;
   const txt = (ph, key, w = "w-[92px]") => <input className={`input ${w}`} placeholder={ph} title={ph} value={f[key]} onChange={(e) => set(key, e.target.value)} />;
-  const th = "whitespace-nowrap px-1.5 py-1.5 text-right font-bold";
-  const td = "px-1.5 py-1 whitespace-nowrap";
+  const th = "whitespace-nowrap px-3 py-3 text-right text-xs font-bold";
+  const td = "whitespace-nowrap px-3 py-2.5 align-middle";
   const cols = 15;
 
   return (
@@ -258,13 +258,13 @@ export default function ArrivalStatus() {
       {err && <div className="mb-2 rounded-lg bg-danger/10 p-2 text-sm text-danger">{err}</div>}
       {notice && <div className={`mb-2 rounded-lg p-2 text-sm ${notice.ok ? "bg-success/10 text-success" : "bg-amber-50 text-amber-800"}`}>{notice.text}</div>}
 
-      <div className="card overflow-hidden">
+      <div className="overflow-hidden rounded-xl2 border border-line bg-white shadow-card">
         <div className="max-h-[calc(100vh-290px)] overflow-auto">
-          <table className="w-full text-[11.5px]">
-            <thead className="sticky top-0 z-10 bg-accent-soft text-navy">
+          <table className="w-full border-separate border-spacing-0 text-xs text-ink">
+            <thead className="sticky top-0 z-10 bg-navy text-white [&_th]:border-b [&_th]:border-navy">
               <tr>
-                <th className={th}><input type="checkbox" className="h-3.5 w-3.5" checked={allOnPage} onChange={toggleAll} title="انتخاب همه‌ی این صفحه" /></th>
-                {ARR_COLS.map(([h, id], i) => (id ? <SortTh key={i} id={id} sort={sort} onSort={onSort} className={th}>{h}</SortTh> : <th key={i} className={th}>{h}</th>))}
+                <th className={th}><input type="checkbox" className="h-4 w-4 accent-teal" aria-label="انتخاب همهٔ گیرنده‌ها" checked={allOnPage} onChange={toggleAll} title="انتخاب همه‌ی این صفحه" /></th>
+                {ARR_COLS.map(([h, id], i) => (id ? <SortTh key={i} id={id} sort={sort} onSort={onSort} className={`${th} hover:!bg-white/10 [&_svg]:text-white/70`}>{h}</SortTh> : <th key={i} className={th}>{h}</th>))}
               </tr>
             </thead>
             <tbody>
@@ -275,18 +275,21 @@ export default function ArrivalStatus() {
                 const d = details[r.id];
                 return [
                   <tr key={r.id} onClick={() => rowClick(r.id)} onDoubleClick={() => rowDouble(r.id)} title="یک کلیک: اطلاعات • دو کلیک: تماس‌ها"
-                    className={`cursor-pointer border-t border-line-strong ${r.lateDays > 0 ? "bg-danger/5" : ""} ${open ? "bg-gold-soft" : "hover:bg-accent-soft/60"}`}>
+                    className={`group cursor-pointer transition-colors [&>td]:border-b [&>td]:border-line ${open ? "bg-teal-soft" : i % 2 ? "bg-bg/60 hover:bg-accent-soft" : "bg-white hover:bg-accent-soft"}`}>
                     <td className={td} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" className="h-3.5 w-3.5" checked={sel.has(r.id)} onChange={() => toggleOne(r.id)} />
+                      <input type="checkbox" className="h-4 w-4 accent-teal" aria-label={`انتخاب ${r.receiverName}`} checked={sel.has(r.id)} onChange={() => toggleOne(r.id)} />
                     </td>
-                    <td className={td}>{(page - 1) * data.pageSize + i + 1}</td>
+                    <td className={`${td} tabular-nums text-ink-soft`}>{(page - 1) * data.pageSize + i + 1}</td>
                     <td className={`${td} max-w-[120px] truncate`} title={r.sender}>{r.sender}</td>
-                    <td className={td} dir="ltr">{r.invoiceNumber}</td>
-                    <td className={`${td} max-w-[150px] truncate font-semibold`} title={r.receiverName}>{r.receiverName}{r.isReturnLoad ? " (برگشتی)" : ""}</td>
-                    <td className={td} dir="ltr">{r.phone || "—"}</td>
-                    <td className={td}>{r.city}</td>
+                    <td className={td}><span dir="ltr" className="rounded-md border border-line bg-white px-2 py-1 font-bold tabular-nums text-navy">{r.invoiceNumber || "—"}</span></td>
+                    <td className={td}>
+                      <div className="max-w-[13rem] truncate font-extrabold text-navy" title={r.receiverName}>{r.receiverName}</div>
+                      {r.isReturnLoad && <span className="mt-1 inline-block rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold text-gold-dark">برگشتی</span>}
+                    </td>
+                    <td className={`${td} tabular-nums`}><span dir="ltr">{r.phone || "—"}</span></td>
+                    <td className={td}><span className="rounded-md bg-accent-soft px-2 py-1 font-semibold text-navy">{r.city || "—"}</span></td>
                     <td className={`${td} max-w-[110px] truncate`} title={r.carrierName}>{r.carrierName}</td>
-                    <td className={td} dir="ltr">{r.bijakNumber || r.receiptNumber}</td>
+                    <td className={`${td} tabular-nums text-ink-soft`}><span dir="ltr">{r.bijakNumber || r.receiptNumber || "—"}</span></td>
                     <td className={td}>{r.isSend ? formatDate(r.dispatchDate) : "—"}</td>
                     <td className={td}>
                       {r.waiting && r.daysSinceDispatch != null ? (
@@ -304,7 +307,13 @@ export default function ArrivalStatus() {
                     </td>
                     <td className={td}>{stepsOf(r).delivered ? <span className="whitespace-nowrap text-[10.5px] font-bold text-success">✔{r.actualDeliveryDate ? ` ${formatDate(r.actualDeliveryDate)}` : ""}</span> : <span className="text-ink-soft">—</span>}</td>
                     <td className={td}>{r.hasIssue ? <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10.5px] ${r.issueResolved ? "bg-success/10 text-success" : "bg-danger/10 text-danger"}`}><AlertTriangle size={10} />{r.issueResolved ? "برطرف" : "ایراد"}</span> : ""}</td>
-                    <td className={td}>{locked && <Lock size={11} className="inline text-ink-soft" title="مرحله از فاکس‌پرو می‌آید" />}</td>
+                    <td className={td}>
+                      <button type="button" aria-label={`جزئیات ${r.receiverName}`} aria-expanded={open} onClick={(event) => { event.stopPropagation(); rowClick(r.id); }}
+                        className="inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-lg border border-line bg-white px-1 text-navy hover:border-teal">
+                        {locked && <Lock size={11} className="text-ink-soft" title="مرحله از فاکس‌پرو می‌آید" />}
+                        <ChevronDown size={14} className={open ? "rotate-180 transition-transform" : "transition-transform"} />
+                      </button>
+                    </td>
                   </tr>,
                   open && (
                     <tr key={`${r.id}-d`} className="border-t border-gold bg-gold-soft/40">

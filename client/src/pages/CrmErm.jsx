@@ -332,13 +332,11 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label="کالا">{items}</Cell>
           <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
           <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
-          <Cell label="شهر مقصد">{d.city}</Cell>
+          <Cell label="آدرس دقیق">{row.exactAddress}</Cell>
           <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
         </Column>
         <Column>
-          <Cell label="مقصد باربری">{d.destinationHub}</Cell>
           <Cell label="شماره تخلیه بار (تهران)">{d.tehranAgentPhone}</Cell>
-          <Cell label="آدرس دقیق">{row.exactAddress}</Cell>
           <Cell label="آدرس تخلیه بار">{d.unloadAddress}</Cell>
           <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
         </Column>

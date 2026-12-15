@@ -228,6 +228,18 @@
 .recipient-inline {
   @apply flex min-w-0 flex-wrap items-center gap-1.5;
 }
+.warehouse-recipient-notes {
+  @apply mt-1 grid grid-cols-1 rounded-md border border-line-strong bg-white sm:grid-cols-2;
+}
+.warehouse-recipient-notes > .recipient-field { min-width: 0; }
+.warehouse-recipient-notes textarea.input {
+  display: block;
+  height: 2.85rem;
+  resize: none;
+}
+.warehouse-recipient-notes > .recipient-field + .recipient-field {
+  @apply border-t border-line sm:border-t-0 sm:border-s;
+}
 .warehouse-dispatch-controls {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
