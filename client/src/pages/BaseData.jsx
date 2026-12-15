@@ -380,7 +380,7 @@ export default function BaseData({ fixedTable = null }) {
                 {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} بارگذاری اکسل
                 <input type="file" accept=".xlsx" className="hidden" onChange={(event) => uploadXlsx(event)} />
               </label>
-              {table.key === "carriers" && <label className="btn-secondary cursor-pointer">
+              {["carriers", "persons"].includes(table.key) && <label className="btn-secondary cursor-pointer">
                 <Upload size={16} /> تطبیق متصدیان تهران از اکسل
                 <input type="file" accept=".xlsx" className="sr-only" disabled={importing} onChange={(event) => uploadXlsx(event, true)} />
               </label>}
@@ -432,17 +432,21 @@ export default function BaseData({ fixedTable = null }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setImportResult(null)}>
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl" dir="rtl" onClick={(e) => e.stopPropagation()}>
             <h3 className="mb-3 flex items-center gap-2 font-extrabold text-navy"><CheckCircle2 className="text-success" size={20} /> نتیجه‌ی بارگذاری اکسل</h3>
-            <div className="grid grid-cols-3 gap-2 text-center text-sm">
+            <div className={`grid gap-2 text-center text-sm ${importResult.unchanged == null ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"}`}>
               <div className="rounded-xl bg-success/10 p-3"><div className="text-xl font-black text-success">{importResult.created}</div>اضافه شد</div>
               <div className="rounded-xl bg-accent-soft p-3"><div className="text-xl font-black text-navy">{importResult.updated}</div>به‌روز شد</div>
-              <div className="rounded-xl bg-danger/10 p-3"><div className="text-xl font-black text-danger">{importResult.skipped}</div>رد شد</div>
+              {importResult.unchanged != null && <div className="rounded-xl bg-bg p-3"><div className="text-xl font-black text-navy">{importResult.unchanged}</div>از قبل ثبت بود</div>}
+              <div className="rounded-xl bg-danger/10 p-3"><div className="text-xl font-black text-danger">{importResult.skipped}</div>{importResult.unchanged == null ? "رد شد" : "نیازمند بررسی"}</div>
             </div>
+            {table?.key === "persons" && importResult.unchanged != null && !importResult.carriers && <p className="mt-3 text-sm text-navy">
+              برای اتصال اشخاص به باربری‌ها، از دکمهٔ «تطبیق متصدیان تهران از اکسل» استفاده کنید.
+            </p>}
             {importResult.carriers && <p className="mt-3 text-sm text-navy">
               {importResult.carriers.assigned} باربری متصل شد، {importResult.carriers.alreadyAssigned} مورد از قبل متصل،
               {" "}{importResult.carriers.ambiguous} ردیف نیازمند بررسی و {importResult.carriers.unmatched} ردیف بدون تطبیق
             </p>}
             {importResult.errors?.length > 0 && (
-              <ul className="mt-3 max-h-48 space-y-1 overflow-auto rounded-xl bg-danger/5 p-3 text-xs text-danger">
+              <ul aria-label="هشدارها و موارد نیازمند بررسی" className="mt-3 max-h-48 space-y-1 overflow-auto rounded-xl bg-gold-soft p-3 text-xs text-gold-dark">
                 {importResult.errors.map((x, i) => <li key={i}>ردیف {x.row}: {x.message}</li>)}
               </ul>
             )}

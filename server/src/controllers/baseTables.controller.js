@@ -431,15 +431,18 @@ async function importOperatorNames(names, cityPeople, carrierRows, warnings) {
         const newPeople = [];
         const errors = [...warnings];
         let peopleUpdated = 0;
+        let peopleBlocked = 0;
         const report = (row, message) => { if (errors.length < 50) errors.push({ row, message }); };
         for (const [key, record] of names) {
           const changes = {};
           const person = existing.get(key);
           if (record.ambiguousRole || (person?.role && /^متصدی (تهران|تخلیه بار)$/.test(person.role) && person.role !== record.role)) {
+            peopleBlocked += 1;
             report(record.row, "نام مشترک بین متصدی تهران و تخلیه بار است و نیاز به بررسی دارد.");
             continue;
           }
           if (existing.has(key) && !person) {
+            peopleBlocked += 1;
             report(record.row, "چند شخص با این نام ثبت شده‌اند.");
             continue;
           }
@@ -468,7 +471,10 @@ async function importOperatorNames(names, cityPeople, carrierRows, warnings) {
         const warehouses = cityPeople ? await assignWarehousePeople(db, cityPeople) : undefined;
         const carriers = carrierRows ? await assignCarrierPeople(db, carrierRows) : undefined;
         return {
-          created: newPeople.length, updated: peopleUpdated, skipped: names.size - newPeople.length - peopleUpdated,
+          created: newPeople.length,
+          updated: peopleUpdated,
+          skipped: peopleBlocked,
+          unchanged: names.size - newPeople.length - peopleUpdated - peopleBlocked,
           errors: [...errors, ...(carriers?.errors || [])].slice(0, 50), warehouses, carriers,
         };
       }, { isolationLevel: "Serializable", timeout: 30000 });
