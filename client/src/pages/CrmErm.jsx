@@ -312,7 +312,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
     <form onSubmit={save} className="recipient-details">
       <Grid>
         <Column wide>
-          <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span><RecipientTickets parcelId={row.id} /></Cell>
+          <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
           {row.isReturnLoad && <Cell label="تحویل از گیرنده">
             <label className="inline-flex items-center gap-1">
               <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(row.receivedFromReceiver)} disabled={locked}
@@ -337,6 +337,9 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
             ) : <StepEdit label="" on={stepsOf(row).delivered} date={row.actualDeliveryDate} onChange={(on, dt) => onTick({ isTahvil: on, ...(dt ? { actualDeliveryDate: dt } : {}) })} />}
             {stepsOf(row).delivered && d.deliveryProofPhotoUrl && <a className="block text-teal underline" href={fileUrl(d.deliveryProofPhotoUrl)} target="_blank" rel="noreferrer">مشاهده رسید تحویل</a>}
           </Cell>
+        </Column>
+        <Column>
+          <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={row.id} /></Cell>
         </Column>
         <Column>
           <Cell label="کالا">{items}</Cell>

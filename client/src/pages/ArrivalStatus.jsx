@@ -344,7 +344,7 @@ export default function ArrivalStatus() {
                             {({ field, outOfCity, outOfCityField, notesField, unloadFeeField, total }) => <>
                             <Grid>
                               <Column wide>
-                                <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span><RecipientTickets parcelId={r.id} /></Cell>
+                                <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
                                 <Cell label="ارسال"><span className="font-normal">{stepsOf(r).sent ? `✔${r.dispatchDate ? ` ${formatDate(r.dispatchDate)}` : ""}` : ""}</span></Cell>
                                 <Cell label="رسیده به مقصد" tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
                                   <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
@@ -353,6 +353,9 @@ export default function ArrivalStatus() {
                                   </span>
                                 </Cell>
                                 <Cell label="تحویل به گیرنده"><span className="font-normal">{stepsOf(r).delivered ? `✔${r.actualDeliveryDate ? ` ${formatDate(r.actualDeliveryDate)}` : ""}` : ""}</span></Cell>
+                              </Column>
+                              <Column>
+                                <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={r.id} /></Cell>
                               </Column>
                               <Column>
                                 <Cell label="کالا">{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>

@@ -255,3 +255,12 @@
   padding-block: 0.45rem;
   line-height: 1.6;
 }
+
+@keyframes recipient-ticket-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .recipient-ticket-shake { animation: recipient-ticket-shake 220ms ease-in-out 4; }
+}
