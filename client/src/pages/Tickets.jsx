@@ -16,6 +16,7 @@ export default function Tickets() {
   const { user } = useAuth();
   const isCompany = user?.role === "COMPANY";
   const [searchParams, setSearchParams] = useSearchParams();
+  const parcelId = searchParams.get("parcelId") || undefined;
 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
@@ -34,7 +35,7 @@ export default function Tickets() {
     setError("");
     try {
       const { data } = await api.get("/tickets", {
-        params: { search: search || undefined, status: status || undefined, priority: priority || undefined, page, pageSize: 20 },
+        params: { parcelId, search: search || undefined, status: status || undefined, priority: priority || undefined, page, pageSize: 20 },
       });
       setItems(data.items);
       setTotal(data.total);
@@ -44,7 +45,7 @@ export default function Tickets() {
     } finally {
       setLoading(false);
     }
-  }, [search, status, priority, page]);
+  }, [parcelId, search, status, priority, page]);
 
   useEffect(() => {
     load();

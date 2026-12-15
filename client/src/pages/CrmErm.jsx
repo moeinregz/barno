@@ -1,3 +1,4 @@
+import RecipientTickets from "../components/RecipientTickets";
 import { Link, useSearchParams } from "react-router-dom";
 import ProblemCases from "./ProblemCases";
 import { usePettyCashPicker } from "../components/PettyCashPicker";
@@ -114,7 +115,7 @@ function RecipientTracking() {
   // فیلدهای فشرده: عنوان داخل خودِ فیلد (placeholder) تا جا نگیرد
   const txt = (ph, key, w = "w-[92px]") => <input key={key} className={`input ${w}`} placeholder={ph} title={ph} value={f[key]} onChange={(e) => set(key, e.target.value)} />;
   const tri = (label, key) => (
-    <select key={key} className="input w-auto" title={label} value={f[key]} onChange={(e) => set(key, e.target.value)}>
+    <select key={key} className="input w-auto" title={label} value={f[key]} onChange={(e) => key === "returnLoad" ? setF((current) => ({ ...current, returnLoad: e.target.value, fromReceiver: e.target.value === "1" ? current.fromReceiver : "" })) : set(key, e.target.value)}>
       <option value="">{label}: همه</option><option value="1">{label}: بله</option><option value="0">{label}: خیر</option>
     </select>
   );
@@ -139,7 +140,15 @@ function RecipientTracking() {
           {txt("از رسید", "receiptFrom", "w-[78px]")}{txt("تا رسید", "receiptTo", "w-[78px]")}
           {txt("فرستنده", "sender")}{txt("گیرنده", "receiver")}{txt("شهر مقصد", "city", "w-[84px]")}
           {txt("باربری", "carrier", "w-[84px]")}{txt("تلفن", "phone", "w-[96px]")}{txt("ش حواله", "havale", "w-[84px]")}
-          {tri("ارسال", "sent")}{tri("رسیده", "arrived")}{tri("تحویل", "delivered")}{tri("برگشتی", "returnLoad")}{tri("از گیرنده", "fromReceiver")}
+          {tri("ارسال", "sent")}{tri("رسیده", "arrived")}{tri("تحویل", "delivered")}{tri("بار برگشتی", "returnLoad")}
+          <select className="input w-auto" aria-label="تحویل از گیرنده" value={f.fromReceiver} onChange={(event) => {
+            const value = event.target.value;
+            setF((current) => ({ ...current, fromReceiver: value, returnLoad: value ? "1" : current.returnLoad }));
+          }}>
+            <option value="">تحویل از گیرنده: همه</option>
+            <option value="1">از گیرنده تحویل گرفتیم</option>
+            <option value="0">از گیرنده تحویل نگرفتیم</option>
+          </select>
           <select className="input w-auto" title="کرایه" value={f.payment} onChange={(e) => set("payment", e.target.value)}>
             <option value="">کرایه: همه</option><option value="PREPAID">پیش‌کرایه</option><option value="POSTPAID">پس‌کرایه</option>
           </select>
@@ -303,12 +312,18 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
     <form onSubmit={save} className="recipient-details">
       <Grid>
         <Column wide>
-          <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
+          <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span><RecipientTickets parcelId={row.id} /></Cell>
+          {row.isReturnLoad && <Cell label="تحویل از گیرنده">
+            <label className="inline-flex items-center gap-1">
+              <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(row.receivedFromReceiver)} disabled={locked}
+                onChange={(event) => onTick({ receivedFromReceiver: event.target.checked })} /> از گیرنده تحویل گرفتیم
+            </label>
+          </Cell>}
           <Cell label="ارسال"><StepCell on={stepsOf(row).sent} date={row.dispatchDate} /></Cell>
           <Cell label="رسیده به مقصد" tone={stepsOf(row).arrived ? "bg-success/5" : ""}>
             <StepEdit label="" on={stepsOf(row).arrived} date={row.arrivedDate} onChange={(on, dt) => onTick({ arrivedAtDestination: on, ...(dt ? { arrivedDate: dt } : {}) })} />
           </Cell>
-          <Cell label="تحویل به گیرنده" tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
+          <Cell label={row.isReturnLoad ? "تحویل داده شد" : "تحویل به گیرنده"} tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
             {d.requiresDeliveryReceipt && !stepsOf(row).delivered ? (
               <div className="recipient-inline">
                 <FileUploadField compact label="رسید تحویل پاکشوما" value={receipt} onChange={setReceipt} />
@@ -364,9 +379,6 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
         {changed.length > 0 && <button type="button" onClick={() => setDraft(orig)} className="btn-ghost h-8 border border-line-strong px-2 text-xs">انصراف</button>}
         {msg && <span className={`text-[11px] font-bold ${msg.ok ? "text-success" : "text-danger"}`}>{msg.text}</span>}
         <span className="me-auto" />
-        <label className="inline-flex items-center gap-1 text-[11px]">
-          <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(row.receivedFromReceiver)} disabled={locked} onChange={(e) => onTick({ receivedFromReceiver: e.target.checked })} /> از گیرنده تحویل گرفته
-        </label>
         <button type="button" onClick={onResend} disabled={resending} className="inline-flex h-7 items-center gap-1 rounded-lg border border-navy bg-white px-2 text-[11px] font-bold text-navy hover:bg-accent-soft disabled:opacity-50">
           {resending ? <Loader2 size={12} className="animate-spin" /> : <MessageSquare size={12} />} ارسال مجدد پیامک
         </button>

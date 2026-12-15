@@ -42,6 +42,7 @@ function buildWhere(q) {
     const v = tri(q[key]);
     if (v !== null) AND.push({ [field]: v });
   }
+  if (tri(q.fromReceiver) !== null) AND.push({ isReturnLoad: true });
   if (q.payment === "PREPAID" || q.payment === "POSTPAID") AND.push({ paymentMethod: q.payment });
   if (trim(q.search)) {
     const s = trim(q.search);
@@ -170,6 +171,19 @@ async function applyFlags(id, b, user) {
     return { status: 409, body: { code: "FOXPRO_LOCKED", error: "این گیرنده از فاکس‌پرو می‌آید و مرحله‌اش را فاکس‌پرو تعیین می‌کند؛ تیک دستی برایش قفل است (ادمین می‌تواند قفل را باز کند)." } };
   }
 
+  if (b.receivedFromReceiver !== undefined) {
+    if (!existing.isReturnLoad || typeof b.receivedFromReceiver !== "boolean") {
+      return { status: 400, body: { error: "تحویل از گیرنده مخصوص بار برگشتی است." } };
+    }
+    const received = b.receivedFromReceiver;
+    const stage = existing.stage >= 3 || computeAutoStage(existing) >= 3
+      ? Math.max(existing.stage, computeAutoStage(existing)) : received ? 2 : 1;
+    const data = { receivedFromReceiver: received, stage, stageManual: fromFoxpro || existing.stageManual };
+    if (stage !== existing.stage) data.history = { create: { stage, note: received ? "تحویل بار از گیرنده در CRM ثبت شد" : "تیک تحویل بار از گیرنده برداشته شد" } };
+    const parcel = await prisma.parcel.update({ where: { id }, data });
+    return { status: 200, body: { row: rowOf(parcel) } };
+  }
+
   let isSend = b.isSend !== undefined ? Boolean(b.isSend) : existing.isSend;
   let arrived = b.arrivedAtDestination !== undefined ? Boolean(b.arrivedAtDestination) : existing.arrivedAtDestination;
   let delivered = b.isTahvil !== undefined ? Boolean(b.isTahvil) : existing.isTahvil;
@@ -184,7 +198,6 @@ async function applyFlags(id, b, user) {
   data.dispatchDate = isSend ? dateOrNull(b.dispatchDate, existing.dispatchDate || now) : null;
   data.arrivedDate = arrived ? dateOrNull(b.arrivedDate, existing.arrivedDate || now) : null;
   data.actualDeliveryDate = delivered ? dateOrNull(b.actualDeliveryDate, existing.actualDeliveryDate || now) : null;
-  if (b.receivedFromReceiver !== undefined) data.receivedFromReceiver = Boolean(b.receivedFromReceiver);
 
   if (b.isTahvil === true && isPakshomaInvoice(existing.invoice) && (!existing.isTahvil || b.deliveryProofPhotoUrl !== undefined)) {
     if (!existing.isTahvil && !ISO.test(b.actualDeliveryDate || "")) {

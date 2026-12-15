@@ -50,9 +50,14 @@ function decorate(ticket) {
 async function listTickets(req, res) {
   const page = Math.max(Number(req.query.page) || 1, 1);
   const pageSize = Math.min(Number(req.query.pageSize) || 20, 100);
-  const { search, status, priority, partnerCompanyId } = req.query;
+  const { search, status, priority, partnerCompanyId, parcelId } = req.query;
 
   const where = { AND: [] };
+  if (parcelId !== undefined) {
+    const id = Number(parcelId);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: "گیرنده معتبر نیست." });
+    where.AND.push({ parcelId: id });
+  }
 
   if (req.user.role === "COMPANY") {
     where.AND.push({ partnerCompanyId: req.user.partnerCompanyId });
@@ -79,7 +84,7 @@ async function listTickets(req, res) {
 
   const finalWhere = where.AND.length ? where : {};
 
-  const [items, total] = await Promise.all([
+  const [items, total, activeCount] = await Promise.all([
     prisma.ticket.findMany({
       where: finalWhere,
       orderBy: { createdAt: "desc" },
@@ -91,11 +96,13 @@ async function listTickets(req, res) {
       },
     }),
     prisma.ticket.count({ where: finalWhere }),
+    parcelId !== undefined ? prisma.ticket.count({ where: { AND: [finalWhere, { status: { in: ["OPEN", "IN_PROGRESS"] } }] } }) : undefined,
   ]);
 
   res.json({
     items: items.map(decorate),
     total,
+    activeCount,
     page,
     pageSize,
     totalPages: Math.ceil(total / pageSize),
