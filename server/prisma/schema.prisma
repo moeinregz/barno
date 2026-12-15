@@ -674,6 +674,21 @@ model BaseCustomer {
   phone            String?
   notes            String?  @db.Text
   supportPhones    String?  @db.Text
+  registrationContactPhone String?
+  registrationContactName String?
+  registrationContactRole String?
+  financeContactPhone String?
+  financeContactName String?
+  financeContactRole String?
+  supportContactPhone String?
+  supportContactName String?
+  supportContactRole String?
+  operationsContactPhone String?
+  operationsContactName String?
+  operationsContactRole String?
+  otherContactPhone String?
+  otherContactName String?
+  otherContactRole String?
   vatPercent       Float? // ارزش افزوده (درصد)
   extraPerReceiver Float? // مبلغ اضافی دریافتی بابت هر گیرنده (ریال)
   insuranceNormal  Float? // نرخ بیمه عادی به ازای هر ۱۰ میلیون ریال
