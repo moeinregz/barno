@@ -8,6 +8,8 @@ const { backfillTicketCityKeys } = require("./utils/ticketCities");
 const { runDueSchedule } = require("./services/pakshomaLoadSync.service");
 const { retryUnsent } = require("./services/deliveryCode.service");
 
+const { processDueParcelReminders } = require("./services/parcelReminders.service");
+
 const PORT = process.env.PORT || 4000;
 
 // به‌جای app.listen مستقیم، یک http server می‌سازیم تا Socket.IO هم روی همان
@@ -54,6 +56,9 @@ async function processDueTicketReminders() {
   }
 }
 setInterval(processDueTicketReminders, 30 * 1000);
+setInterval(() => {
+  processDueParcelReminders().catch((error) => console.error("یادآوری گیرندگان:", error.message));
+}, 30 * 1000).unref();
 
 // هر ۵ دقیقه کدهای تحویلی که هنوز به پاکشوما نرسیده‌اند (قطعی شبکه یا تنظیم‌نشده بودن) خودکار دوباره فرستاده می‌شوند.
 async function retryUnsentDeliveryCodes() {

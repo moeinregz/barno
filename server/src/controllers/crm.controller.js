@@ -20,6 +20,10 @@ const tri = (v) => (v === "1" || v === "true" ? true : v === "0" || v === "false
 const fail = (res, err) => { console.error("crm:", err); res.status(500).json({ error: "خطای سرور در CRM/ERM." }); };
 
 function buildWhere(q) {
+  if (q.recipient !== undefined) {
+    const id = Number(q.recipient);
+    return { id: Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : 0 };
+  }
   const AND = [{ invoice: { approvalStatus: "APPROVED" } }, { OR: [{ crmResponse: null }, { crmResponse: { not: "NO_ANSWER_2" } }] }];
   const inv = {};
   if (ISO.test(q.from || "")) inv.registeredAt = { ...(inv.registeredAt || {}), gte: new Date(`${q.from}T00:00:00+03:30`) };
