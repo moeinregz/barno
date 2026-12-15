@@ -13,7 +13,7 @@ const tableOr404 = (req, res) => {
 function coerce(t, body) {
   const data = {};
   for (const fd of t.fields) {
-    if (!(fd.key in body)) continue;
+    if (fd.readOnly || !(fd.key in body)) continue;
     let v = body[fd.key];
     if (typeof v === "string") v = v.trim();
     const empty = v === "" || v === null || v === undefined;
@@ -29,6 +29,9 @@ function coerce(t, body) {
       }
       if (fd.personRef && (n < 1 || n > 2147483647)) {
         throw Object.assign(new Error("شخص انتخاب‌شده معتبر نیست."), { status: 400 });
+      }
+      if ((fd.min != null && n < fd.min) || (fd.max != null && n > fd.max)) {
+        throw Object.assign(new Error(`«${fd.label}» باید بین ${fd.min} و ${fd.max} باشد.`), { status: 400 });
       }
       data[fd.key] = n;
     } else if (fd.type === "date") {
@@ -74,7 +77,7 @@ async function meta(req, res) {
     for (const [key, t] of Object.entries(TABLES)) {
       let count = null;
       try { count = await prisma[t.model].count(t.where ? { where: t.where } : undefined); } catch { /* جدول هنوز ساخته نشده */ }
-      out.push({ key, title: t.title, icon: t.icon, hidden: !!t.hidden, list: t.list, fields: t.fields, filters: t.filters || null, count });
+      out.push({ key, title: t.title, icon: t.icon, hidden: !!t.hidden, existingRowsOnly: !!t.existingRowsOnly, list: t.list, fields: t.fields, filters: t.filters || null, count });
     }
     res.json({ tables: out });
   } catch (err) { fail(res, err); }
@@ -507,6 +510,7 @@ async function importOperatorNames(names, cityPeople, carrierRows, warnings) {
 // POST /:table/import  (multipart: file)
 async function importExcel(req, res) {
   const t = tableOr404(req, res); if (!t) return;
+  if (t.existingRowsOnly) return res.status(405).json({ error: "در این جدول فقط ویرایش ردیف‌های موجود مجاز است." });
   if (!req.file) return res.status(400).json({ error: "فایل اکسل را انتخاب کنید." });
   try {
     const wb = new ExcelJS.Workbook();
@@ -624,6 +628,7 @@ async function importExcel(req, res) {
 
 async function create(req, res) {
   const t = tableOr404(req, res); if (!t) return;
+  if (t.existingRowsOnly) return res.status(405).json({ error: "در این جدول فقط ویرایش ردیف‌های موجود مجاز است." });
   try {
     const row = await prisma[t.model].create({ data: coerce(t, req.body || {}) });
     afterMutation(t);
@@ -643,6 +648,7 @@ async function update(req, res) {
 
 async function remove(req, res) {
   const t = tableOr404(req, res); if (!t) return;
+  if (t.existingRowsOnly) return res.status(405).json({ error: "در این جدول فقط ویرایش ردیف‌های موجود مجاز است." });
   try {
     await prisma[t.model].delete({ where: { id: Number(req.params.id) } });
     afterMutation(t);

@@ -22,6 +22,7 @@ const TONES = {
   carriers: "from-[#0E2138] to-[#1D3A61]",
   customers: "from-[#7A4FB8] to-[#9C78D4]",
   unloadings: "from-[#C27A1E] to-[#E3A04B]",
+  unloadingWarehouses: "from-[#C27A1E] to-[#E3A04B]",
   rates: "from-[#A9853F] to-[#D8B876]",
   carrierContracts: "from-[#0F766E] to-[#2DA89E]",
   cityContracts: "from-[#B8436B] to-[#D6728F]",
@@ -74,7 +75,7 @@ function groupFields(fields) {
 
 function RowModal({ table, row, mode: initialMode, cities, senders, people, onClose, onSaved }) {
   const [mode, setMode] = useState(initialMode); // view | edit | new
-  const [form, setForm] = useState(() => Object.fromEntries(table.fields.map((f) => [f.key, row?.[f.key] ?? ""])));
+  const [form, setForm] = useState(() => Object.fromEntries(table.fields.filter((f) => !f.readOnly).map((f) => [f.key, row?.[f.key] ?? ""])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setForm((x) => ({ ...x, [k]: v }));
@@ -149,10 +150,10 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
               )}
               {err && <p className="text-sm text-danger">{err}</p>}
               {row?.readOnly ? <p className="text-xs text-ink-soft">این تماس از صفحه‌ی CRM / ERM ثبت شده و فقط از همان‌جا قابل ویرایش است.</p> : (
-              <div className="flex justify-between gap-2 pt-1">
-                <button type="button" className="inline-flex items-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft px-4 py-2 text-sm font-bold text-danger hover:bg-danger hover:text-white transition" onClick={del} disabled={busy}>
+              <div className={`flex gap-2 pt-1 ${table.existingRowsOnly ? "justify-end" : "justify-between"}`}>
+                {!table.existingRowsOnly && <button type="button" className="inline-flex items-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft px-4 py-2 text-sm font-bold text-danger hover:bg-danger hover:text-white transition" onClick={del} disabled={busy}>
                   <Trash2 size={16} /> حذف
-                </button>
+                </button>}
                 <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => setMode("edit")}><Pencil size={16} /> ویرایش</button>
               </div>
               )}
@@ -168,7 +169,9 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                     {sec.fields.map((f) => (
                       <div key={f.key} className={f.type === "longtext" ? "sm:col-span-2" : ""}>
                         <label className="label">{f.label}{f.required && <span className="text-danger"> *</span>}</label>
-                        {f.personRef ? (
+                        {f.readOnly ? (
+                          <div className="input"><Cell field={f} row={row} people={people} /></div>
+                        ) : f.personRef ? (
                           <select aria-label={f.label} className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)}>
                             <option value="">— انتخاب شخص —</option>
                             {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.mobile ? ` · ${p.mobile}` : ""}</option>)}
@@ -283,7 +286,7 @@ export default function BaseData({ fixedTable = null }) {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const { data } = await api.post(assignCarriers ? "/admin/base-tables/persons/import?assignCarriers=1" : `/admin/base-tables/${table.key}/import`, fd);
+      const { data } = await api.post(assignCarriers ? `/admin/base-tables/persons/import?${table.existingRowsOnly ? "assignWarehouses" : "assignCarriers"}=1` : `/admin/base-tables/${table.key}/import`, fd);
       if (assignCarriers) {
         const { data: options } = await api.get("/admin/base-tables/person-options");
         setPeople(options.rows);
@@ -323,9 +326,6 @@ export default function BaseData({ fixedTable = null }) {
 
       {/* نوار جدول‌ها */}
       <div className={`flex flex-wrap gap-2 mb-5 ${fixedTable ? "hidden" : ""}`}>
-        <Link to="/warehouses" className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2 text-sm font-bold text-navy hover:bg-accent-soft">
-          <Warehouse size={16} /> انبارهای تخلیه بار
-        </Link>
         {(tables || []).map((t) => {
           const I = ICONS[t.icon] || Database;
           const active = t.key === tableKey;
@@ -388,21 +388,21 @@ export default function BaseData({ fixedTable = null }) {
               <span className="hidden sm:inline text-xs font-bold text-ink-soft">
                 {loading ? <Loader2 size={14} className="inline animate-spin" /> : `${rows.length} مورد`}
               </span>
-              <button type="button" title="دانلود فایل اکسل خالی با ستون‌های همین جدول" onClick={() => downloadXlsx("template")}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-sm font-bold text-navy hover:bg-accent-soft"><FileSpreadsheet size={16} /> قالب اکسل</button>
+              {!table.existingRowsOnly && <button type="button" title="دانلود فایل اکسل خالی با ستون‌های همین جدول" onClick={() => downloadXlsx("template")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-sm font-bold text-navy hover:bg-accent-soft"><FileSpreadsheet size={16} /> قالب اکسل</button>}
               <button type="button" title="خروجی اکسل از ردیف‌های فعلی" onClick={() => downloadXlsx("export")}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-sm font-bold text-navy hover:bg-accent-soft"><Download size={16} /> خروجی</button>
-              <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-navy bg-white px-3 py-2 text-sm font-bold text-navy hover:bg-accent-soft ${importing ? "opacity-60 pointer-events-none" : ""}`}>
+              {!table.existingRowsOnly && <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-navy bg-white px-3 py-2 text-sm font-bold text-navy hover:bg-accent-soft ${importing ? "opacity-60 pointer-events-none" : ""}`}>
                 {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} بارگذاری اکسل
                 <input type="file" accept=".xlsx" className="hidden" onChange={(event) => uploadXlsx(event)} />
-              </label>
-              {["carriers", "persons"].includes(table.key) && <label className="btn-secondary cursor-pointer">
-                <Upload size={16} /> تطبیق متصدیان تهران از اکسل
+              </label>}
+              {["carriers", "persons", "unloadingWarehouses"].includes(table.key) && <label className="btn-secondary cursor-pointer">
+                <Upload size={16} /> {table.existingRowsOnly ? "تطبیق اشخاص انبار از اکسل" : "تطبیق متصدیان تهران از اکسل"}
                 <input type="file" accept=".xlsx" className="sr-only" disabled={importing} onChange={(event) => uploadXlsx(event, true)} />
               </label>}
-              <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => setModal({ mode: "new", row: null })}>
+              {!table.existingRowsOnly && <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => setModal({ mode: "new", row: null })}>
                 <Plus size={16} /> افزودن
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -436,7 +436,7 @@ export default function BaseData({ fixedTable = null }) {
               <div className="flex flex-col items-center gap-2 py-14 text-ink-soft">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent-dark"><Inbox size={26} /></div>
                 <p className="text-sm font-bold">{q || Object.values(filters).some(Boolean) ? "نتیجه‌ای پیدا نشد." : "هنوز ردیفی ثبت نشده است."}</p>
-                <button type="button" className="btn-primary mt-1 inline-flex items-center gap-1.5" onClick={() => setModal({ mode: "new", row: null })}><Plus size={16} /> افزودن اولین مورد</button>
+                {!table.existingRowsOnly && <button type="button" className="btn-primary mt-1 inline-flex items-center gap-1.5" onClick={() => setModal({ mode: "new", row: null })}><Plus size={16} /> افزودن اولین مورد</button>}
               </div>
             )}
           </div>
@@ -456,6 +456,10 @@ export default function BaseData({ fixedTable = null }) {
             </div>
             {table?.key === "persons" && importResult.unchanged != null && !importResult.carriers && <p className="mt-3 text-sm text-navy">
               برای اتصال اشخاص به باربری‌ها، از دکمهٔ «تطبیق متصدیان تهران از اکسل» استفاده کنید.
+            </p>}
+            {importResult.warehouses && <p className="mt-3 text-sm text-navy">
+              {importResult.warehouses.assigned} انبار متصل شد، {importResult.warehouses.alreadyAssigned} انبار از قبل شخص داشت،
+              {" "}{importResult.warehouses.ambiguous} نیازمند بررسی و {importResult.warehouses.unmatched} بدون تطبیق
             </p>}
             {importResult.carriers && <p className="mt-3 text-sm text-navy">
               {importResult.carriers.assigned} اتصال باربری و شهر ثبت شد، {importResult.carriers.alreadyAssigned} مورد از قبل متصل،

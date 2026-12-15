@@ -265,7 +265,7 @@ export default function Layout({ children, wide }) {
         { to: "/base-data", icon: Database, label: "اطلاعات پایه", show: isAdmin },
         { to: "/partners", icon: Building2, label: "شرکت‌های طرف قرارداد", show: isAdmin },
         { to: "/leads", icon: Handshake, label: "درخواست‌های همکاری", show: isAdmin },
-        { to: "/warehouses", icon: Warehouse, label: "انبارهای تخلیه بار", show: isAdmin },
+        { to: "/base-data/unloadingWarehouses", icon: Warehouse, label: "انبارهای تخلیه بار", show: isAdmin },
         { to: "/route-finder", icon: MapPinned, label: "مسیریاب", show: isStaff },
         { to: "/employees", icon: Users, label: "کاربران و کارمندان", show: isAdmin },
         { to: "/pakshoma-test", icon: Send, label: "وب‌سرویس پاکشوما", show: isAdmin },

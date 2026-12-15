@@ -94,6 +94,20 @@ const TABLES = {
       f("defInsurance", "پیش‌فرض: بیمه عادی / طلایی", "enum", { options: INSURANCE , group: "پیش‌فرض‌ها" }),
     ],
   },
+  unloadingWarehouses: {
+    icon: "Warehouse", model: "unloadingWarehouse", title: "انبارهای تخلیه بار", existingRowsOnly: true,
+    orderBy: [{ province: "asc" }, { city: "asc" }],
+    list: ["province", "city", "personId", "address"], search: ["province", "city", "address"],
+    filters: [{ key: "province", label: "جستجو بر اساس استان" }],
+    fields: [
+      f("province", "استان", "text", { readOnly: true, group: "مشخصات انبار" }),
+      f("city", "شهرستان", "text", { readOnly: true, group: "مشخصات انبار" }),
+      f("personId", "شخص مرتبط", "int", { personRef: true, group: "مشخصات انبار" }),
+      f("address", "نشانی دقیق", "longtext", { group: "نشانی و موقعیت" }),
+      f("lat", "عرض جغرافیایی", "float", { min: -90, max: 90, group: "نشانی و موقعیت" }),
+      f("lng", "طول جغرافیایی", "float", { min: -180, max: 180, group: "نشانی و موقعیت" }),
+    ],
+  },
   unloadings: {
     icon: "Warehouse", model: "baseUnloading", hidden: true, title: "تخلیه بارها", orderBy: [{ id: "asc" }],
     list: ["originCarrier", "destCity", "unloadName", "personId", "address", "phone"],
