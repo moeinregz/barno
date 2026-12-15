@@ -271,7 +271,7 @@ export default function InvoiceEntry() {
         paymentMethod: x.paymentMethod, deliveryMethod: x.deliveryMethod, insuranceType: x.insuranceType,
         isReturnLoad: x.isReturnLoad, receivedFromReceiver: x.receivedFromReceiver, outOfCity: x.outOfCity,
         promisedDeliveryDate: out(x.promisedDeliveryDate),
-        ...(x.notes.trim() !== (x._savedNotes ?? "") ? { notes: x.notes.trim() || null, promisedDeliveryNote: x.notes.trim() || null } : {}),
+        ...(!x.id || x.notes.trim() !== (x._savedNotes ?? "") ? { notes: x.notes.trim() || null, promisedDeliveryNote: x.notes.trim() || null } : {}),
         items, content: items.map((it) => it.title).join("، "),
         goodsQuantity: items.reduce((s, it) => s + (it.quantity || 0), 0) || undefined,
         goodsValue: x.goodsValue !== "" ? Number(x.goodsValue) : itemsValueOf(x) || undefined,
