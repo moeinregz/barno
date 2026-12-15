@@ -236,6 +236,26 @@ model UnloadingWarehouse {
   personId  Int?
   person    BasePerson? @relation(fields: [personId], references: [id], onDelete: SetNull)
 
+  originCarrier          String?
+  unloadName             String?
+  phone                  String?
+  tehranOperatorName     String?
+  tehranOperatorMobile   String?
+  tehranOperatorPhone    String?
+  tehranKeeperName       String?
+  tehranKeeperMobile     String?
+  lineSheba              String?
+  unloadCarrierName      String?
+  unloadOperatorName     String?
+  cardNumber             String?
+  cardOwner              String?
+  shebaNumber            String?
+  shebaOwner             String?
+  floorPercent           Float?
+  cityKind               String?
+  ambassadorInfo         String? @db.Text
+  shortDesc              String? @db.Text
+
   @@index([personId])
   @@unique([province, city])
 }
