@@ -256,6 +256,9 @@ model UnloadingWarehouse {
   ambassadorInfo         String? @db.Text
   shortDesc              String? @db.Text
 
+  unloadOperatorMobile   String?
+  defaultCarrierName     String?
+
   @@index([personId])
   @@unique([province, city])
 }
