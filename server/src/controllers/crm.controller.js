@@ -138,7 +138,7 @@ async function detail(req, res) {
       .map((u) => `${u.unloadName}: ${u.shortDesc.trim()}`).join(" | ");
     res.json({
       parcel: {
-        senderNote: (cust?.notes || "").trim(), unloadNote,
+        senderNote: (cust?.notes || "").trim(), unloadNote, receiptNote: p.notes,
         unloadAddress: [...new Set(unloadings.map((u) => trim(u.address)).filter(Boolean))].join(" | "),
         operatorContact: contacts.join(" | ") || p.tehranAgentPhone || "",
         ambassador: cityInfo?.ambassador, ambassadorNote: cityInfo?.ambassadorNote,
@@ -276,7 +276,7 @@ async function setInfo(req, res) {
 
 const arrivalStaffFields = new Set(["outOfCity", "outOfCityExtraFreightCost", "waitingCost", "waitingNote"]);
 const arrivalExpenseFields = [
-  ...arrivalStaffFields, "otherCosts", "carrierFreightCost", "carrierOtherCosts", "declaredCarrierFreightCost",
+  ...arrivalStaffFields, "otherCosts", "carrierOtherCosts", "declaredCarrierFreightCost",
   "carrierCityCost", "unloadPercent", "unloadCarryToSite", "ambassadorCost",
 ];
 

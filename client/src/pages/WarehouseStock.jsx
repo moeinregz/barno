@@ -11,11 +11,13 @@ import { useSort, SortTh } from "../components/SortHeader";
 import { fixItem } from "../utils/items";
 
 // انبار: همه‌ی گیرنده‌ها با کالاهایشان (چه در انبار، چه ارسال‌شده)؛ با کلیک روی هر گیرنده اطلاعات انبار را ثبت یا عوض می‌کنید.
-const PAGE = 40;
+const PAGE_SIZES = [50, 100, 150, 200];
 
 export default function WarehouseStock() {
   const [data, setData] = useState({ parcels: [], summary: { receivers: 0, totalQty: 0, totalValue: 0, byCity: [] }, truncated: false });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const request = useRef(null);
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [partner, setPartner] = useState("");
@@ -31,11 +33,12 @@ export default function WarehouseStock() {
     clearTimeout(timers.current[id]);
     timers.current[id] = setTimeout(() => {
       setLingering((m) => { const n = new Set(m); n.delete(id); return n; });
-      setOpenKey(null);
+      setOpenKey((key) => key === `p${id}` || key?.startsWith(`p${id}-`) ? null : key);
     }, 6000);
   };
   const [view, setView] = useState("items"); // items | receivers
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [openKey, setOpenKey] = useState(null); // ردیفی که کشوی اطلاعات انبارش باز است
@@ -46,13 +49,23 @@ export default function WarehouseStock() {
   useEffect(() => { const t = setTimeout(() => { setQ(search); setPage(1); }, 300); return () => clearTimeout(t); }, [search]);
 
   const load = useCallback(async (opts) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setError("");
     if (!opts?.silent) setLoading(true);
     try {
-      const { data: d } = await api.get("/overview/warehouse-stock", { params: { search: q || undefined, partnerCompanyId: partner || undefined } });
-      setData(d);
-    } finally { setLoading(false); }
+      const { data: d } = await api.get("/overview/warehouse-stock", {
+        signal: controller.signal, params: { search: q || undefined, partnerCompanyId: partner || undefined },
+      });
+      if (!controller.signal.aborted) setData(d);
+    } catch (error) {
+      if (!controller.signal.aborted) setError(error.response?.data?.error || "فهرست انبار بارگذاری نشد.");
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
   }, [q, partner]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return () => request.current?.abort(); }, [load]);
   useLiveRefresh(["parcels", "invoices"], () => load({ silent: true }));
 
   const STATUS = { inWh: ["در انبار (ارسال‌نشده)", (p) => !p.isSend || lingering.has(p.id)], sent: ["ارسال‌شده (در راه)", (p) => p.isSend && !p.arrivedAtDestination], arrived: ["رسیده به مقصد", (p) => p.arrivedAtDestination && !p.isTahvil], delivered: ["تحویل‌شده", (p) => p.isTahvil] };
@@ -71,10 +84,13 @@ export default function WarehouseStock() {
   const { sorted: sortedRows, sort, onSort } = useSort(rows, {
     name: (r) => r.it?.title, qty: (r) => Number(r.it?.quantity) || 0, value: (r) => Number(r.it?.goodsValue) || 0, items: (r) => itemsText(r.p),
     receiver: (r) => r.p.receiverName, city: (r) => r.p.receiverCity, hub: (r) => r.p.destinationHub, invoice: (r) => r.p.invoiceNumber,
-    havale: (r) => r.p.havaleNumber, since: (r) => r.p.since, stage: (r) => r.p.stage ?? r.p.stageLabel, days: (r) => (r.p.isSend ? null : r.p.daysInWarehouse), promised: (r) => r.p.promisedDeliveryDate,
+    carrier: (r) => r.p.carrierName, havale: (r) => r.p.havaleNumber || r.p.trackingCode, since: (r) => r.p.since, stage: (r) => r.p.stage ?? r.p.stageLabel, days: (r) => (r.p.isSend ? null : r.p.daysInWarehouse), promised: (r) => r.p.promisedDeliveryDate,
   });
-  const pages = Math.max(1, Math.ceil(sortedRows.length / PAGE));
-  const shown = sortedRows.slice((page - 1) * PAGE, page * PAGE);
+  const pages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
+  const currentPage = Math.min(page, pages);
+  const shown = sortedRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const sortColumn = (id) => { onSort(id); setPage(1); };
+  const columns = view === "items" ? 13 : 11;
   const totalQty = parcels.reduce((s, p) => s + (Number(p.goodsQuantity) || 0), 0);
   const totalValue = parcels.reduce((s, p) => s + (Number(p.goodsValue) || 0), 0);
 
@@ -121,20 +137,21 @@ export default function WarehouseStock() {
         <button type="button" onClick={() => load()} className="rounded-xl border border-line-strong p-2 text-navy hover:bg-accent-soft" title="به‌روزرسانی"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /></button>
       </div>
 
+      {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[800px]">
             <thead className="bg-bg/70">
               <tr>
-                {view === "items" ? <><SortTh id="name" sort={sort} onSort={onSort} className={th}>نام کالا</SortTh><SortTh id="qty" sort={sort} onSort={onSort} className={th}>تعداد</SortTh><SortTh id="value" sort={sort} onSort={onSort} className={th}>ارزش</SortTh></> : <SortTh id="items" sort={sort} onSort={onSort} className={th}>اقلام</SortTh>}
-                <SortTh id="receiver" sort={sort} onSort={onSort} className={th}>گیرنده</SortTh><SortTh id="city" sort={sort} onSort={onSort} className={th}>شهر مقصد</SortTh><SortTh id="hub" sort={sort} onSort={onSort} className={th}>انبار تخلیه</SortTh>
-                <SortTh id="invoice" sort={sort} onSort={onSort} className={th}>فاکتور / فرستنده</SortTh><SortTh id="havale" sort={sort} onSort={onSort} className={th}>حواله / رهگیری</SortTh>
-                <SortTh id="since" sort={sort} onSort={onSort} className={th}>تاریخ ثبت</SortTh><SortTh id="stage" sort={sort} onSort={onSort} className={th}>مرحله</SortTh><SortTh id="days" sort={sort} onSort={onSort} className={th}>مدت در انبار</SortTh><SortTh id="promised" sort={sort} onSort={onSort} className={th}>موعود تحویل</SortTh>
+                {view === "items" ? <><SortTh id="name" sort={sort} onSort={sortColumn} className={th}>نام کالا</SortTh><SortTh id="qty" sort={sort} onSort={sortColumn} className={th}>تعداد</SortTh><SortTh id="value" sort={sort} onSort={sortColumn} className={th}>ارزش</SortTh></> : <SortTh id="items" sort={sort} onSort={sortColumn} className={th}>اقلام</SortTh>}
+                <SortTh id="receiver" sort={sort} onSort={sortColumn} className={th}>گیرنده</SortTh><SortTh id="city" sort={sort} onSort={sortColumn} className={th}>شهر مقصد</SortTh><SortTh id="hub" sort={sort} onSort={sortColumn} className={th}>انبار تخلیه</SortTh>
+                <SortTh id="carrier" sort={sort} onSort={sortColumn} className={th}>نام باربری</SortTh><SortTh id="invoice" sort={sort} onSort={sortColumn} className={th}>فاکتور / فرستنده</SortTh><SortTh id="havale" sort={sort} onSort={sortColumn} className={th}>حواله / رهگیری</SortTh>
+                <SortTh id="since" sort={sort} onSort={sortColumn} className={th}>تاریخ ثبت</SortTh><SortTh id="stage" sort={sort} onSort={sortColumn} className={th}>مرحله</SortTh><SortTh id="days" sort={sort} onSort={sortColumn} className={th}>مدت در انبار</SortTh><SortTh id="promised" sort={sort} onSort={sortColumn} className={th}>موعود تحویل</SortTh>
               </tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={view === "items" ? 12 : 10} className="p-8 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>}
-              {!loading && shown.length === 0 && <tr><td colSpan={view === "items" ? 12 : 10} className="p-8 text-center text-sm text-ink-soft">گیرنده‌ای پیدا نشد.</td></tr>}
+              {loading && <tr><td colSpan={columns} className="p-8 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>}
+              {!loading && shown.length === 0 && <tr><td colSpan={columns} className="p-8 text-center text-sm text-ink-soft">گیرنده‌ای پیدا نشد.</td></tr>}
               {!loading && shown.map(({ key, p, it }) => [
                 <tr key={key} onClick={() => setOpenKey((cur) => (cur === key ? null : key))} title="کلیک: اطلاعات انبار (باربری، رسید، تاریخ ارسال، بدهی‌ها)"
                   className={`cursor-pointer border-t border-line-strong ${openKey === key ? "bg-gold-soft" : "hover:bg-accent-soft/50"} ${p.isSend && lingering.has(p.id) ? "opacity-60 transition-opacity" : ""}`}>
@@ -150,8 +167,9 @@ export default function WarehouseStock() {
                   <td className={td}>{p.receiverName}{p.isReturnLoad && <span className="ms-1 rounded bg-gold-soft px-1 text-[10px] font-bold text-gold-dark">برگشتی</span>}</td>
                   <td className={td}>{p.receiverCity || "—"}</td>
                   <td className={td}>{p.destinationHub || "—"}</td>
+                  <td className={td}>{p.carrierName || "—"}</td>
                   <td className={td}><Link to={`/invoices/${p.invoiceId}`} onClick={(e) => e.stopPropagation()} className="font-bold text-teal hover:underline" dir="ltr">{p.invoiceNumber}</Link><span className="block text-ink-soft">{p.senderName || p.companyName}</span></td>
-                  <td className={td}><bdi>{p.havaleNumber || "—"}</bdi><bdi className="block text-ink-soft">{p.trackingCode}</bdi></td>
+                  <td className={td}><bdi className="block whitespace-nowrap">حواله {p.havaleNumber || "—"}</bdi><bdi className="block whitespace-nowrap text-ink-soft">رهگیری {p.trackingCode || "—"}</bdi></td>
                   <td className={`${td} tabular-nums`}>{formatDate(p.since)}</td>
                   <td className={td}><span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-navy">{p.stageLabel}</span></td>
                   <td className={td}>{p.isSend ? "—" : <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${p.daysInWarehouse >= 7 ? "bg-danger-soft text-danger" : p.daysInWarehouse >= 3 ? "bg-gold-soft text-gold-dark" : "bg-teal-soft text-teal"}`}>{p.daysInWarehouse} روز</span>}</td>
@@ -159,8 +177,8 @@ export default function WarehouseStock() {
                 </tr>,
                 openKey === key && (
                   <tr key={`${key}-d`} className="border-t border-gold bg-gold-soft/40">
-                    <td colSpan={view === "items" ? 12 : 10} className="p-0">
-                      <WarehouseDrawer parcel={p} isAdmin={isAdmin} carriers={carriers} onSaved={async () => { keepAWhile(p.id); await load({ silent: true }); }} />
+                    <td colSpan={columns} className="p-0">
+                      <WarehouseDrawer parcel={p} isAdmin={isAdmin} carriers={carriers} onSaved={async ({ dispatched } = {}) => { if (dispatched) keepAWhile(p.id); await load({ silent: true }); }} />
                     </td>
                   </tr>
                 ),
@@ -168,13 +186,16 @@ export default function WarehouseStock() {
             </tbody>
           </table>
         </div>
-        {pages > 1 && (
-          <div className="flex items-center justify-center gap-2 border-t border-line-strong p-2 text-xs">
-            <button type="button" disabled={page <= 1} onClick={() => setPage((x) => x - 1)} className="rounded-lg border border-line-strong px-3 py-1 font-bold disabled:opacity-40">قبلی</button>
-            <span>{page} / {pages}</span>
-            <button type="button" disabled={page >= pages} onClick={() => setPage((x) => x + 1)} className="rounded-lg border border-line-strong px-3 py-1 font-bold disabled:opacity-40">بعدی</button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center justify-center gap-2 border-t border-line-strong p-2 text-xs">
+            <label className="flex items-center gap-2">ردیف در هر صفحه
+              <select className="input !w-auto" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>
+                {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
+            <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} className="rounded-lg border border-line-strong px-3 py-1 font-bold disabled:opacity-40">قبلی</button>
+            <span>{currentPage} / {pages}</span>
+            <button type="button" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)} className="rounded-lg border border-line-strong px-3 py-1 font-bold disabled:opacity-40">بعدی</button>
+        </div>
       </div>
       {data.truncated && <p className="mt-2 text-xs text-danger">فقط ۳۰۰۰ مورد اول نمایش داده شد؛ برای دیدن بقیه جستجو یا فیلتر کنید.</p>}
     </Layout>

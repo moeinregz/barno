@@ -25,7 +25,7 @@ async function warehouseStock(req, res) {
   if (search) {
     where.AND = [{
       OR: [
-        { receiverName: { contains: search } }, { receiverCity: { contains: search } }, { trackingCode: { contains: search } },
+        { receiverName: { contains: search } }, { receiverCity: { contains: search } }, { carrierName: { contains: search } }, { receiverPhone: { contains: search } }, { trackingCode: { contains: search } },
         { havaleNumber: { contains: search } }, { bijakNumber: { contains: search } }, { content: { contains: search } }, { items: { contains: search } },
         { invoice: { invoiceNumber: { contains: search } } }, { invoice: { senderName: { contains: search } } },
       ],
@@ -43,7 +43,7 @@ async function warehouseStock(req, res) {
       trackingCode: p.trackingCode, havaleNumber: p.havaleNumber, bijakNumber: p.bijakNumber,
       receiverName: p.receiverName, receiverPhone: p.receiverPhone, receiverCity: p.receiverCity, destinationHub: p.destinationHub,
       items: parseItems(p.items), content: p.content, goodsQuantity: p.goodsQuantity, goodsValue: p.goodsValue,
-      paymentMethod: p.paymentMethod, deliveryMethod: p.deliveryMethod, isReturnLoad: p.isReturnLoad, stage: p.stage,
+      paymentMethod: p.paymentMethod, deliveryMethod: p.deliveryMethod, isReturnLoad: p.isReturnLoad, stage: p.stage, hasIssue: p.hasIssue && !p.issueResolved,
       // فیلدهای کشوی انبار (کلیک روی گیرنده)
       invoice: { invoiceNumber: p.invoice?.invoiceNumber }, stageLabel: stageLabel(p.stage, p.isReturnLoad), foxproRowId: p.foxproRowId,
       carrierName: p.carrierName, receiptNumber: p.receiptNumber, notes: p.notes, settleByUnloader: p.settleByUnloader, promisedDeliveryDate: p.promisedDeliveryDate, promisedDeliveryNote: p.promisedDeliveryNote ?? p.notes,

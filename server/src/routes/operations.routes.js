@@ -47,6 +47,17 @@ router.get("/issues", staff, run(async (req, res) => {
   })), total });
 }));
 
+router.put("/parcels/:id/warehouse-issue", staff, run(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) throw problem("گیرنده معتبر نیست.");
+  const found = await prisma.parcel.updateMany({
+    where: { id, invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false } },
+    data: { hasIssue: true, issueResolved: false },
+  });
+  if (!found.count) return res.status(404).json({ error: "گیرنده پیدا نشد." });
+  res.json({ hasIssue: true });
+}));
+
 router.put("/parcels/:id/response", staff, run(async (req, res) => {
   const status = req.body?.status || null;
   if (status !== null && !["NO_ANSWER", "NO_ANSWER_2"].includes(status)) throw problem("وضعیت تماس نامعتبر است.");
