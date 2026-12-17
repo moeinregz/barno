@@ -46,6 +46,10 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
   const locked = fromFoxpro && !(unlock && isAdmin);
   const [sendDate, setSendDate] = useState(() => toIso(p.dispatchDate) || todayIso());
   useEffect(() => { setSendDate(toIso(p.dispatchDate) || todayIso()); }, [p.dispatchDate]);
+  const [arrivalDate, setArrivalDate] = useState(() => toIso(p.arrivedDate));
+  useEffect(() => { setArrivalDate(toIso(p.arrivedDate)); }, [p.arrivedDate]);
+  const dispatchChanged = !p.isSend || sendDate !== toIso(p.dispatchDate);
+  const arrivalChanged = Boolean(arrivalDate) && (!p.arrivedAtDestination || arrivalDate !== toIso(p.arrivedDate));
   const changed = Object.keys(draft).filter((k) => draft[k] !== orig[k]);
   const dirty = (k) => (changed.includes(k) ? "ring-1 ring-gold" : "");
   const set = (k, v) => { setDraft((x) => ({ ...x, [k]: v })); setMsg(null); };
@@ -74,12 +78,21 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
   }
 
   async function confirmDispatch() {
-    if (!sendDate || locked || saving) return;
+    if (!sendDate || (dispatchChanged && locked) || saving) return;
+    if (arrivalDate && arrivalDate < sendDate) {
+      setMsg({ ok: false, text: "تاریخ رسیدن به مقصد نمی‌تواند قبل از تاریخ ارسال باشد." });
+      return;
+    }
     setSaving(true); setMsg(null);
     try {
-      await api.put(`/crm/parcels/${p.id}/flags`, { isSend: true, dispatchDate: sendDate, sendSms, allowFoxpro: unlock && isAdmin });
-      await onSaved?.({ dispatched: true });
-      setMsg({ ok: true, text: "تاریخ ارسال ثبت شد." });
+      await api.put(`/crm/parcels/${p.id}/flags`, {
+        ...(dispatchChanged ? { isSend: true, dispatchDate: sendDate } : {}),
+        ...(arrivalChanged ? { arrivedAtDestination: true, arrivedDate: arrivalDate } : {}),
+        sendSms,
+        allowFoxpro: unlock && isAdmin,
+      });
+      await onSaved?.({ dispatched: dispatchChanged });
+      setMsg({ ok: true, text: arrivalChanged ? "تاریخ رسیدن به مقصد ثبت شد." : "تاریخ ارسال ثبت شد." });
     } catch (error) {
       setMsg({ ok: false, text: error.response?.data?.error || "تاریخ ارسال ثبت نشد." });
     } finally { setSaving(false); }
@@ -94,10 +107,11 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
       const body = new FormData();
       body.append("file", file);
       const { data } = await api.post(`/overview/warehouse-stock/${p.id}/spreadsheet`, body);
-      const { dispatchDate, ...fields } = data.fields;
+      const { dispatchDate, arrivedDate, ...fields } = data.fields;
       if (dispatchDate) setSendDate(dispatchDate);
+      if (arrivedDate) setArrivalDate(arrivedDate);
       setDraft((current) => ({ ...current, ...fields }));
-      setMsg({ ok: true, text: "اطلاعات اکسل وارد فرم شد. پس از بررسی ذخیره کنید." });
+      setMsg({ ok: true, text: "اطلاعات اکسل وارد فرم شد. پس از بررسی، اطلاعات را ذخیره و تاریخ‌ها را تأیید کنید." });
     } catch (error) {
       setMsg({ ok: false, text: error.response?.data?.error || "اکسل بارگذاری نشد." });
     } finally { input.value = ""; setSaving(false); }
@@ -147,7 +161,9 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
               </label>
             </div>
             <div className="recipient-inline mt-1">
-              <button type="button" className="btn-primary h-7 px-2 text-xs" disabled={saving || locked || !sendDate || (p.isSend && sendDate === toIso(p.dispatchDate))} onClick={confirmDispatch}>تأیید ارسال</button>
+              <button type="button" className="btn-primary h-7 px-2 text-xs"
+                disabled={saving || (dispatchChanged && locked) || !sendDate || !(dispatchChanged || arrivalChanged)}
+                onClick={confirmDispatch}>{arrivalChanged ? "تأیید تاریخ‌ها" : "تأیید ارسال"}</button>
               <label className="inline-flex items-center gap-1"><input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} /> پیامک</label>
             </div>
             {fromFoxpro && (
@@ -156,6 +172,9 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
                 {isAdmin && <label className="inline-flex items-center gap-1 text-danger"><input type="checkbox" checked={unlock} onChange={(e) => setUnlock(e.target.checked)} /> باز کردن قفل</label>}
               </span>
             )}
+          </Cell>
+          <Cell label="تاریخ رسیدن به مقصد">
+            <JalaliDateInput value={arrivalDate} onChange={setArrivalDate} disabled={saving} />
           </Cell>
         </Column>
         <Column>
