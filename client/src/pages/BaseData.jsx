@@ -73,7 +73,7 @@ function groupFields(fields) {
   return out;
 }
 
-function RowModal({ table, row, mode: initialMode, cities, senders, people, onClose, onSaved }) {
+function RowModal({ table, row, mode: initialMode, cities, senders, people, carriers, onClose, onSaved }) {
   const [mode, setMode] = useState(initialMode); // view | edit | new
   const [form, setForm] = useState(() => Object.fromEntries(table.fields.filter((f) => !f.readOnly).map((f) => [f.key, row?.[f.key] ?? ""])));
   const [busy, setBusy] = useState(false);
@@ -190,6 +190,12 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                             <option value="">— انتخاب شخص —</option>
                             {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.mobile ? ` · ${p.mobile}` : ""}</option>)}
                           </select>
+                        ) : f.carrierRef ? (
+                          <select aria-label={f.label} className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)}>
+                            <option value="">انتخاب باربری</option>
+                            {form[f.key] && !carriers.includes(form[f.key]) && <option value={form[f.key]}>{form[f.key]}</option>}
+                            {carriers.map((name) => <option key={name} value={name}>{name}</option>)}
+                          </select>
                         ) : f.type === "enum" ? (
                           <select className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)}>
                             <option value="">— انتخاب —</option>
@@ -205,7 +211,7 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                           <input
                             className="input"
                             list={f.cityRef ? "base-cities" : f.senderRef ? "base-senders" : undefined}
-                            inputMode={isNum(f) ? "decimal" : undefined}
+                            inputMode={f.inputMode || (isNum(f) ? "decimal" : undefined)}
                             dir={isNum(f) ? "ltr" : undefined}
                             value={form[f.key]}
                             onChange={(e) => set(f.key, e.target.value)}
@@ -248,6 +254,7 @@ export default function BaseData({ fixedTable = null }) {
   const [cities, setCities] = useState([]);
   const [senders, setSenders] = useState([]);
   const [people, setPeople] = useState([]);
+  const [carriers, setCarriers] = useState([]);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null); // { created, updated, skipped, errors }
 
@@ -278,6 +285,10 @@ export default function BaseData({ fixedTable = null }) {
     if (!table) return;
     api.get("/admin/base-tables/cities").then(({ data }) => setCities([...new Set(data.rows.map((r) => r.name))])).catch(() => {});
     api.get("/admin/base-tables/customers").then(({ data }) => setSenders([...new Set(data.rows.map((r) => r.name))])).catch(() => {});
+    if (table.fields.some((f) => f.carrierRef)) {
+      api.get("/admin/base-tables/carriers").then(({ data }) => setCarriers([...new Set(data.rows.map((row) => row.name))]))
+        .catch(() => setError("خواندن فهرست باربری‌ها ناموفق بود."));
+    }
     if (table.fields.some((f) => f.personRef)) {
       api.get("/admin/base-tables/person-options").then(({ data }) => setPeople(data.rows))
         .catch(() => setError("خواندن فهرست اشخاص ناموفق بود."));
@@ -495,7 +506,7 @@ export default function BaseData({ fixedTable = null }) {
       {modal && table && (
         <RowModal
           key={modal.row?.id ?? "new"} table={table} row={modal.row} mode={modal.mode}
-          cities={cities} senders={senders} people={people}
+          cities={cities} senders={senders} people={people} carriers={carriers}
           onClose={() => setModal(null)}
           onSaved={() => { setModal(null); loadRows(); loadMeta(); }}
         />

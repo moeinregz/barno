@@ -123,12 +123,14 @@ const TABLES = {
     filters: [{ key: "province", label: "جستجو بر اساس استان" }],
     fields: [
       f("province", "استان", "text", { readOnly: true, group: "مشخصات انبار" }),
-      f("city", "شهرستان", "text", { readOnly: true, group: "مشخصات انبار" }),
+      f("city", "شهر مقصد", "text", { readOnly: true, group: "مشخصات انبار" }),
       f("personId", "شخص مرتبط", "int", { personRef: true, group: "مشخصات انبار" }),
-      f("address", "نشانی دقیق", "longtext", { group: "نشانی و موقعیت" }),
+      f("address", "نشانی تخلیه بار", "longtext", { group: "نشانی و موقعیت" }),
       f("lat", "عرض جغرافیایی", "float", { min: -90, max: 90, group: "نشانی و موقعیت" }),
       f("lng", "طول جغرافیایی", "float", { min: -180, max: 180, group: "نشانی و موقعیت" }),
       ...unloadingProfileFields,
+      f("unloadOperatorMobile", "موبایل متصدی تخلیه بار", "text", { group: "تخلیه بار", inputMode: "tel" }),
+      f("defaultCarrierName", "باربری پیش‌فرض این شهر", "text", { group: "اطلاعات اصلی", carrierRef: true }),
     ],
   },
   unloadings: {
