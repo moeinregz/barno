@@ -14,7 +14,7 @@ import JalaliDateInput from "./JalaliDateInput";
 import { todayIso } from "../utils/jalali";
 
 const additionalCosts = {
-  insuranceCost: "مبلغ بیمه", waitingCost: "هزینه معطلی", carrierFreightCost: "کرایه باربری",
+  insuranceCost: "مبلغ بیمه", waitingCost: "هزینه معطلی", carrierFreightCost: "کرایه قراردادی باربری",
   carrierOtherCosts: "سایر هزینه‌های باربری", carrierCityCost: "خرج شهری باربری",
   declaredCarrierFreightCost: "کرایه اعلامی باربری", declaredCarrierOtherCosts: "سایر هزینه‌های اعلامی",
   declaredCarrierCityCost: "خرج شهری اعلامی", unloadPercent: "درصد تخلیه بار",
@@ -176,6 +176,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
     setError("");
     try {
       const payload = applyItemsSummary(form, cleanItems(form.items));
+      delete payload.carrierFreightCost;
       const pettyCashAccountId = await pick(parcel || {}, payload);
       if (pettyCashAccountId === undefined) return;
       if (isEdit) {
@@ -272,7 +273,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
               {manualContent !== null && <button type="button" className="text-xs text-teal underline" onClick={() => setManualContent(null)}>ساخت محتوا از روی اقلام</button>}
             </div>}
             <div className="sm:col-span-3">
-              <label className="label">مجموع ارزش مرسوله</label>
+              <label className="label">مجموع ارزش مرسوله (ریال)</label>
               <MoneyInput className="input" value={form.goodsValue} onChange={update("goodsValue")} />
             </div>
           </div>
@@ -431,7 +432,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
               <input className="input" value={form.bijakNumber} onChange={update("bijakNumber")} />
             </div>
             <div>
-              <label className="label">کرایه</label>
+              <label className="label">کرایه (ریال)</label>
               <MoneyInput className="input" value={form.freightCost} onChange={update("freightCost")} />
             </div>
             <div>
@@ -447,11 +448,11 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
               <MoneyInput className="input" value={form.outOfCityExtraFreightCost} onChange={update("outOfCityExtraFreightCost")} />
             </div>
             <div>
-              <label className="label">ارزش افزوده</label>
+              <label className="label">ارزش افزوده (ریال)</label>
               <MoneyInput className="input" value={form.vatCost} onChange={update("vatCost")} />
             </div>
             <div>
-              <label className="label">کرایه بارگیری</label>
+              <label className="label">کرایه بارگیری (ریال)</label>
               <MoneyInput className="input" value={form.loadingCost} onChange={update("loadingCost")} />
             </div>
             <div>
@@ -472,12 +473,12 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
               </div>
             </div>
             <div>
-              <label className="label">سایر هزینه‌ها</label>
+              <label className="label">سایر هزینه‌ها (ریال)</label>
               <MoneyInput className="input" value={form.otherCosts} onChange={update("otherCosts")} />
             </div>
             {isPostpaid && (
               <div>
-                <label className="label">خرج شهری اعلامی</label>
+                <label className="label">خرج شهری اعلامی (ریال)</label>
                 <MoneyInput className="input" value={form.declaredCityCost} onChange={update("declaredCityCost")} />
               </div>
             )}
@@ -554,8 +555,8 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
             </div>
             {Object.entries(additionalCosts).map(([key, label]) => (
               <label key={key}>
-                <span className="label">{label}</span>
-                <MoneyInput className="input" value={form[key] ?? ""} onChange={update(key)} />
+                <span className="label">{label}{key === "unloadPercent" ? " (%)" : " (ریال)"}</span>
+                <MoneyInput className="input" readOnly={key === "carrierFreightCost"} value={form[key] ?? ""} onChange={update(key)} />
               </label>
             ))}
             {Object.entries(additionalFields).map(([key, label]) => (
@@ -574,7 +575,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
         </details>}
 
         <div>
-          <label className="label">توضیحات این مرسوله</label>
+          <label className="label">توضیحات رسید</label>
           <textarea className="input" rows={2} value={form.notes} onChange={update("notes")} />
         </div>
 

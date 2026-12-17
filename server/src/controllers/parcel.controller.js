@@ -230,7 +230,7 @@ const WAREHOUSE_VEHICLES = ["NISSAN", "KHAVAR", "TAK", "TEN_WHEEL", "TRAILER"];
 const WAREHOUSE_SHARED = ["bijakNumber", "checkinTime", "checkoutTime", "vehicleType", "vehiclePlate"];
 const WAREHOUSE_OWN = ["carrierName", "receiptNumber", "notes", "promisedDeliveryNote"];
 const WAREHOUSE_BOOL = ["settleByUnloader"]; // تیکی‌ها
-const WAREHOUSE_COSTS = ["carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost"];
+const WAREHOUSE_COSTS = ["carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost"];
 const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
 async function updateWarehouseInfo(req, res) {
   const id = Number(req.params.id);

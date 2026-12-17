@@ -11,7 +11,7 @@ const MAX_FILE_MB = 5;
  * @param {(url:string|null)=>void} onChange
  * @param {boolean} [danger] - render with red accents (used for the issue photo)
  */
-export default function FileUploadField({ label, value, onChange, danger = false, compact = false, endpoint = "/uploads", replaceable = false }) {
+export default function FileUploadField({ label, value, onChange, danger = false, compact = false, endpoint = "/uploads", replaceable = false, onBusyChange }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
 
@@ -25,6 +25,7 @@ export default function FileUploadField({ label, value, onChange, danger = false
       return;
     }
     setUploading(true);
+    onBusyChange?.(true);
     setError("");
     try {
       const formData = new FormData();
@@ -37,6 +38,7 @@ export default function FileUploadField({ label, value, onChange, danger = false
       setError(err.response?.data?.error || "بارگذاری فایل ناموفق بود.");
     } finally {
       setUploading(false);
+      onBusyChange?.(false);
       input.value = "";
     }
   }

@@ -10,7 +10,7 @@ import MoneyInput from "./MoneyInput";
 // کشوی انبار: با یک کلیک روی هر گیرنده در «انبار» زیر همان ردیف باز می‌شود (مثل CRM).
 // باربری، شماره رسید باربری، توضیحات، «ارسال شده به مقصد» (با تاریخ)، شماره بیجک و بدهی‌های باربری.
 // ماشین (نوع، پلاک، ساعت ورود/خروج) در «ثبت فاکتور» ثبت می‌شود؛ رسیدن به مقصد و تحویل به گیرنده از CRM/ERM.
-const COSTS = ["carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost"];
+const COSTS = ["carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost"];
 
 
 const toIso = (v) => (v ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date(v)) : "");
@@ -50,7 +50,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
   const dirty = (k) => (changed.includes(k) ? "ring-1 ring-gold" : "");
   const set = (k, v) => { setDraft((x) => ({ ...x, [k]: v })); setMsg(null); };
 
-  const carrierTotal = num(draft.carrierFreightCost) + num(draft.carrierOtherCosts) + num(draft.carrierCityCost);
+  const carrierTotal = num(p.carrierFreightCost) + num(draft.carrierOtherCosts) + num(draft.carrierCityCost);
   const declaredTotal = num(draft.declaredCarrierFreightCost) + num(draft.declaredCarrierOtherCosts) + num(draft.declaredCarrierCityCost);
   async function save(e) {
     e?.preventDefault();
@@ -78,21 +78,50 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
     setSaving(true); setMsg(null);
     try {
       await api.put(`/crm/parcels/${p.id}/flags`, { isSend: true, dispatchDate: sendDate, sendSms, allowFoxpro: unlock && isAdmin });
-      await onSaved?.();
+      await onSaved?.({ dispatched: true });
       setMsg({ ok: true, text: "تاریخ ارسال ثبت شد." });
     } catch (error) {
       setMsg({ ok: false, text: error.response?.data?.error || "تاریخ ارسال ثبت نشد." });
     } finally { setSaving(false); }
   }
 
+  async function fillFromExcel(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setSaving(true); setMsg(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const { data } = await api.post(`/overview/warehouse-stock/${p.id}/spreadsheet`, body);
+      const { dispatchDate, ...fields } = data.fields;
+      if (dispatchDate) setSendDate(dispatchDate);
+      setDraft((current) => ({ ...current, ...fields }));
+      setMsg({ ok: true, text: "اطلاعات اکسل وارد فرم شد. پس از بررسی ذخیره کنید." });
+    } catch (error) {
+      setMsg({ ok: false, text: error.response?.data?.error || "اکسل بارگذاری نشد." });
+    } finally { input.value = ""; setSaving(false); }
+  }
+
+  async function markAsProblem() {
+    setSaving(true); setMsg(null);
+    try {
+      await api.put(`/operations/parcels/${p.id}/warehouse-issue`);
+      await onSaved?.();
+      setMsg({ ok: true, text: "گیرنده در امور مشکل‌داران ثبت شد." });
+    } catch (error) {
+      setMsg({ ok: false, text: error.response?.data?.error || "ثبت مشکل انجام نشد." });
+    } finally { setSaving(false); }
+  }
+
   const inp = (k, ph, ltr = false) => (
     <input className={`input h-8 w-full ${dirty(k)}`} dir={ltr ? "ltr" : undefined} placeholder={ph} value={draft[k]} onChange={(e) => set(k, e.target.value)} />
   );
-  const cost = (k, label) => (
-    <Cell label={label}>
-    {isAdmin
+  const cost = (k, label, editable = isAdmin, amount = draft[k]) => (
+    <Cell label={`${label} (ریال)`}>
+    {editable
       ? <MoneyInput className={`input h-8 w-full ${dirty(k)}`} value={draft[k]} onChange={(e) => set(k, e.target.value)} />
-      : <div className="input" dir="ltr">{draft[k] === "" ? "" : fmt(draft[k])}</div>}
+      : <div className="input" dir="ltr">{amount == null || amount === "" ? "" : fmt(amount)}</div>}
     </Cell>
   );
 
@@ -130,16 +159,16 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
           </Cell>
         </Column>
         <Column>
-          {cost("carrierFreightCost", "کرایه باربری")}
+          {cost("carrierFreightCost", "کرایه قراردادی باربری", false, p.carrierFreightCost)}
           {cost("carrierOtherCosts", "سایر هزینه‌ها")}
           {cost("carrierCityCost", "خرج شهری")}
-          <Cell label="جمع بدهی این رسید" tone="bg-danger-soft"><div className="input tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</div></Cell>
+          <Cell label="جمع بدهی این رسید (ریال)" tone="bg-danger-soft"><div className="input tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</div></Cell>
         </Column>
         <Column>
           {cost("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
           {cost("declaredCarrierOtherCosts", "سایر هزینه‌های اعلامی")}
           {cost("declaredCarrierCityCost", "خرج شهری اعلامی")}
-          <Cell label="جمع بدهی اعلامی" tone="bg-gold-soft"><div className="input tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</div></Cell>
+          <Cell label="جمع بدهی اعلامی (ریال)" tone="bg-gold-soft"><div className="input tabular-nums text-gold-dark" dir="ltr">{fmt(declaredTotal)}</div></Cell>
         </Column>
         <Column>
           <Cell label="رسید بارگذاری‌شده">
@@ -156,8 +185,8 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
       </Grid>
 
       <div className="warehouse-recipient-notes">
-        <Cell label="توضیحات">
-          <textarea className={`input w-full ${dirty("notes")}`} aria-label="توضیحات" rows={2} value={draft.notes} onChange={(event) => set("notes", event.target.value)} />
+        <Cell label="توضیحات رسید">
+          <textarea className={`input w-full ${dirty("notes")}`} aria-label="توضیحات رسید" rows={2} value={draft.notes} onChange={(event) => set("notes", event.target.value)} />
         </Cell>
         <Cell label="توضیحات موعود">
           <textarea className={`input w-full ${dirty("promisedDeliveryNote")}`} aria-label="توضیحات موعود" rows={2} value={draft.promisedDeliveryNote} onChange={(event) => set("promisedDeliveryNote", event.target.value)} />
@@ -165,6 +194,13 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
       </div>
 
       <div className="recipient-actions">
+        <label className="btn-ghost cursor-pointer border border-line">
+          بارگذاری اکسل
+          <input type="file" accept=".xlsx" className="sr-only" aria-label="بارگذاری اکسل انبار" disabled={saving} onChange={fillFromExcel} />
+        </label>
+        <button type="button" className="btn-ghost border border-danger/30 text-danger" disabled={saving || p.hasIssue} onClick={markAsProblem}>
+          {p.hasIssue ? "مشکل‌دار ثبت شده" : "مشکل‌دار"}
+        </button>
         <button type="submit" disabled={!changed.length || saving} className="btn-primary h-8 px-4 text-xs disabled:opacity-40">
           {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} ذخیره{changed.length ? ` (${changed.length})` : ""}
         </button>

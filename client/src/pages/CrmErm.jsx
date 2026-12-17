@@ -352,6 +352,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
           <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
           <Cell label="آدرس دقیق">{row.exactAddress}</Cell>
+          <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
           <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
         </Column>
         <Column wide>
@@ -368,12 +369,12 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
               <option value="0">خیر</option><option value="1">بله</option>
             </select>
           </Cell>
-          <Cell label="اضافه خارج از شهر">
+          <Cell label="اضافه خارج از شهر (ریال)">
             {draft.outOfCity === "1"
               ? <MoneyInput className={`input h-8 w-full ${changed.includes("outOfCityExtraFreightCost") ? "ring-1 ring-gold" : ""}`} value={draft.outOfCityExtraFreightCost} onChange={(e) => set("outOfCityExtraFreightCost", e.target.value)} />
               : ""}
           </Cell>
-          <Cell label="هزینه معطلی">
+          <Cell label="هزینه معطلی (ریال)">
             <MoneyInput className="input h-8 w-full" value={draft.waitingCost} onChange={(e) => set("waitingCost", e.target.value)} />
           </Cell>
           <Cell label="توضیح معطلی">{ti("waitingNote")}</Cell>

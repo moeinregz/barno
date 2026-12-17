@@ -63,7 +63,7 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   }
 
   function field(key, label, { editable = isAdmin, inputValue = value(key), onChange = (next) => change(key, next) } = {}) {
-    return <Cell label={label}>
+    return <Cell label={key === "unloadPercent" ? label : `${label} (ریال)`}>
       {editable
         ? <MoneyInput className="input h-8 w-full" aria-label={label} value={inputValue} disabled={saving} onChange={(event) => onChange(event.target.value)} />
         : <div className="input">{key === "unloadPercent" && inputValue !== "" ? `${inputValue}٪` : money(inputValue === "" ? null : inputValue)}</div>}
@@ -108,8 +108,8 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
           <option value="yes">بله</option><option value="no">خیر</option>
         </select>
       </Cell>,
-      notesField: <Cell label="توضیحات">
-        <textarea className="input w-full" aria-label="توضیحات" rows={2} maxLength={5000} value={value("waitingNote")} disabled={saving}
+      notesField: <Cell label="توضیح هزینه‌ها">
+        <textarea className="input w-full" aria-label="توضیح هزینه‌ها" rows={2} maxLength={5000} value={value("waitingNote")} disabled={saving}
           onChange={(event) => change("waitingNote", event.target.value)} />
       </Cell>,
       unloadFeeField: field("unloadFee", "هزینه تخلیه بار", {
@@ -377,9 +377,10 @@ export default function ArrivalStatus() {
                                 {field("waitingCost", "هزینه معطلی", { editable: true })}
                                 {field("otherCosts", "سایر هزینه‌ها")}
                                 {notesField}
+                                <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
                               </Column>
                               <Column>
-                                {field("carrierFreightCost", "کرایه باربری")}
+                                {field("carrierFreightCost", "کرایه قراردادی باربری", { editable: false })}
                                 {field("carrierOtherCosts", "سایر هزینه باربری")}
                                 {field("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
                                 {field("carrierCityCost", "طلب خرج شهری از باربری")}
@@ -388,7 +389,7 @@ export default function ArrivalStatus() {
                                 {field("unloadPercent", "درصد کف تخلیه")}
                                 {unloadFeeField}
                                 {field("unloadCarryToSite", "هزینه حمل تا محل")}
-                                <Cell label="جمع کل هزینه‌های تخلیه بار" tone="bg-gold-soft"><div className="input font-bold text-gold-dark">{money(total)}</div></Cell>
+                                <Cell label="جمع کل هزینه‌های تخلیه بار (ریال)" tone="bg-gold-soft"><div className="input font-bold text-gold-dark">{money(total)}</div></Cell>
                               </Column>
                               <Column>
                                 <Cell label="سفیر">{d.ambassador}</Cell>

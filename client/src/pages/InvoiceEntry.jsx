@@ -5,6 +5,7 @@ import {
   Receipt, RotateCcw, ListChecks, AlertTriangle, Pencil, X, Undo2,
 } from "lucide-react";
 import Layout from "../components/Layout";
+import FileUploadField from "../components/FileUploadField";
 import MoneyInput from "../components/MoneyInput";
 import JalaliDateInput from "../components/JalaliDateInput";
 import AddressMapPicker from "../components/AddressMapPicker";
@@ -21,6 +22,8 @@ const num = (v) => (v === "" || v === null || v === undefined ? 0 : Number(v) ||
 const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 const toEn = (v) => String(v ?? "").replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 
+const digitsOnly = (value) => toEn(value).replace(/[^0-9]/g, "");
+
 const emptyItem = () => ({ productCode: "", trackingNo: "", title: "", receiptNumber: "", quantity: "", goodsValue: "" });
 let keySeq = 0;
 const newKey = () => `k${Date.now()}-${keySeq++}`;
@@ -28,7 +31,7 @@ const emptyParcel = (defaults = {}) => ({
   _k: newKey(),
   customerCode: "", receiverName: "", receiverPhone: "", receiverTel: "", receiverCity: "", receiverAddress: "", destinationHub: "",
   paymentMethod: defaults.paymentMethod || "PREPAID", deliveryMethod: defaults.deliveryMethod || "AT_TERMINAL", insuranceType: defaults.insuranceType || "NORMAL",
-  isReturnLoad: false, receivedFromReceiver: false, outOfCity: false, promisedDeliveryDate: todayIso(), notes: "", _hubAuto: false,
+  isReturnLoad: false, receivedFromReceiver: false, outOfCity: false, promisedDeliveryDate: todayIso(), notes: "", carrierReceiptUrl: null, _hubAuto: false,
   freightCost: "", extraFreightCost: "", discount: "", vatCost: "", insuranceCost: "", outOfCityExtraFreightCost: "", loadingCost: "", declaredCityCost: "",
   goodsValue: "", items: [emptyItem()],
   carrierName: "", bijakNumber: "", vehicleType: defaults.vehicleType || "", vehiclePlate: defaults.vehiclePlate || "", checkinTime: defaults.checkinTime || "", checkoutTime: defaults.checkoutTime || "",
@@ -56,7 +59,7 @@ const fromServerParcel = (x) => {
     receiverCity: str(x.receiverCity), receiverAddress: str(x.receiverAddress), destinationHub: str(x.destinationHub),
     paymentMethod: x.paymentMethod || "PREPAID", deliveryMethod: x.deliveryMethod || "AT_TERMINAL", insuranceType: x.insuranceType || "NORMAL",
     isReturnLoad: Boolean(x.isReturnLoad), receivedFromReceiver: Boolean(x.receivedFromReceiver), outOfCity: Boolean(x.outOfCity),
-    promisedDeliveryDate: x.promisedDeliveryDate ? String(x.promisedDeliveryDate).slice(0, 10) : "", notes: str(x.notes), _savedNotes: str(x.notes).trim(),
+    promisedDeliveryDate: x.promisedDeliveryDate ? String(x.promisedDeliveryDate).slice(0, 10) : "", notes: str(x.notes), carrierReceiptUrl: x.carrierReceiptUrl || null, _savedNotes: str(x.notes).trim(),
     goodsValue: x.goodsValue != null && num(x.goodsValue) !== sum ? str(x.goodsValue) : "", items,
     carrierName: str(x.carrierName), bijakNumber: str(x.bijakNumber), vehicleType: str(x.vehicleType), vehiclePlate: str(x.vehiclePlate), checkinTime: str(x.checkinTime), checkoutTime: str(x.checkoutTime),
     freightCost: str(x.freightCost), extraFreightCost: str(x.extraFreightCost), discount: str(x.discount), vatCost: str(x.vatCost),
@@ -117,6 +120,9 @@ export default function InvoiceEntry() {
   const [senderName, setSenderName] = useState(draft?.senderName ?? "");
   const [sel, setSel] = useState(draft?.sel ?? 0);              // گیرنده‌ی در حال ویرایش
   const [parcels, setParcels] = useState(draft?.parcels?.length ? draft.parcels : [emptyParcel()]);
+  const [receiptMode, setReceiptMode] = useState(draft?.receiptMode || "separate");
+  const [sharedReceipt, setSharedReceipt] = useState(draft?.sharedReceipt || null);
+  const [receiptUploading, setReceiptUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
@@ -137,9 +143,9 @@ export default function InvoiceEntry() {
   // ذخیره‌ی خودکار پیش‌نویس (با کمی تاخیر)
   useEffect(() => {
     if (done) return undefined;
-    const t = setTimeout(() => saveDraft(draftKey, { partnerCompanyId, invoiceNumber, numberTouched, senderName, sel, parcels, editId }), 400);
+    const t = setTimeout(() => saveDraft(draftKey, { partnerCompanyId, invoiceNumber, numberTouched, senderName, sel, parcels, editId, receiptMode, sharedReceipt }), 400);
     return () => clearTimeout(t);
-  }, [draftKey, done, partnerCompanyId, invoiceNumber, numberTouched, senderName, sel, parcels, editId]);
+  }, [draftKey, done, partnerCompanyId, invoiceNumber, numberTouched, senderName, sel, parcels, editId, receiptMode, sharedReceipt]);
 
   // وقتی شماره‌ی فاکتور تایپ می‌شود، فاکتورهای قبلیِ مشابه (مثلاً ۸۳۰) پیشنهاد می‌شوند
   useEffect(() => {
@@ -159,6 +165,7 @@ export default function InvoiceEntry() {
       const inv = data.invoice;
       setEditId(inv.id);
       setPartnerCompanyId(String(inv.partnerCompanyId || ""));
+      setReceiptMode("separate"); setSharedReceipt(null);
       setInvoiceNumber(inv.invoiceNumber || "");
       setSenderName(inv.senderName || ""); setNumberTouched(true);
       setParcels(inv.parcels?.length ? inv.parcels.map(fromServerParcel) : [emptyParcel()]);
@@ -167,6 +174,7 @@ export default function InvoiceEntry() {
     finally { setLoadingInv(false); }
   }
   function leaveEdit() {
+    setReceiptMode("separate"); setSharedReceipt(null);
     setEditId(null); setParcels([emptyParcel(defaultsFor())]); setSel(0); setInvoiceNumber(""); setNumberTouched(false); setError(""); loadNextNumber();
   }
 
@@ -198,7 +206,7 @@ export default function InvoiceEntry() {
   const vehicleOf = (x) => ({ vehicleType: x?.vehicleType || "", vehiclePlate: x?.vehiclePlate || "", checkinTime: x?.checkinTime || "", checkoutTime: x?.checkoutTime || "" });
   const setVehicle = (patch) => setParcels((list) => list.map((x) => ({ ...x, ...patch })));
   const addParcel = () => { setParcels((l) => [...l, emptyParcel({ ...defaultsFor(), ...vehicleOf(l[0]) })]); setSel(parcels.length); };
-  const cloneParcel = (i) => { setParcels((l) => { const p = l[i]; return [...l, { ...p, _k: newKey(), id: undefined, receiverName: "", receiverPhone: "", receiverTel: "", bijakNumber: "", items: p.items.map((it) => ({ ...it })) }]; }); setSel(parcels.length); };
+  const cloneParcel = (i) => { setParcels((l) => { const p = l[i]; return [...l, { ...p, _k: newKey(), id: undefined, receiverName: "", receiverPhone: "", receiverTel: "", carrierReceiptUrl: null, bijakNumber: "", items: p.items.map((it) => ({ ...it })) }]; }); setSel(parcels.length); };
   // «بار برگشتی»: همه‌ی اطلاعات این گیرنده کپی می‌شود و به‌عنوان گیرنده‌ی بعدی، با نشان «بار برگشتی» ثبت می‌شود.
   const addReturnLoad = (i) => {
     setParcels((l) => {
@@ -271,6 +279,7 @@ export default function InvoiceEntry() {
         paymentMethod: x.paymentMethod, deliveryMethod: x.deliveryMethod, insuranceType: x.insuranceType,
         isReturnLoad: x.isReturnLoad, receivedFromReceiver: x.receivedFromReceiver, outOfCity: x.outOfCity,
         promisedDeliveryDate: out(x.promisedDeliveryDate),
+        carrierReceiptUrl: receiptMode === "shared" ? sharedReceipt || x.carrierReceiptUrl : x.carrierReceiptUrl,
         ...(!x.id || x.notes.trim() !== (x._savedNotes ?? "") ? { notes: x.notes.trim() || null, promisedDeliveryNote: x.notes.trim() || null } : {}),
         items, content: items.map((it) => it.title).join("، "),
         goodsQuantity: items.reduce((s, it) => s + (it.quantity || 0), 0) || undefined,
@@ -286,6 +295,7 @@ export default function InvoiceEntry() {
 
   async function submit(e) {
     e?.preventDefault();
+    if (receiptUploading) return;
     setError("");
     if (!partnerCompanyId) { setError("شرکت (طرف قرارداد) را انتخاب کنید تا فاکتور برای همان شرکت هم قابل مشاهده باشد."); return; }
     const bad = parcels.findIndex((x) => !x.receiverName.trim());
@@ -313,6 +323,7 @@ export default function InvoiceEntry() {
   }
 
   function reset() {
+    setReceiptMode("separate"); setSharedReceipt(null);
     setDone(null); setEditId(null); setParcels([emptyParcel(defaultsFor())]); setSel(0); setInvoiceNumber(""); setNumberTouched(false); setError(""); loadNextNumber();
   }
 
@@ -437,6 +448,22 @@ export default function InvoiceEntry() {
           {parcels.length > 1 && <button type="button" onClick={() => removeParcel(i)} className="btn-ghost h-8 shrink-0 border border-line-strong px-2 text-xs text-danger" title="حذف گیرنده‌ی فعلی"><Trash2 size={13} /></button>}
         </div>
 
+        <details className="card px-3 py-2" data-no-enter-nav>
+          <summary className="cursor-pointer text-sm font-bold text-navy">اسکن و پیوست رسید</summary>
+          <fieldset className="mt-2 space-y-2" disabled={receiptUploading || saving}>
+            <Seg name="نوع پیوست رسید" value={receiptMode} onChange={setReceiptMode}
+              options={[["shared", "یک رسید برای همهٔ گیرنده‌ها"], ["separate", "یک رسید برای هر گیرنده"]]} />
+            {receiptMode === "shared" ? (
+              <FileUploadField key="shared-receipt" label="فایل اسکن فاکتور" value={sharedReceipt}
+                onChange={setSharedReceipt} onBusyChange={setReceiptUploading} />
+            ) : (
+              <FileUploadField key={p._k} label={`فایل اسکن ${p.receiverName || "گیرندهٔ فعلی"}`} value={p.carrierReceiptUrl}
+                onChange={(url) => setParcels((rows) => rows.map((row) => row._k === p._k ? { ...row, carrierReceiptUrl: url } : row))}
+                onBusyChange={setReceiptUploading} />
+            )}
+          </fieldset>
+        </details>
+
         {/* ناحیه‌ی اصلی: مشخصات گیرنده (راست) + اقلام (چپ) - بدون اسکرول صفحه */}
         <div className="grid min-h-0 flex-1 gap-2 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
           <div className="card min-h-0 overflow-y-auto p-3">
@@ -447,10 +474,10 @@ export default function InvoiceEntry() {
                   <button type="button" onClick={() => setP(i, { isReturnLoad: false })} className="ms-auto inline-flex items-center gap-0.5 rounded-md border border-gold bg-white px-1.5 py-0.5 text-[11px]" title="برداشتن نشان بار برگشتی"><X size={11} /> برداشتن</button>
                 </div>
               )}
-              <Field label="موبایل گیرنده" hint="اگر قبلاً ثبت شده باشد، نام خودکار می‌آید."><input className="input" dir="ltr" inputMode="tel" value={p.receiverPhone} onChange={(e) => onReceiverPhone(i, e.target.value)} /></Field>
+              <Field label="موبایل گیرنده" hint="اگر قبلاً ثبت شده باشد، نام خودکار می‌آید."><input className="input" dir="ltr" inputMode="tel" value={p.receiverPhone} onChange={(e) => onReceiverPhone(i, digitsOnly(e.target.value))} /></Field>
               <Field label="نام گیرنده *"><input className="input" value={p.receiverName} onChange={upd(i, "receiverName")} /></Field>
               <Field label="کد مشتری"><input className="input" dir="ltr" value={p.customerCode} onChange={upd(i, "customerCode")} /></Field>
-              <Field label="تلفن"><input className="input" dir="ltr" value={p.receiverTel} onChange={upd(i, "receiverTel")} /></Field>
+              <Field label="تلفن"><input className="input" dir="ltr" value={p.receiverTel} inputMode="numeric" onChange={(e) => setP(i, { receiverTel: digitsOnly(e.target.value) })} /></Field>
               <Field label="شهر مقصد گیرنده" className="xl:col-span-2"><input className="input" list="inv-cities" value={p.receiverCity} onChange={upd(i, "receiverCity")} /></Field>
               <div className="col-span-full">
                 <label className="label">آدرس گیرنده <span className="font-normal text-ink-soft">(اول استان، بعد شهر و خیابان)</span></label>
@@ -463,7 +490,7 @@ export default function InvoiceEntry() {
               <Field label="نوع بیمه"><Seg name="بیمه" value={p.insuranceType} onChange={(v) => setP(i, { insuranceType: v })} options={[["NORMAL", "عادی"], ["GOLDEN", "طلایی"]]} /></Field>
 
               <Field label="تاریخ تحویل"><JalaliDateInput value={p.promisedDeliveryDate} onChange={(v) => setP(i, { promisedDeliveryDate: v })} /></Field>
-              <Field label="توضیحات" className="col-span-full xl:col-span-2" hint="در انبار به‌عنوان توضیحات موعود هم نمایش داده می‌شود."><textarea aria-label="توضیحات گیرنده" rows={2} className="input" value={p.notes} onChange={upd(i, "notes")} /></Field>
+              <Field label="توضیحات رسید" className="col-span-full xl:col-span-2" hint="در انبار به‌عنوان توضیحات موعود هم نمایش داده می‌شود."><textarea aria-label="توضیحات گیرنده" rows={2} className="input" value={p.notes} onChange={upd(i, "notes")} /></Field>
               {isAdmin && (
                 <div className="col-span-full mt-1 rounded-xl border border-line-strong bg-bg/60 p-2.5">
                   <label className="flex cursor-pointer items-center gap-1.5 text-xs font-extrabold text-navy">
@@ -472,14 +499,14 @@ export default function InvoiceEntry() {
                     {!showCosts && <span className="font-normal text-ink-soft">(برای دیدن یا تغییر، تیک بزنید)</span>}
                   </label>
                   {showCosts && <><div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5 xl:grid-cols-4">
-                    <Field label="کرایه"><MoneyInput className="input" value={p.freightCost} onChange={upd(i, "freightCost")} /></Field>
-                    <Field label="اضافه کرایه (+)"><MoneyInput className="input" value={p.extraFreightCost} onChange={upd(i, "extraFreightCost")} /></Field>
-                    <Field label="تخفیفات (−)"><MoneyInput className="input" value={p.discount} onChange={upd(i, "discount")} /></Field>
-                    <Field label="ارزش افزوده (+)"><MoneyInput className="input" value={p.vatCost} onChange={upd(i, "vatCost")} /></Field>
-                    <Field label="هزینه بیمه (+)" hint={p.insuranceCost === "" ? `خودکار: ${fmt(insuranceOfP(p))}` : "مقدار دستی"}><MoneyInput className="input" value={p.insuranceCost} onChange={upd(i, "insuranceCost")} /></Field>
-                    <Field label="اضافه خارج از شهر (+)"><MoneyInput className="input" value={p.outOfCityExtraFreightCost} onChange={upd(i, "outOfCityExtraFreightCost")} /></Field>
-                    <Field label="کرایه بارگیری (+)"><MoneyInput className="input" value={p.loadingCost} onChange={upd(i, "loadingCost")} /></Field>
-                    <Field label="کرایه شهری (+)"><MoneyInput className="input" value={p.declaredCityCost} onChange={upd(i, "declaredCityCost")} /></Field>
+                    <Field label="کرایه · ریال"><MoneyInput className="input" value={p.freightCost} onChange={upd(i, "freightCost")} /></Field>
+                    <Field label="اضافه کرایه (+) · ریال"><MoneyInput className="input" value={p.extraFreightCost} onChange={upd(i, "extraFreightCost")} /></Field>
+                    <Field label="تخفیفات (−) · ریال"><MoneyInput className="input" value={p.discount} onChange={upd(i, "discount")} /></Field>
+                    <Field label="ارزش افزوده (+) · ریال"><MoneyInput className="input" value={p.vatCost} onChange={upd(i, "vatCost")} /></Field>
+                    <Field label="هزینه بیمه (+) · ریال" hint={p.insuranceCost === "" ? `خودکار: ${fmt(insuranceOfP(p))}` : "مقدار دستی"}><MoneyInput className="input" value={p.insuranceCost} onChange={upd(i, "insuranceCost")} /></Field>
+                    <Field label="اضافه خارج از شهر (+) · ریال"><MoneyInput className="input" value={p.outOfCityExtraFreightCost} onChange={upd(i, "outOfCityExtraFreightCost")} /></Field>
+                    <Field label="کرایه بارگیری (+) · ریال"><MoneyInput className="input" value={p.loadingCost} onChange={upd(i, "loadingCost")} /></Field>
+                    <Field label="کرایه شهری (+) · ریال"><MoneyInput className="input" value={p.declaredCityCost} onChange={upd(i, "declaredCityCost")} /></Field>
                   </div>
                   <div className="mt-2 flex items-center justify-between rounded-xl bg-navy px-3 py-2 text-white">
                     <span className="text-xs font-bold">جمع طلب این رسید</span>
@@ -508,9 +535,9 @@ export default function InvoiceEntry() {
                     <tr key={k} data-item-row={k} className="border-t border-line-strong">
                       <td className="px-1 py-1"><button type="button" onClick={() => removeItem(i, k)} className="rounded-md p-1 text-danger hover:bg-danger-soft"><Trash2 size={13} /></button></td>
                       <td className="min-w-[150px] px-1 py-1"><input className="input" list="inv-goods" value={it.title} onChange={(e) => setItem(i, k, { title: e.target.value })} /></td>
-                      <td className="w-24 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" placeholder="10101" value={it.productCode} onChange={(e) => setItem(i, k, { productCode: e.target.value })} /></td>
+                      <td className="w-24 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" placeholder="10101" value={it.productCode} onChange={(e) => setItem(i, k, { productCode: digitsOnly(e.target.value) })} /></td>
                       <td className="px-1 py-1"><input className="input" dir="ltr" value={it.receiptNumber} onChange={(e) => setItem(i, k, { receiptNumber: e.target.value })} /></td>
-                      <td className="w-16 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" value={it.quantity} onChange={(e) => setItem(i, k, { quantity: e.target.value.replace(/[^\d.]/g, "") })} /></td>
+                      <td className="w-16 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" value={it.quantity} onChange={(e) => setItem(i, k, { quantity: digitsOnly(e.target.value) })} /></td>
                       <td className="px-1 py-1"><MoneyInput className="input" value={it.goodsValue} onChange={(e) => setItem(i, k, { goodsValue: e.target.value })} /></td>
                     </tr>
                   ))}
@@ -518,7 +545,7 @@ export default function InvoiceEntry() {
               </table>
             </div>
             <div className="mt-2 flex flex-wrap items-end gap-3">
-              <Field label="مجموع ارزش کالا (اختیاری)" className="w-52"><MoneyInput className="input" value={p.goodsValue} onChange={upd(i, "goodsValue")} /></Field>
+              <Field label="مجموع ارزش کالا (اختیاری) · ریال" className="w-52"><MoneyInput className="input" value={p.goodsValue} onChange={upd(i, "goodsValue")} /></Field>
               <p className="pb-1.5 text-[11px] text-ink-soft">خالی بماند، از جمع اقلام حساب می‌شود: <b className="text-navy">{fmt(goodsValueOf(p))} ریال</b></p>
             </div>
           </div>
@@ -534,7 +561,7 @@ export default function InvoiceEntry() {
           {error && <span className="flex items-center gap-1 rounded-lg bg-danger-soft px-2 py-1 text-xs text-danger"><AlertTriangle size={13} /> {error}</span>}
           <span className="me-auto text-[11px] text-ink-soft">{isAdmin ? `جمع طلب همه‌ی رسیدها: ${fmt(totals.due)} ریال • ` : ""}هزینه‌ها را از «مالی ← هزینه‌های فاکتور» هم می‌شود تغییر داد.</span>
           <button type="button" onClick={() => { clearDraft(draftKey); navigate(-1); }} className="btn-ghost h-8 border border-line-strong px-3 text-xs" title="انصراف و دور ریختن پیش‌نویس">انصراف</button>
-          <button type="submit" disabled={saving} className="btn-primary inline-flex h-8 items-center gap-1.5 px-4 text-xs">
+          <button type="submit" disabled={saving || receiptUploading} className="btn-primary inline-flex h-8 items-center gap-1.5 px-4 text-xs">
             {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {editId ? "ذخیره‌ی تغییرات" : "ثبت فاکتور"}
           </button>
         </div>

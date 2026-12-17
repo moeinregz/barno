@@ -51,7 +51,7 @@ export default function ProblemCases() {
           {data.rows.map((row) => {
             const goods = row.items.map((item) => [item.title, item.quantity && `× ${item.quantity}`].filter(Boolean).join(" ")).join("، ") || row.content;
             return [
-              <tr key={row.id}>
+              <tr key={row.id} className="bg-danger-soft text-danger">
                 <td>{row.receiverName}</td><td>{row.invoice?.invoiceNumber} · {row.trackingCode}</td><td>{row.receiverCity}</td><td>{goods}</td>
                 <td>{row.issues[0]?.text || row.issueDescription || (row.crmResponse === "NO_ANSWER_2" ? "پاسخ نداد ۲" : "مشکل ثبت‌شده")}</td>
                 <td>{row.causes.map((cause) => causeLabels[cause] || cause).join("، ") || "—"}</td>
