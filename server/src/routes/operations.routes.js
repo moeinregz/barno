@@ -1,3 +1,4 @@
+const { registerDriver, syncDirectFreight } = require("../services/directFreight");
 const { usesPayerLabels } = require("../utils/freightLabels");
 const { buildLabel } = require("../utils/label");
 const { claimLabels } = require("../controllers/labels.controller");
@@ -158,7 +159,8 @@ router.post("/warehouse-exits", warehouse, run(async (req, res) => {
       }
       await db.parcel.update({ where: { id }, data });
     }
-  }, { timeout: 30000 });
+    if (mode === "DIRECT") await registerDriver(db, driver);
+  }, { isolationLevel:"Serializable", timeout: 30000 });
   res.json({ count: parcelIds.length });
 }));
 
@@ -175,6 +177,7 @@ router.put("/exit-reports/:id", warehouse, run(async (req,res) => {
     if (rows.some(p => p.invoice.approvalStatus !== "APPROVED" || p.invoice.pendingFoxproEntry))
       throw problem("وضعیت تأیید فاکتور را بررسی کنید.");
     const updates = exitReports.prepare(rows,req.body,print);
+    await syncDirectFreight(db, rows[0], updates[0].report, req.user.id);
     for (const u of updates) await db.parcel.update({where:{id:u.id},data:u.data});
     return { rows:updates.map(u => ({id:u.id,...u.report})), receipts:print ? rows.map(exitReports.receipt) : [] };
   }, { isolationLevel:"Serializable", timeout:30000 });

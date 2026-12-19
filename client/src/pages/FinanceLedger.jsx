@@ -30,7 +30,7 @@ const KINDS = {
 };
 
 const fmt = (n) => Number(n || 0).toLocaleString("en-US");
-const ENTRY_LABEL = { ACCRUAL: "ثبت سفارش دستی", RECEIPT: "دریافت", PAYMENT: "پرداخت", DAMAGE: "خسارت مرسوله" };
+const ENTRY_LABEL = { DIRECT_FREIGHT: "کرایه دربستی", ACCRUAL: "ثبت سفارش دستی", RECEIPT: "دریافت", PAYMENT: "پرداخت", DAMAGE: "خسارت مرسوله" };
 
 function Money({ value, tone }) {
   if (!value) return <span className="text-ink-soft/40" dir="ltr">0</span>;
@@ -137,7 +137,7 @@ function PartyFund({ kind, cfg, row, from, to, onClose, onChanged }) {
                       {en.damageDetail?.issueText && <div className="whitespace-pre-wrap">مشکل · {en.damageDetail.issueText}</div>}
                     </div>
                     <Money value={en.amount} />
-                    {en.entryType !== "DAMAGE" && <button type="button" onClick={() => del(en.id)} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" title="حذف"><Trash2 size={15} /></button>}
+                    {!["DAMAGE","DIRECT_FREIGHT"].includes(en.entryType) && <button type="button" onClick={() => del(en.id)} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" title="حذف"><Trash2 size={15} /></button>}
                   </li>
                 ))}
               </ul>

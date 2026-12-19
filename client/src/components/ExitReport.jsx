@@ -138,6 +138,7 @@ export default function ExitReport({ receipt, onCorrection, admin, reload }) {
         <button className="btn-ghost border border-line" onClick={() => submit()}>ذخیره گزارش</button>
         <button className="btn-primary" onClick={() => submit("receipts")}>چاپ رسیدهای بدون قیمت</button>
         {direct && <button className="btn-primary" onClick={() => submit("cities")}>چاپ به تفکیک شهر</button>}
+        {direct && <span className="text-xs text-ink-soft">با ذخیره، کرایه کل ماشین در حساب باربری کد ۵۸ ثبت می‌شود.</span>}
         <b className="text-xs">جمع کرایه اقلام · {money(rows.reduce((s,r) => s+sum(r),0))} ریال</b>
         {admin && <button className="btn-ghost ms-auto text-danger" onClick={remove}>حذف گزارش</button>}
       </div>
