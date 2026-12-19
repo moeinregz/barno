@@ -48,17 +48,14 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   const baseFreight = Number(detail.freightCost) || 0;
   const unloadFee = value("unloadPercent") === "" ? "" : Math.round(number("unloadPercent") * baseFreight / 100);
   const total = Number(unloadFee) + number("unloadCarryToSite") + number("unloadCarryToTrip") + (detail.unloadOutOfCityExtra || 0);
-  const outOfCity = draft.outOfCity ?? Boolean(detail.outOfCity);
   const normalized = (key) => {
-    if (key === "outOfCity") return draft[key];
     if (key === "waitingNote") return draft[key].trim() || null;
     const amount = draft[key] ?? (key === "unloadPercent" ? detail.defaultUnloadPercent : "");
     return amount === "" ? null : Number(amount);
   };
   const pendingCosts = isAdmin && detail.unloadPercent == null && detail.defaultUnloadPercent != null ? { unloadPercent: String(detail.defaultUnloadPercent), ...draft } : draft;
   const changed = Object.keys(pendingCosts).filter((key) => {
-    if (key === "outOfCityExtraFreightCost" && !outOfCity) return false;
-    const previous = key === "outOfCity" ? Boolean(detail[key]) : detail[key] ?? null;
+    const previous = detail[key] ?? null;
     return normalized(key) !== previous;
   });
 
@@ -84,7 +81,7 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
     }
     const body = Object.fromEntries(changed.map((key) => [key, normalized(key)]));
     if (changed.some((key) => {
-      if (key === "outOfCity" || key === "waitingNote") return false;
+      if (key === "waitingNote") return false;
       const amount = body[key];
       return amount !== null && (key === "unloadPercent"
         ? !Number.isFinite(amount) || amount < 0 || amount > 100
@@ -110,13 +107,6 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   return <form className="recipient-details" onSubmit={save}>
     {children({
       field,
-      outOfCity,
-      outOfCityField: <Cell label="خارج از شهر">
-        <select className="input w-full" aria-label="خارج از شهر" value={outOfCity ? "yes" : "no"} disabled={saving}
-          onChange={(event) => change("outOfCity", event.target.value === "yes")}>
-          <option value="yes">بله</option><option value="no">خیر</option>
-        </select>
-      </Cell>,
       notesField: <Cell label="توضیح هزینه‌ها">
         <textarea className="input w-full" aria-label="توضیح هزینه‌ها" rows={2} maxLength={5000} value={value("waitingNote")} disabled={saving}
           onChange={(event) => change("waitingNote", event.target.value)} />
@@ -468,7 +458,7 @@ export default function ArrivalStatus() {
                         {!d ? <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div> : (
                           <ArrivalCostEditor key={r.id} detail={{ ...d, id: r.id }} isAdmin={isAdmin}
                             onSaved={(costs) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...costs } }))}>
-                            {({ field, outOfCity, outOfCityField, notesField, unloadFeeField, total }) => <>
+                            {({ field, notesField, unloadFeeField, total }) => <>
                             <Grid>
                               <Column wide>
                                 <Cell label="رسیده به مقصد" tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
@@ -494,8 +484,7 @@ export default function ArrivalStatus() {
                                 <IssueSummary notes={d.issueNotes} offset={0} />
                               </Column>
                               <Column>
-                                {d.arrivalShowOutOfCity !== false && outOfCityField}
-                                {d.arrivalShowOutOfCity !== false && (outOfCity ? field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true }) : <Cell label="هزینه اضافه خارج از شهر" />)}
+                                {d.arrivalShowOutOfCity !== false && field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true })}
                                 {d.arrivalShowWaiting !== false && field("waitingCost", "هزینه معطلی", { editable: true })}
                                 {d.arrivalShowPickupTrip && field("unloadCarryToTrip", "رفت و برگشت نیسان")}
                                 {notesField}
