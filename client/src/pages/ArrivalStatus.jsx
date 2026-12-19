@@ -76,6 +76,10 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   async function save(event) {
     event.preventDefault();
     if (saving || !changed.length) return;
+    if (changed.includes("ambassadorCost") && event.currentTarget.querySelector("[data-ambassador-dirty]")) {
+      setMessage({ text: "اول نام و توضیح سفیر را ذخیره کنید.", ok: false });
+      return;
+    }
     const body = Object.fromEntries(changed.map((key) => [key, normalized(key)]));
     if (changed.some((key) => {
       if (key === "outOfCity" || key === "waitingNote") return false;
@@ -192,7 +196,7 @@ function ArrivalNoteFields({ detail, keys, onSaved }) {
           </div>
         : <textarea className="input w-full" aria-label={label} maxLength={5000} rows={2} value={values[key] ?? detail[key] ?? ""} onChange={(e) => setValues((draft) => ({ ...draft, [key]: e.target.value }))} />}
     </Cell>)}
-    <button className="btn-ghost" type="button" disabled={!changed || saving} onClick={saveNotes}>ذخیره سفیر</button>
+    <button data-ambassador-dirty={changed ? "true" : undefined} className="btn-ghost" type="button" disabled={!changed || saving} onClick={saveNotes}>ذخیره سفیر</button>
     {message && <small role="status">{message}</small>}
   </>;
 }

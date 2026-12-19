@@ -1,3 +1,4 @@
+import AmbassadorFund from "./pages/AmbassadorFund";
 import ReceiverFund from "./pages/ReceiverFund";
 import PettyCash from "./pages/PettyCash";
 import { Routes, Route, Navigate } from "react-router-dom";
@@ -303,6 +304,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/finance/ambassadors" element={<ProtectedRoute roles={["ADMIN"]}><AmbassadorFund /></ProtectedRoute>} />
       <Route path="/finance/receivers" element={<ProtectedRoute roles={["ADMIN"]}><ReceiverFund /></ProtectedRoute>} />
       <Route
         path="/finance/:kind?"

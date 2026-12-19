@@ -1,3 +1,4 @@
+const { cityDefault } = require("./ambassadorFund");
 const fields = {
   ambassadorCost: "هزینه سفیر",
   carrierFreightCost: "کرایه باربری", carrierOtherCosts: "سایر هزینه‌های باربری", carrierCityCost: "خرج شهری باربری",
@@ -21,6 +22,15 @@ async function updateExpenses(db, parcelId, data, accountId, userId, include, { 
   await db.$queryRaw`SELECT id FROM Parcel WHERE id = ${parcelId} FOR UPDATE`;
   const parcel = await db.parcel.findUnique({ where: { id: parcelId } });
   if (!parcel) throw problem("مرسوله پیدا نشد.");
+  if (data.ambassadorCost > 0 && parcel.arrivalAmbassadorName == null && parcel.receiverCity) {
+    const city = cityDefault(await db.baseCity.findMany({
+      select: { name: true, ambassador: true, ambassadorNote: true },
+    }), parcel.receiverCity);
+    if (city?.ambassador) {
+      data.arrivalAmbassadorName = city.ambassador;
+      data.arrivalAmbassadorNote = parcel.arrivalAmbassadorNote ?? city.ambassadorNote;
+    }
+  }
   const paidFields = { ...fields, ...(trackUnloadFee ? { unloadFee: "هزینه تخلیه بار" } : {}) };
   const unloadFee = (percent) => Math.round((percent ?? 0) * (parcel.freightCost ?? 0) / 100);
   for (const [field, label] of Object.entries(paidFields)) {
