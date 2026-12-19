@@ -52,6 +52,7 @@ function Cell({ field, row, people = [] }) {
   const v = row[field.key];
   if (empty(v)) return <span className="text-ink-soft/50">—</span>;
   if (field.personRef) return people.find((p) => p.id === v)?.name || "—";
+  if (field.type === "bool") return v ? "بله" : "خیر";
   if (field.type === "enum") {
     const o = field.options.find((x) => x.value === v);
     return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${KIND_STYLE[v] || "bg-accent-soft text-navy"}`}>{o?.label || v}</span>;
@@ -86,7 +87,7 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
     e.preventDefault();
     setBusy(true); setErr("");
     try {
-      if (mode === "new") await api.post(`/admin/base-tables/${table.key}`, form);
+      if (mode === "new") await api.post(`/admin/base-tables/${table.key}`, Object.fromEntries(Object.entries(form).filter(([key, value]) => value !== "" || table.fields.find((field) => field.key === key)?.type !== "bool")));
       else await api.put(`/admin/base-tables/${table.key}/${row.id}`, form);
       onSaved();
     } catch (ex) {
@@ -189,6 +190,12 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                           <select aria-label={f.label} className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)}>
                             <option value="">— انتخاب شخص —</option>
                             {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.mobile ? ` · ${p.mobile}` : ""}</option>)}
+                          </select>
+                        ) : f.type === "bool" ? (
+                          <select aria-label={f.label} className="input" value={form[f.key] === "" ? "" : form[f.key] ? "1" : "0"}
+                            onChange={(e) => set(f.key, e.target.value === "" ? "" : e.target.value === "1")}>
+                            {mode === "new" && <option value="">پیش‌فرض</option>}
+                            <option value="1">بله</option><option value="0">خیر</option>
                           </select>
                         ) : f.type === "enum" ? (
                           <select className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)}>

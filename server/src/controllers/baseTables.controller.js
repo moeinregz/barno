@@ -16,6 +16,12 @@ function coerce(t, body) {
     if (fd.readOnly || !(fd.key in body)) continue;
     let v = body[fd.key];
     if (typeof v === "string") v = v.trim();
+    if (fd.type === "bool") {
+      const flags = new Map([[true, true], [false, false], ["1", true], ["0", false], ["بله", true], ["خیر", false]]);
+      if (!flags.has(v)) throw Object.assign(new Error(`مقدار «${fd.label}» باید بله یا خیر باشد.`), { status: 400 });
+      data[fd.key] = flags.get(v);
+      continue;
+    }
     const empty = v === "" || v === null || v === undefined;
     if (empty) {
       if (fd.required) throw Object.assign(new Error(`«${fd.label}» الزامی است.`), { status: 400 });
@@ -206,6 +212,7 @@ function buildWorkbook(t, rows) {
     const row = {};
     for (const f of t.fields) {
       let v = r[f.key];
+      if (f.type === "bool") v = v ? "بله" : "خیر";
       if (f.type === "enum") v = f.options.find((o) => o.value === v)?.label ?? v;
       row[f.key] = v ?? "";
     }
@@ -610,10 +617,10 @@ async function importExcel(req, res) {
           existing = await prisma[t.model].findFirst({ where: w });
         }
         if (existing) {
-          await prisma[t.model].update({ where: { id: existing.id }, data: coerce(t, { ...obj, id: 1 }) });
+          await saveBaseRow(t, coerce(t, { ...obj, id: 1 }), existing.id);
           out.updated += 1;
         } else {
-          await prisma[t.model].create({ data: coerce(t, obj) });
+          await saveBaseRow(t, coerce(t, obj));
           out.created += 1;
         }
       } catch (err) {
@@ -626,11 +633,32 @@ async function importExcel(req, res) {
   } catch (err) { fail(res, err); }
 }
 
+async function saveBaseRow(t, data, id) {
+  const write = (db) => id == null ? db[t.model].create({ data }) : db[t.model].update({ where: { id }, data });
+  if (t.model !== "baseUnloading") return write(prisma);
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(async (db) => {
+        const row = await write(db);
+        if (row.defaultForCity) {
+          await db.baseUnloading.updateMany({
+            where: { id: { not: row.id }, destCity: row.destCity, defaultForCity: true },
+            data: { defaultForCity: false },
+          });
+        }
+        return row;
+      }, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (error.code !== "P2034" || attempt >= 2) throw error;
+    }
+  }
+}
+
 async function create(req, res) {
   const t = tableOr404(req, res); if (!t) return;
   if (t.existingRowsOnly) return res.status(405).json({ error: "در این جدول فقط ویرایش ردیف‌های موجود مجاز است." });
   try {
-    const row = await prisma[t.model].create({ data: coerce(t, req.body || {}) });
+    const row = await saveBaseRow(t, coerce(t, req.body || {}));
     afterMutation(t);
     res.status(201).json({ row });
   } catch (err) { fail(res, err); }
@@ -640,7 +668,7 @@ async function update(req, res) {
   const t = tableOr404(req, res); if (!t) return;
   try {
     const data = coerce(t, { ...(req.body || {}), id: 1 });
-    const row = await prisma[t.model].update({ where: { id: Number(req.params.id) }, data });
+    const row = await saveBaseRow(t, data, Number(req.params.id));
     afterMutation(t);
     res.json({ row });
   } catch (err) { fail(res, err); }

@@ -33,7 +33,7 @@ async function createUser(req, res) {
   if (!name || !username || !password) {
     return res.status(400).json({ error: "نام، نام کاربری و رمز عبور الزامی است." });
   }
-  if (role && !["ADMIN", "EMPLOYEE", "COMPANY"].includes(role)) {
+  if (role && !["ADMIN", "EMPLOYEE", "WAREHOUSE", "COMPANY"].includes(role)) {
     return res.status(400).json({ error: "نقش نامعتبر است." });
   }
   if (role === "COMPANY" && !partnerCompanyId) {
@@ -78,7 +78,7 @@ async function updateUser(req, res) {
   const existing = await prisma.user.findUnique({ where: { id } });
   if (!existing) return res.status(404).json({ error: "کاربر پیدا نشد." });
 
-  if (role && !["ADMIN", "EMPLOYEE", "COMPANY"].includes(role)) {
+  if (role && !["ADMIN", "EMPLOYEE", "WAREHOUSE", "COMPANY"].includes(role)) {
     return res.status(400).json({ error: "نقش نامعتبر است." });
   }
   const finalRole = role || existing.role;

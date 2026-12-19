@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Printer, ArrowRight, Save, Pencil, ChevronRight, ChevronLeft, Wand2 } from "lucide-react";
+import { Printer, ArrowRight, Save, ChevronRight, ChevronLeft, Wand2 } from "lucide-react";
 import Layout from "../components/Layout";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { formatDate } from "../stages";
 import { PRINT_FIELD_LABELS } from "../printFields";
-import ParcelFormModal from "../components/ParcelFormModal";
 import { useLiveRefresh } from "../hooks/useLiveRefresh";
 import { useSort, SortTh } from "../components/SortHeader";
 
 const PAGE_SIZE_OPTIONS = [50, 100, 200];
 
-// انبار تخلیه بار با همین قالب روی مرسوله ذخیره می‌شود (مثل مسیریاب خودکار).
-const hubLabel = (w) => `${w.province} - ${w.city}`;
+const labelsUrl = (ids) => `/warehouse-exit/print-labels?ids=${ids.join(",")}`;
+const itemSummary = (p) => (Array.isArray(p.items) ? p.items.map((item) => item.title).filter(Boolean).join("، ") : "") || p.content || "—";
 
 export default function WarehouseExit() {
   const [params, setParams] = useSearchParams();
@@ -39,13 +38,14 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
   const [city, setCity] = useState("");
   const [carrierName, setCarrierName] = useState("");
   const [onlyNoHub, setOnlyNoHub] = useState(false);
-  const [warehouses, setWarehouses] = useState([]); // انبارهای تخلیه بار برای انتخاب
-  const [savingHubId, setSavingHubId] = useState(null);
+  const [carriers, setCarriers] = useState([]);
+  const [savingCarrierId, setSavingCarrierId] = useState(null);
+  const [correction, setCorrection] = useState(null);
+  const [correctionBusy, setCorrectionBusy] = useState(false);
   const [autoFilling, setAutoFilling] = useState(false);
   const [autoFillMsg, setAutoFillMsg] = useState("");
   const [defaultCarrierName, setDefaultCarrierName] = useState("");
   const [savingDefault, setSavingDefault] = useState(false);
-  const [editingParcel, setEditingParcel] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [driver, setDriver] = useState("");
   const [mode, setMode] = useState("CARRIER");
@@ -61,8 +61,8 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
 
   useEffect(() => {
     api
-      .get("/warehouses")
-      .then(({ data }) => setWarehouses(data.warehouses || []))
+      .get("/operations/warehouse-carriers")
+      .then(({ data }) => setCarriers(data.carriers || []))
       .catch(() => {});
   }, []);
 
@@ -148,7 +148,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
   // انبار تخلیه بار خودکار تعیین می‌شود: هر وقت لیست ردیفِ خالی (با شهر یا آدرس) داشته باشد، یک‌بار خودکار پر می‌شود.
   const autoTried = useRef(false);
   useEffect(() => {
-    if (showRegistered || loading || autoFilling) return;
+    if (user?.role === "WAREHOUSE" || showRegistered || loading || autoFilling) return;
     const needs = items.some((p) => !p.destinationHub && (p.receiverCity || p.receiverAddress));
     if (!needs) { autoTried.current = false; return; }
     if (autoTried.current) return;
@@ -157,17 +157,27 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loading]);
 
-  // انتخاب انبار تخلیه بار برای یک مرسوله (فقط ادمین)؛ خالی = برداشتن انتخاب.
-  async function changeHub(parcel, value) {
-    setSavingHubId(parcel.id);
+  async function changeCarrier(parcel, name) {
+    if (!name) return;
+    setSavingCarrierId(parcel.id);
     try {
-      await api.put(`/parcels/${parcel.id}`, { destinationHub: value || null });
-      setItems((list) => list.map((p) => (p.id === parcel.id ? { ...p, destinationHub: value || null } : p)));
-    } catch (err) {
-      alert(err.response?.data?.error || "ذخیره‌ی انبار تخلیه بار ناموفق بود.");
-    } finally {
-      setSavingHubId(null);
-    }
+      const { data } = await api.put(`/operations/warehouse-exits/${parcel.id}/carrier`, { carrier: name });
+      setItems((list) => list.map((p) => p.id === parcel.id ? { ...p, carrierName: data.carrierName } : p));
+    } catch (error) { setExitMessage(error.response?.data?.error || "ذخیرهٔ باربری انجام نشد."); }
+    finally { setSavingCarrierId(null); }
+  }
+
+  async function requestCorrection(event) {
+    event.preventDefault();
+    if (!correction?.description.trim() || correctionBusy) return;
+    setCorrectionBusy(true);
+    try {
+      await api.post(`/operations/warehouse-exits/${correction.id}/item-correction`, { description: correction.description });
+      setCorrection(null);
+      setExitMessage("درخواست اصلاح کالا برای مدیر ثبت شد.");
+    } catch (error) {
+      setCorrection((current) => ({ ...current, error: error.response?.data?.error || "ثبت درخواست انجام نشد." }));
+    } finally { setCorrectionBusy(false); }
   }
 
   async function saveExit(e) {
@@ -184,7 +194,6 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
     } finally { setSavingExit(false); }
   }
 
-  const warehouseOptions = warehouses.map(hubLabel);
   // مرتب‌سازی با کلیک روی سرستون (روی ردیف‌های همین صفحه)؛ انتخاب «مرتب‌سازی» بالا همچنان سمت سرور است.
   const { sorted, sort, onSort } = useSort(items, {
     sender: (p) => p.invoice?.senderName, date: (p) => p.invoice?.registeredAt || p.createdAt, invoice: (p) => p.invoice?.invoiceNumber, track: (p) => p.trackingCode,
@@ -200,6 +209,10 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
           </Link>
           <h1 className="text-2xl font-extrabold text-navy">رسید خروج از انبار</h1>
         </div>
+        {!showRegistered && items.length > 0 && <Link className="btn-ghost"
+          to={labelsUrl(selectedIds.length ? selectedIds : items.map((item) => item.id))} target="_blank" rel="noopener">
+          {selectedIds.length ? "چاپ بیجک انتخاب‌شده‌ها" : "چاپ بیجک‌های این صفحه"}
+        </Link>}
         <button onClick={() => window.print()} className="btn-primary">
           <Printer size={16} /> چاپ رسید
         </button>
@@ -210,7 +223,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
         <Link to="/warehouse-exit?tab=report" onClick={() => setSelectedIds([])} className={showRegistered ? "btn-primary" : "btn-ghost"} aria-current={showRegistered ? "page" : undefined}>گزارش خروج‌های ثبت‌شده</Link>
       </nav>
       <div className="card p-4 mb-4 flex flex-wrap gap-3 items-center print:hidden">
-        <input className="input w-auto min-w-[220px]" placeholder={showRegistered ? "جستجو: راننده، فاکتور یا گیرنده" : "جستجو: شماره فاکتور، کد رهگیری، نام یا شماره گیرنده"} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input className="input w-auto min-w-[220px]" placeholder={showRegistered ? "جستجو: راننده یا گیرنده" : "جستجو: کد رهگیری، نام یا شماره گیرنده"} value={search} onChange={(e) => setSearch(e.target.value)} />
         {!showRegistered && <select className="input w-auto" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
           <option value="createdAt">مرتب‌سازی: جدیدترین ثبت</option>
           <option value="dispatchDate">مرتب‌سازی: تاریخ ارسال</option>
@@ -268,14 +281,14 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
 
         {loading ? (
           <p className="text-ink-soft text-sm">در حال بارگذاری...</p>
-        ) : showRegistered ? <ExitReceiptGroups receipts={receipts} /> : (
+        ) : showRegistered ? <ExitReceiptGroups receipts={receipts} onCorrection={(row) => setCorrection({ id: row.id, name: row.receiver, description: "" })} /> : (
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="border-b-2 border-navy text-right">
                 <th scope="col" className="py-2 px-2 print:hidden">انتخاب</th>
                 <SortTh id="sender" sort={sort} onSort={onSort} className="py-2 px-2">فرستنده</SortTh>
                 <SortTh id="date" sort={sort} onSort={onSort} className="py-2 px-2">تاریخ ثبت</SortTh>
-                <SortTh id="invoice" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.invoiceNumber}</SortTh>
+                <th className="py-2 px-2">کالا</th>
                 <SortTh id="track" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.trackingCode}</SortTh>
                 <SortTh id="name" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.receiverName}</SortTh>
                 <SortTh id="city" sort={sort} onSort={onSort} className="py-2 px-2">مقصد</SortTh>
@@ -289,7 +302,6 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
             </thead>
             <tbody>
               {sorted.map((p) => {
-                const hasCustom = p.destinationHub && !warehouseOptions.includes(p.destinationHub);
                 return [
                   <tr key={p.id} className="border-b border-line align-top hover:bg-accent-soft/60">
                     <td className="py-2 px-2 print:hidden">
@@ -297,41 +309,26 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
                     </td>
                     <td className="py-2 px-2">{p.invoice?.senderName || "—"}</td>
                     <td className="py-2 px-2 whitespace-nowrap">{formatDate(p.invoice?.registeredAt || p.createdAt) || "—"}</td>
-                    <td className="py-2 px-2 whitespace-nowrap">{p.invoice?.invoiceNumber || "—"}</td>
+                    <td className="py-2 px-2 whitespace-nowrap">{itemSummary(p)}</td>
                     <td className="py-2 px-2 whitespace-nowrap tracking-code">{p.trackingCode || "—"}</td>
                     <td className="py-2 px-2">{p.receiverName || "—"}</td>
                     <td className="py-2 px-2">{p.receiverCity || "—"}</td>
-                    <td className="py-2 px-2">{p.carrierName || "—"}</td>
-                    <td className="py-2 px-2 min-w-[240px] max-w-[360px] leading-6">{p.receiverAddress || "—"}</td>
-                    <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
-                      {isAdmin ? (
-                        <>
-                          <select
-                            className="input !py-1.5 text-xs min-w-[170px] print:hidden"
-                            value={p.destinationHub || ""}
-                            disabled={savingHubId === p.id}
-                            onChange={(e) => changeHub(p, e.target.value)}
-                          >
-                            <option value="">{autoFilling && !p.destinationHub ? "در حال تعیین خودکار..." : "— انتخاب نشده —"}</option>
-                            {hasCustom && <option value={p.destinationHub}>{p.destinationHub}</option>}
-                            {warehouseOptions.map((label) => (
-                              <option key={label} value={label}>{label}</option>
-                            ))}
-                          </select>
-                          <span className="hidden print:inline">{p.destinationHub || "—"}</span>
-                        </>
-                      ) : (
-                        <span className="font-bold text-navy">{p.destinationHub || (autoFilling ? "در حال تعیین..." : "—")}</span>
-                      )}
+                    <td className="py-2 px-2">
+                      <select className="input !py-1.5 print:hidden" aria-label={`باربری ${p.receiverName}`} value={p.carrierName || ""}
+                        disabled={savingCarrierId === p.id} onChange={(e) => changeCarrier(p, e.target.value)}>
+                        <option value="" disabled>انتخاب باربری</option>
+                        {p.carrierName && !carriers.includes(p.carrierName) && <option value={p.carrierName}>{p.carrierName}</option>}
+                        {carriers.map((name) => <option key={name}>{name}</option>)}
+                      </select>
+                      <span className="hidden print:inline">{p.carrierName || "—"}</span>
                     </td>
+                    <td className="py-2 px-2 min-w-[240px] max-w-[360px] leading-6">{p.receiverAddress || "—"}</td>
+                    <td className="py-2 px-2 font-bold text-navy">{p.destinationHub || (autoFilling ? "در حال تعیین..." : "—")}</td>
                     <td className="py-2 px-2">{p.warehouseExitDriver || "—"}</td>
                     <td className="py-2 px-2 whitespace-nowrap">{showRegistered ? [p.warehouseExitMode === "DIRECT" ? "مستقیم به مقصد" : p.warehouseExitMode === "CARRIER" ? "ارسال به باربری" : "خروج ثبت‌شده", p.warehouseExitAt && formatDate(p.warehouseExitAt)].filter(Boolean).join(" · ") : "در انبار"}</td>
                     <td className="py-2 px-2 print:hidden whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      {isAdmin && (
-                        <button onClick={() => setEditingParcel(p)} className="text-ink-soft hover:text-navy" title="ویرایش این رسید">
-                          <Pencil size={15} />
-                        </button>
-                      )}
+                      <button type="button" className="btn-ghost" onClick={() => setCorrection({ id: p.id, name: p.receiverName, description: "" })}>درخواست اصلاح کالا</button>
+                      <Link className="btn-ghost" to={labelsUrl([p.id])} target="_blank" rel="noopener">چاپ بیجک</Link>
                     </td>
                   </tr>,
                 ];
@@ -369,23 +366,21 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
         )}
       </div>
 
-      {isAdmin && editingParcel && (
-        <ParcelFormModal
-          invoiceId={editingParcel.invoice?.id}
-          parcel={editingParcel}
-          onClose={() => setEditingParcel(null)}
-          onSaved={() => {
-            setEditingParcel(null);
-            load();
-          }}
-        />
-      )}
+      {correction && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 print:hidden">
+        <form className="card w-full max-w-md space-y-3 p-4" onSubmit={requestCorrection}>
+          <h2 className="font-bold">درخواست اصلاح کالای {correction.name}</h2>
+          <textarea className="input" aria-label="شرح اصلاح کالا" required maxLength={2000} value={correction.description} onChange={(e) => setCorrection((current) => ({ ...current, description: e.target.value }))} />
+          {correction.error && <p role="alert" className="text-danger">{correction.error}</p>}
+          <button type="submit" className="btn-primary" disabled={correctionBusy}>ارسال درخواست</button>
+          <button type="button" className="btn-ghost" disabled={correctionBusy} onClick={() => setCorrection(null)}>انصراف</button>
+        </form>
+      </div>}
     </Layout>
   );
 }
 
 const exitTime = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran" });
-function ExitReceiptGroups({ receipts }) {
+function ExitReceiptGroups({ receipts, onCorrection }) {
   if (!receipts.length) return <p className="py-6 text-center text-sm text-ink-soft">رسید ثبت‌شده‌ای با این فیلتر پیدا نشد.</p>;
   return <div className="space-y-2">
     {receipts.map((receipt) => (
@@ -400,8 +395,14 @@ function ExitReceiptGroups({ receipts }) {
         </summary>
         <div className="overflow-x-auto">
           <table className="table-modern w-full text-sm">
-            <thead><tr>{["گیرنده", "فاکتور", "رهگیری", "فرستنده", "مقصد", "باربری"].map((title) => <th key={title}>{title}</th>)}</tr></thead>
-            <tbody>{receipt.items.map((row) => <tr key={row.id}><td>{row.receiver}</td><td>{row.invoiceNumber}</td><td>{row.tracking}</td><td>{row.sender}</td><td>{row.city}</td><td>{row.carrier}</td></tr>)}</tbody>
+            <thead><tr>{["گیرنده", "کالا", "رهگیری", "فرستنده", "مقصد", "باربری"].map((title) => <th key={title}>{title}</th>)}
+              <th className="print:hidden"><Link className="btn-ghost" to={labelsUrl(receipt.items.map((row) => row.id))} target="_blank" rel="noopener">چاپ همهٔ بیجک‌ها</Link></th>
+            </tr></thead>
+            <tbody>{receipt.items.map((row) => <tr key={row.id}><td>{row.receiver}</td><td>{row.content || "—"}</td><td>{row.tracking}</td><td>{row.sender}</td><td>{row.city}</td><td>{row.carrier}</td>
+              <td className="print:hidden"><button className="btn-ghost" type="button" onClick={() => onCorrection(row)}>درخواست اصلاح کالا</button>
+                <Link className="btn-ghost" to={labelsUrl([row.id])} target="_blank" rel="noopener">چاپ بیجک</Link>
+              </td>
+            </tr>)}</tbody>
           </table>
         </div>
       </details>

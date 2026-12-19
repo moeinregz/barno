@@ -1,3 +1,4 @@
+const { shipmentFilters } = require("../utils/shipmentFilters");
 const pettyCash = require("../services/pettyCash.service");
 // صفحه‌ی CRM / ERM (کارمند و ادمین): لیست گیرنده‌ها با فیلتر، جزئیات هر گیرنده و تیک مراحل (ارسال / رسیده / تحویل).
 // مرسوله‌های فاکس‌پرو مرحله را از خود فاکس‌پرو می‌گیرند و تیک دستی برایشان قفل است (مگر ادمین عمداً باز کند)؛
@@ -16,7 +17,6 @@ const { buildParcelUpdateData } = require("./invoice.controller");
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const trim = (v) => String(v ?? "").trim();
-const tri = (v) => (v === "1" || v === "true" ? true : v === "0" || v === "false" ? false : null);
 const fail = (res, err) => { console.error("crm:", err); res.status(500).json({ error: "خطای سرور در CRM/ERM." }); };
 
 function buildWhere(q) {
@@ -24,35 +24,11 @@ function buildWhere(q) {
     const id = Number(q.recipient);
     return { id: Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : 0 };
   }
-  const AND = [{ invoice: { approvalStatus: "APPROVED" } }, { OR: [{ crmResponse: null }, { crmResponse: { not: "NO_ANSWER_2" } }] }];
-  const inv = {};
-  if (ISO.test(q.from || "")) inv.registeredAt = { ...(inv.registeredAt || {}), gte: new Date(`${q.from}T00:00:00+03:30`) };
-  if (ISO.test(q.to || "")) inv.registeredAt = { ...(inv.registeredAt || {}), lte: new Date(`${q.to}T23:59:59+03:30`) };
-  if (trim(q.invoiceFrom) && Number.isFinite(Number(q.invoiceFrom))) inv.invoiceSeq = { ...(inv.invoiceSeq || {}), gte: Number(q.invoiceFrom) };
-  if (trim(q.invoiceTo) && Number.isFinite(Number(q.invoiceTo))) inv.invoiceSeq = { ...(inv.invoiceSeq || {}), lte: Number(q.invoiceTo) };
-  if (trim(q.sender)) inv.senderName = { contains: trim(q.sender) };
-  if (Object.keys(inv).length) AND.push({ invoice: inv });
-
-  if (trim(q.receiver)) AND.push({ receiverName: { contains: trim(q.receiver) } });
-  if (trim(q.city)) AND.push({ OR: [{ receiverCity: { contains: trim(q.city) } }, { destinationHub: { contains: trim(q.city) } }] });
-  if (trim(q.carrier)) AND.push({ carrierName: { contains: trim(q.carrier) } });
-  if (trim(q.phone)) AND.push({ OR: [{ receiverPhone: { contains: trim(q.phone) } }, { receiverTel: { contains: trim(q.phone) } }] });
-  if (trim(q.havale)) AND.push({ havaleNumber: { contains: normalizeRef(q.havale) || trim(q.havale) } });
-  if (trim(q.receiptFrom) || trim(q.receiptTo)) {
-    // شماره رسید متنی است؛ برای بازه‌ی عددی ابتدا با فیلتر ساده محدود می‌کنیم و بعد در حافظه دقیق‌تر می‌شود (نگاه کنید به list).
-    AND.push({ receiptNumber: { not: null } });
-  }
-  for (const [key, field] of [["sent", "isSend"], ["arrived", "arrivedAtDestination"], ["delivered", "isTahvil"], ["returnLoad", "isReturnLoad"], ["fromReceiver", "receivedFromReceiver"]]) {
-    const v = tri(q[key]);
-    if (v !== null) AND.push({ [field]: v });
-  }
-  if (tri(q.fromReceiver) !== null) AND.push({ isReturnLoad: true });
-  if (q.payment === "PREPAID" || q.payment === "POSTPAID") AND.push({ paymentMethod: q.payment });
-  if (trim(q.search)) {
-    const s = trim(q.search);
-    AND.push({ OR: [{ trackingCode: { contains: s } }, { receiverName: { contains: s } }, { receiverPhone: { contains: s } }, { receiptNumber: { contains: normalizeRef(s) || s } }, { invoice: { invoiceNumber: { contains: s } } }] });
-  }
-  return { AND };
+  return { AND: [
+    { invoice: { approvalStatus: "APPROVED" } },
+    { OR: [{ crmResponse: null }, { crmResponse: { not: "NO_ANSWER_2" } }] },
+    ...shipmentFilters(q),
+  ] };
 }
 
 // «آدرس دقیق»: اگر در فیلد آدرس بیش از یک آدرس باشد (هر آدرس در یک خط، یا جداشده با | یا ||)، فقط دقیق‌ترین (بلندترین) آدرس نشان داده می‌شود.
@@ -106,16 +82,17 @@ async function detail(req, res) {
   try {
     const p = await prisma.parcel.findUnique({
       where: { id: Number(req.params.id) },
-      include: { invoice: { select: { invoiceNumber: true, senderName: true, senderPhone: true, registeredAt: true, companyName: true, partnerCompanyId: true, partnerCompany: { select: { name: true } } } }, _count: { select: { calls: true, issues: true } } },
+      include: { invoice: { select: { invoiceNumber: true, senderName: true, senderPhone: true, registeredAt: true, companyName: true, partnerCompanyId: true, partnerCompany: { select: { name: true } } } }, issues: { select: { text: true }, orderBy: { issueDate: "desc" } }, _count: { select: { calls: true, issues: true } } },
     });
     if (!p) return res.status(404).json({ error: "گیرنده پیدا نشد." });
     // توضیحات «اطلاعات پایه»: توضیح فرستنده (مشتریان) و توضیح تخلیه بار (تخلیه بارهای همان شهر مقصد؛ اگر باربری مبدا هم‌نام بود همان‌ها)
     const sName = String(p.invoice?.senderName || "").trim();
     const city = String(p.receiverCity || "").trim();
-    const [cust, unl, cities] = await Promise.all([
+    const [cust, unl, cities, warehouses] = await Promise.all([
       sName ? prisma.baseCustomer.findFirst({ where: { name: sName } }) : null,
       city ? prisma.baseUnloading.findMany({ orderBy: { id: "asc" } }) : [],
       city ? prisma.baseCity.findMany({ select: { name: true, ambassador: true, ambassadorNote: true } }) : [],
+      p.destinationHub || city ? prisma.unloadingWarehouse.findMany({ select: { city: true, province: true, floorPercent: true } }) : [],
 
     ]);
     const carrier = String(p.carrierName || "").trim();
@@ -131,6 +108,16 @@ async function detail(req, res) {
     const cityUnloadings = sameCity(unl, "destCity");
     const sameCarrier = cityUnloadings.filter((u) => carrier && norm(u.originCarrier) === norm(carrier));
     const unloadings = sameCarrier.length ? sameCarrier : cityUnloadings;
+    const defaultUnloadings = cityUnloadings.filter((entry) => entry.defaultForCity);
+    const hub = norm(p.destinationHub);
+    const warehouseMatches = warehouses.filter((entry) => {
+      const area = norm(entry.city);
+      const full = [`${area} - ${norm(entry.province)}`, `${norm(entry.province)} - ${area}`];
+      return hub ? full.includes(hub) || area === hub : full.includes(cityKey) || area === cityKey;
+    });
+    const defaultFloor = defaultUnloadings.length === 1 ? defaultUnloadings[0].floorPercent
+      : warehouseMatches.length === 1 && warehouseMatches[0].floorPercent != null ? warehouseMatches[0].floorPercent
+        : unloadings.length === 1 ? unloadings[0].floorPercent : null;
     const contacts = [...new Set(unloadings.map((u) => [u.tehranOperatorName, u.tehranOperatorMobile || u.tehranOperatorPhone].filter(Boolean).join(" · ")).filter(Boolean))];
     const cityRows = sameCity(cities, "name");
     const cityInfo = cityRows.length === 1 ? cityRows[0] : null;
@@ -141,13 +128,17 @@ async function detail(req, res) {
         senderNote: (cust?.notes || "").trim(), unloadNote, receiptNote: p.notes,
         unloadAddress: [...new Set(unloadings.map((u) => trim(u.address)).filter(Boolean))].join(" | "),
         operatorContact: contacts.join(" | ") || p.tehranAgentPhone || "",
-        ambassador: cityInfo?.ambassador, ambassadorNote: cityInfo?.ambassadorNote,
+        ambassador: p.arrivalAmbassadorName ?? cityInfo?.ambassador, ambassadorNote: p.arrivalAmbassadorNote ?? cityInfo?.ambassadorNote,
+        issueDescription: p.issueDescription, issueNotes: p.issues.map((issue) => issue.text).filter(Boolean),
+        arrivalShowOutOfCity: cust?.arrivalShowOutOfCity ?? true,
+        arrivalShowWaiting: cust?.arrivalShowWaiting ?? true,
+        arrivalShowPickupTrip: cust?.arrivalShowPickupTrip ?? false,
         waitingCost: p.waitingCost, waitingNote: p.waitingNote, otherCosts: p.otherCosts,
         requiresDeliveryReceipt: isPakshomaInvoice(p.invoice), deliveryProofPhotoUrl: p.deliveryProofPhotoUrl,
         carrierFreightCost: p.carrierFreightCost, carrierOtherCosts: p.carrierOtherCosts,
         declaredCarrierFreightCost: p.declaredCarrierFreightCost, carrierCityCost: p.carrierCityCost,
         freightCost: p.freightCost, unloadCarryToTrip: p.unloadCarryToTrip, unloadOutOfCityExtra: p.unloadOutOfCityExtra,
-        unloadPercent: p.unloadPercent, unloadCarryToSite: p.unloadCarryToSite,
+        unloadPercent: p.unloadPercent, defaultUnloadPercent: defaultFloor, unloadCarryToSite: p.unloadCarryToSite,
         unloadFee: p.unloadPercent == null ? null : Math.round(p.unloadPercent / 100 * (p.freightCost ?? 0)),
         unloadTotal: p.unloadPercent == null && p.unloadCarryToSite == null && p.unloadCarryToTrip == null && p.unloadOutOfCityExtra == null ? null :
           (p.unloadPercent ?? 0) / 100 * (p.freightCost ?? 0) + (p.unloadCarryToSite ?? 0) + (p.unloadCarryToTrip ?? 0) + (p.unloadOutOfCityExtra ?? 0),
@@ -277,7 +268,7 @@ async function setInfo(req, res) {
 const arrivalStaffFields = new Set(["outOfCity", "outOfCityExtraFreightCost", "waitingCost", "waitingNote"]);
 const arrivalExpenseFields = [
   ...arrivalStaffFields, "otherCosts", "carrierOtherCosts", "declaredCarrierFreightCost",
-  "carrierCityCost", "unloadPercent", "unloadCarryToSite", "ambassadorCost",
+  "carrierCityCost", "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "ambassadorCost",
 ];
 
 async function setArrivalExpense(req, res) {
@@ -311,6 +302,44 @@ async function setArrivalExpense(req, res) {
   }
 }
 
+async function saveArrivalNotes(req, res) {
+  try {
+    const id = Number(req.params.id);
+    const keys = ["ambassador", "ambassadorNote", "issueDescription"];
+    const body = req.body || {};
+    const values = Object.fromEntries(keys.filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
+    if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647 || !Object.keys(values).length ||
+      Object.entries(values).some(([key, value]) => typeof value !== "string" || value.length > (key === "ambassador" ? 191 : 5000))) {
+      return res.status(400).json({ error: "نام یا توضیحات نامعتبر است." });
+    }
+    const data = {};
+    if ("ambassador" in values) data.arrivalAmbassadorName = values.ambassador.trim();
+    if ("ambassadorNote" in values) data.arrivalAmbassadorNote = values.ambassadorNote.trim();
+    if ("issueDescription" in values) data.issueDescription = values.issueDescription.trim() || null;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await prisma.$transaction(async (db) => {
+          await db.parcel.update({ where: { id }, data });
+          if (data.arrivalAmbassadorName) {
+            const name = data.arrivalAmbassadorName;
+            const notes = data.arrivalAmbassadorNote || null;
+            const existing = await db.basePerson.findFirst({ where: { name, role: "سفیر" }, orderBy: { id: "asc" } });
+            if (existing) await db.basePerson.update({ where: { id: existing.id }, data: { notes } });
+            else await db.basePerson.create({ data: { name, role: "سفیر", notes } });
+          }
+        }, { isolationLevel: "Serializable" });
+        break;
+      } catch (error) {
+        if (error.code !== "P2034" || attempt >= 2) throw error;
+      }
+    }
+    res.json(values);
+  } catch (error) {
+    if (error.code === "P2025") return res.status(404).json({ error: "گیرنده پیدا نشد." });
+    return fail(res, error);
+  }
+}
+
 const RESEND_REASON = {
   INVALID_PHONE: "شماره‌ی موبایل گیرنده معتبر نیست؛ ابتدا شماره را اصلاح کنید.",
   GATE: "پیامک این فاکتور (قدیمی/خارج از تاریخ شروع) ارسال نمی‌شود.",
@@ -337,4 +366,4 @@ async function resendSms(req, res) {
   } catch (err) { fail(res, err); }
 }
 
-module.exports = { list, detail, setFlags, setInfo, setArrivalExpense, resendSms, applyFlags, buildWhere, rowOf };
+module.exports = { list, detail, setFlags, setInfo, setArrivalExpense, saveArrivalNotes, resendSms, applyFlags, buildWhere, rowOf };

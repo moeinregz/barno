@@ -1,3 +1,4 @@
+const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
 // انبار (موجودی فعلی) و خلاصه‌ی داشبورد کارکنان.
 // «در انبار» یعنی: فاکتور تاییدشده و در VFP ثبت‌شده، و مرسوله هنوز ارسال نشده:
 //   عادی: مرحله ۱ ؛ بار برگشتی: مرحله ۱ یا ۲ (بار تحویل گرفته شد) ؛ و isSend=false و تاریخ ارسال (dispatchDate) خالی.
@@ -31,6 +32,7 @@ async function warehouseStock(req, res) {
       ],
     }];
   }
+  where.AND = [...(where.AND || []), ...shipmentFilters({ ...req.query, search: "" }), ...await receiptRangeFilter(prisma, req.query)];
   const rows = await prisma.parcel.findMany({
     where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3000,
     include: { invoice: { select: { id: true, invoiceNumber: true, senderName: true, companyName: true, partnerCompanyId: true, registeredAt: true } } },

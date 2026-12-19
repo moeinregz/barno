@@ -1,3 +1,4 @@
+const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
 const pettyCash = require("../services/pettyCash.service");
 const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
 const prisma = require("../config/prisma");
@@ -6,7 +7,7 @@ const { stageLabel, isValidStage, stageCountFor, shouldNotifyStageChange } = req
 const { isLeftWarehouse, leftWarehouseWhere } = require("../utils/warehouseStatus");
 const { upsertReceiverFromShipment } = require("./receiver.controller");
 const { buildParcelCreateData } = require("./invoice.controller");
-const { stringifyItems, withParsedItems } = require("../utils/parcelItems");
+const { stringifyItems, withParsedItems, parseItems } = require("../utils/parcelItems");
 const { computeMainPrice, computeParcelTotal } = require("../utils/pricing");
 const { normalizeRef } = require("../utils/refs");
 const { computeAutoStage, autoStageNote } = require("../utils/autoStage");
@@ -485,6 +486,7 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
   else if (sort === "warehouseExitAt" && exitFilter === "registered") orderBy = [{ warehouseExitAt: "desc" }, { id: "desc" }];
   else if (sort === "senderName") orderBy = [{ invoice: { senderName: "asc" } }, { id: "desc" }];
 
+  where.AND.push(...shipmentFilters({ ...req.query, search: "", city: "", havale: "" }), ...await receiptRangeFilter(prisma, req.query));
   const finalWhere = where.AND.length ? where : {};
   if (exitFilter === "registered" && req.user.role !== "COMPANY" && req.query.grouped === "1") {
     const isDated = { warehouseExitAt: { not: null } };
@@ -515,6 +517,7 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
         items: items.map((item) => ({
           id: item.id, invoiceNumber: item.invoice?.invoiceNumber, sender: item.invoice?.senderName,
           receiver: item.receiverName, city: item.receiverCity, tracking: item.trackingCode, carrier: item.carrierName,
+          content: parseItems(item.items)?.map((entry) => entry.title).filter(Boolean).join("، ") || item.content,
         })),
       };
     });
@@ -532,7 +535,14 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
   ]);
 
   res.json({
-    items: parcels.map((p) => decorateParcel(p)),
+    items: parcels.map((p) => req.user.role === "WAREHOUSE" ? {
+      id: p.id, receiverName: p.receiverName, receiverCity: p.receiverCity, receiverAddress: p.receiverAddress,
+      trackingCode: p.trackingCode, carrierName: p.carrierName, destinationHub: p.destinationHub,
+      warehouseExitAt: p.warehouseExitAt, warehouseExitDriver: p.warehouseExitDriver, warehouseExitMode: p.warehouseExitMode,
+      createdAt: p.createdAt, content: p.content,
+      items: (parseItems(p.items) || []).map(({title, quantity}) => ({ title, quantity })),
+      invoice: { senderName: p.invoice.senderName, registeredAt: p.invoice.registeredAt },
+    } : decorateParcel(p)),
     total,
     page,
     pageSize,

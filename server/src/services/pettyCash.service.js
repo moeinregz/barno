@@ -3,7 +3,7 @@ const fields = {
   carrierFreightCost: "کرایه باربری", carrierOtherCosts: "سایر هزینه‌های باربری", carrierCityCost: "خرج شهری باربری",
   waitingCost: "هزینه معطلی", outOfCityExtraFreightCost: "هزینه اضافه خارج از شهر",
   loadingCost: "هزینه بارگیری", otherCosts: "سایر هزینه‌ها", extraFreightCost: "کرایه اضافه",
-  unloadCarryToSite: "حمل تا محل", unloadCarryToTrip: "حمل تا سفر", unloadOutOfCityExtra: "اضافه خارج شهر تخلیه بار",
+  unloadCarryToSite: "حمل تا محل", unloadCarryToTrip: "رفت و برگشت نیسان", unloadOutOfCityExtra: "اضافه خارج شهر تخلیه بار",
 };
 const problem = (message) => Object.assign(new Error(message), { status: 400 });
 

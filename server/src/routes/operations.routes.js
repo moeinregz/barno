@@ -1,3 +1,6 @@
+const { buildLabel } = require("../utils/label");
+const { claimLabels } = require("../controllers/labels.controller");
+const { emitTopics } = require("../realtime");
 const { randomUUID } = require("node:crypto");
 const router = require("express").Router();
 const prisma = require("../config/prisma");
@@ -9,6 +12,8 @@ const { post } = require("../services/pettyCash.service");
 
 const staff = requireRole("ADMIN", "EMPLOYEE");
 const admin = requireRole("ADMIN");
+const warehouse = requireRole("ADMIN", "EMPLOYEE", "WAREHOUSE");
+const readyInvoice = { approvalStatus: "APPROVED", pendingFoxproEntry: false };
 const run = (handler) => async (req, res) => {
   try { await handler(req, res); }
   catch (err) {
@@ -68,7 +73,61 @@ router.put("/parcels/:id/response", staff, run(async (req, res) => {
   res.json({ status });
 }));
 
-router.post("/warehouse-exits", staff, run(async (req, res) => {
+router.get("/warehouse-carriers", warehouse, run(async (req, res) => {
+  const { officialCarrier } = require("../services/partyDirectory.service");
+  const rows = await prisma.baseCarrier.findMany({ where: officialCarrier, select: { name: true }, orderBy: { name: "asc" } });
+  res.json({ carriers: [...new Set(rows.map((row) => row.name))] });
+}));
+
+router.put("/warehouse-exits/:id/carrier", warehouse, run(async (req, res) => {
+  const id = Number(req.params.id);
+  const name = String(req.body?.carrier || "").trim();
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647 || !name) throw problem("گیرنده و باربری را انتخاب کنید.");
+  const { officialCarrier } = require("../services/partyDirectory.service");
+  const carrier = await prisma.baseCarrier.findFirst({ where: { ...officialCarrier, name }, select: { name: true } });
+  if (!carrier) throw problem("باربری در اطلاعات پایه پیدا نشد.");
+  const changed = await prisma.parcel.updateMany({
+    where: { id, warehouseExitAt: null, isSend: false, dispatchDate: null, invoice: readyInvoice,
+      AND: [
+        { OR: [{ warehouseExitDriver: null }, { warehouseExitDriver: "" }] },
+        { OR: [{ warehouseExitMode: null }, { warehouseExitMode: "" }] },
+        { OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { lte: 2 } }] },
+      ],
+    },
+    data: { carrierName: carrier.name },
+  });
+  if (!changed.count) throw problem("باربری فقط پیش از ثبت خروج قابل تغییر است.");
+  res.json({ carrierName: carrier.name });
+}));
+
+router.post("/warehouse-exits/:id/item-correction", warehouse, run(async (req, res) => {
+  const id = Number(req.params.id);
+  const description = String(req.body?.description || "").trim();
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647 || !description || description.length > 2000) throw problem("گیرنده و شرح اصلاح را مشخص کنید.");
+  const parcel = await prisma.parcel.findFirst({ where: { id, invoice: readyInvoice }, select: { invoiceId: true, receiverName: true, trackingCode: true } });
+  if (!parcel) return res.status(404).json({ error: "گیرنده پیدا نشد." });
+  const admins = await prisma.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
+  if (!admins.length) throw problem("مدیر فعالی برای دریافت درخواست پیدا نشد.");
+  await prisma.notification.createMany({ data: admins.map((admin) => ({
+    userId: admin.id, title: "درخواست اصلاح کالا از انبار",
+    body: `${req.user.name} · ${parcel.receiverName} · ${parcel.trackingCode}\n${description}`,
+    link: `/invoices/${parcel.invoiceId}`,
+  })) });
+  emitTopics(["notifications"]);
+  res.status(201).json({ ok: true });
+}));
+
+router.post("/warehouse-exit-labels", warehouse, run(async (req, res) => {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200 ||
+      ids.some((id) => !Number.isSafeInteger(id) || id < 1 || id > 2147483647)) throw problem("گیرنده‌های چاپ را مشخص کنید.");
+  const rows = await prisma.parcel.findMany({ where: { id: { in: [...new Set(ids)] }, invoice: readyInvoice }, include: { invoice: true } });
+  const { allowed, blocked } = await claimLabels(rows.map((row) => row.id), req.user);
+  const ok = new Set(allowed);
+  res.json({ labels: rows.filter((row) => ok.has(row.id)).map((row) => ({ id: row.id, ...buildLabel(row) })), blocked });
+}));
+
+router.post("/warehouse-exits", warehouse, run(async (req, res) => {
   const { mode, ids } = req.body || {};
   const driver = String(req.body?.driver || "").trim();
   if (!driver || driver.length > 191 || !["CARRIER", "DIRECT"].includes(mode) || !Array.isArray(ids) || !ids.length || ids.length > 200 ||

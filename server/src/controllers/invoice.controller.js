@@ -1,3 +1,4 @@
+const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
 const { normalizeRef } = require("../utils/refs");
 const prisma = require("../config/prisma");
 const { generateInvoiceNumber, peekNextInvoiceNumber } = require("../utils/invoiceNumber");
@@ -146,7 +147,7 @@ function invoiceSearch(search) {
   ] };
 }
 
-function invoiceWhereFromQuery(query, reqUser) {
+async function invoiceWhereFromQuery(query, reqUser) {
   const { search, receiptStatus, from, to, partnerCompanyId, stage, approvalStatus, paymentStatus } = query;
   const where = { AND: [] };
 
@@ -186,11 +187,13 @@ function invoiceWhereFromQuery(query, reqUser) {
 
   if (from || to) {
     const registeredAt = {};
-    if (from) registeredAt.gte = new Date(from);
-    if (to) registeredAt.lte = new Date(to);
+    if (from) registeredAt.gte = new Date(/^\d{4}-\d{2}-\d{2}$/.test(from) ? `${from}T00:00:00+03:30` : from);
+    if (to) registeredAt.lte = new Date(/^\d{4}-\d{2}-\d{2}$/.test(to) ? `${to}T23:59:59.999+03:30` : to);
     where.AND.push({ registeredAt });
   }
 
+  const parcelFilters = [...shipmentFilters({ ...query, search: "", from: "", to: "" }), ...await receiptRangeFilter(prisma, query)];
+  if (parcelFilters.length) where.AND.push({ parcels: { some: { AND: parcelFilters } } });
   return where.AND.length ? where : {};
 }
 
@@ -198,7 +201,7 @@ async function listInvoices(req, res) {
   const page = Math.max(Math.trunc(Number(req.query.page)) || 1, 1);
   const pageSize = Math.min(100, Math.max(Math.trunc(Number(req.query.pageSize)) || 20, 1));
   const compact = req.query.compact === "1";
-  const where = invoiceWhereFromQuery(req.query, req.user);
+  const where = await invoiceWhereFromQuery(req.query, req.user);
 
   const [items, total] = await Promise.all([
     prisma.invoice.findMany({
@@ -777,7 +780,7 @@ async function requestInvoicePayment(req, res) {
 // پرداخت‌نشده)، مجموع پرداخت‌شده و تعداد هرکدام. فقط فاکتورهای تایید‌شده
 // در نظر گرفته می‌شوند (همان چیزی که در جدول اصلی دیده می‌شود).
 async function getInvoiceSummary(req, res) {
-  const where = invoiceWhereFromQuery(req.query, req.user);
+  const where = await invoiceWhereFromQuery(req.query, req.user);
 
   const invoices = await prisma.invoice.findMany({
     where,

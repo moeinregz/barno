@@ -1,3 +1,4 @@
+import ShipmentFilters from "../components/ShipmentFilters";
 import RecipientReminder from "../components/RecipientReminder";
 import RecipientTickets from "../components/RecipientTickets";
 import { Link, useSearchParams } from "react-router-dom";
@@ -157,6 +158,7 @@ function RecipientTracking({ focusId }) {
           <select className="input w-auto" title="کرایه" value={f.payment} onChange={(e) => set("payment", e.target.value)}>
             <option value="">کرایه: همه</option><option value="PREPAID">پیش‌کرایه</option><option value="POSTPAID">پس‌کرایه</option>
           </select>
+          <ShipmentFilters value={f} onChange={set} transportOnly />
           <button type="submit" className="btn-primary h-8 px-3 text-xs"><Search size={13} /> جستجو</button>
           <button type="button" onClick={reset} className="btn-ghost h-8 border border-line-strong px-2 text-xs" title="پاک کردن فیلترها"><RotateCcw size={13} /></button>
           {isAdmin && (

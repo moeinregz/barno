@@ -1,3 +1,4 @@
+import ShipmentFilters from "../components/ShipmentFilters";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { PackageOpen, Search, Loader2, RefreshCw, Boxes, MapPin, Layers } from "lucide-react";
@@ -18,6 +19,8 @@ export default function WarehouseStock() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const request = useRef(null);
+  const [crmDraft, setCrmDraft] = useState({});
+  const [crmFilters, setCrmFilters] = useState({});
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [partner, setPartner] = useState("");
@@ -56,7 +59,7 @@ export default function WarehouseStock() {
     if (!opts?.silent) setLoading(true);
     try {
       const { data: d } = await api.get("/overview/warehouse-stock", {
-        signal: controller.signal, params: { search: q || undefined, partnerCompanyId: partner || undefined },
+        signal: controller.signal, params: { ...crmFilters, search: q || undefined, partnerCompanyId: partner || undefined },
       });
       if (!controller.signal.aborted) setData(d);
     } catch (error) {
@@ -64,7 +67,7 @@ export default function WarehouseStock() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [q, partner]);
+  }, [q, partner, crmFilters]);
   useEffect(() => { load(); return () => request.current?.abort(); }, [load]);
   useLiveRefresh(["parcels", "invoices"], () => load({ silent: true }));
 
@@ -137,6 +140,14 @@ export default function WarehouseStock() {
         <button type="button" onClick={() => load()} className="rounded-xl border border-line-strong p-2 text-navy hover:bg-accent-soft" title="به‌روزرسانی"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /></button>
       </div>
 
+      <details className="card mb-3 p-2">
+        <summary className="cursor-pointer text-sm font-bold text-navy">فیلترهای CRM</summary>
+        <form className="mt-2 space-y-2" onSubmit={(event) => { event.preventDefault(); setCrmFilters(crmDraft); setPage(1); }}>
+          <ShipmentFilters value={crmDraft} onChange={(key, value) => setCrmDraft((current) => ({ ...current, [key]: value }))} />
+          <button className="btn-primary" type="submit">اعمال فیلترها</button>
+          <button className="btn-ghost" type="button" onClick={() => { setCrmDraft({}); setCrmFilters({}); setPage(1); }}>پاک کردن فیلترها</button>
+        </form>
+      </details>
       {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
