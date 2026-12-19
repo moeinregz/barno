@@ -1,6 +1,8 @@
 import ShipmentFilters from "../components/ShipmentFilters";
 import RecipientReminder from "../components/RecipientReminder";
-import RecipientTickets from "../components/RecipientTickets";
+import { Link } from "react-router-dom";
+import { MessageSquare } from "lucide-react";
+import { useLiveRefresh } from "../hooks/useLiveRefresh";
 import MoneyInput from "../components/MoneyInput";
 import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { stepsOf } from "../utils/steps";
@@ -160,9 +162,9 @@ function ArrivalNoteFields({ detail, keys, onSaved }) {
   const [message, setMessage] = useState("");
   const [people, setPeople] = useState([]);
   useEffect(() => {
-    api.get("/crm/ambassadors").then(({ data }) => setPeople(data.rows))
+    api.get("/crm/ambassadors", { params: { parcelId: detail.id } }).then(({ data }) => setPeople(data.rows))
       .catch(() => setMessage("فهرست سفیران بارگذاری نشد."));
-  }, []);
+  }, [detail.id]);
   const changed = keys.some(([key]) => values[key] !== undefined && values[key] !== (detail[key] || ""));
   async function saveNotes() {
     setSaving(true); setMessage("");
@@ -170,7 +172,7 @@ function ArrivalNoteFields({ detail, keys, onSaved }) {
       const payload = Object.fromEntries(keys.map(([key]) => [key, values[key] ?? detail[key] ?? ""]));
       const { data } = await api.put(`/crm/parcels/${detail.id}/arrival-notes`, payload);
       onSaved(data);
-      api.get("/crm/ambassadors").then(({ data }) => setPeople(data.rows)).catch(() => {});
+      api.get("/crm/ambassadors", { params: { parcelId: detail.id } }).then(({ data }) => setPeople(data.rows)).catch(() => {});
       setValues({});
       setMessage("ثبت شد.");
     } catch (error) { setMessage(error.response?.data?.error || "ثبت انجام نشد."); }
@@ -189,7 +191,7 @@ function ArrivalNoteFields({ detail, keys, onSaved }) {
                   const person = people.find(p => p.id === Number(e.target.value));
                   if (person) setValues({ ambassador: person.name, ambassadorNote: person.notes || "" });
                 }}>
-                <option value="" disabled>انتخاب سفیر</option>
+                <option value="" disabled>{people.length ? "انتخاب سفیر" : "سفیری برای این شهر ثبت نشده"}</option>
                 {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </label>
@@ -260,13 +262,35 @@ export default function ArrivalStatus() {
   }, [openId, Boolean(details[openId])]);
   const rowDouble = (id) => { clearTimeout(clickTimer.current); setCallsFor(id); };
 
-  const ARR_COLS = [["#"], ["فرستنده", "sender"], ["فاکتور", "invoice"], ["گیرنده", "name"], ["شماره گیرنده", "phone"], ["شهر مقصد", "city"], ["باربری", "carrier"], ["رسید/بیجک", "receipt"], ["تاریخ ارسال", "send"], ["روز از ارسال", "days"], ["مقصد (رسید)", "arrived"], ["تحویل", "tahvil"], ["ایراد", "issue"], [""]];
+  const ARR_COLS = [["#"], ["فاکتور / فرستنده", "invoice"], ["گیرنده", "name"], ["شماره گیرنده", "phone"],
+    ["شهر مقصد گیرنده", "city"], ["مقصد باربری", "hub"], ["باربری", "carrier"], ["رسید/بیجک", "receipt"],
+    ["تاریخ ارسال", "send"], ["روز از ارسال", "days"], ["مرحله", "stage"], ["تاریخ موعود", "promised"],
+    ["پیگیری گیرنده"], ["ایراد", "issue"], [""]];
   const { sorted: rows, sort, onSort } = useSort(data.rows, {
-    sender: (r) => r.sender, invoice: (r) => r.invoiceNumber, name: (r) => r.receiverName, phone: (r) => r.phone, city: (r) => r.city, carrier: (r) => r.carrierName, receipt: (r) => r.bijakNumber || r.receiptNumber,
-    send: (r) => (r.isSend ? r.dispatchDate : null), days: (r) => (r.waiting ? r.daysSinceDispatch : null), arrived: (r) => (stepsOf(r).arrived ? r.arrivedDate || "0001-01-02" : null),
-    tahvil: (r) => (stepsOf(r).delivered ? r.actualDeliveryDate || "0001-01-02" : null), issue: (r) => (r.hasIssue ? 1 : 0),
+    invoice: r => r.invoiceNumber, name: r => r.receiverName, phone: r => r.phone, city: r => r.city,
+    hub: r => r.destinationHub, carrier: r => r.carrierName, receipt: r => r.bijakNumber || r.receiptNumber,
+    send: r => r.isSend ? r.dispatchDate : null, days: r => r.waiting ? r.daysSinceDispatch : null,
+    stage: r => r.stage, promised: r => r.promisedDeliveryDate, issue: r => Number(r.hasIssue),
   });
   const visibleRows = openId && !rows.some((row) => row.id === openId) && focusedRow.current?.id === openId ? [...rows, { ...focusedRow.current, ...details[openId] }] : rows;
+  const ids = visibleRows.map(r => r.id).join(",");
+  const [tickets, setTickets] = useState({});
+  const ticketRequest = useRef(null);
+  const refreshTickets = useCallback(async () => {
+    ticketRequest.current?.abort();
+    if (!ids) return;
+    const controller = new AbortController();
+    ticketRequest.current = controller;
+    try {
+      const { data } = await api.get("/tickets", { params: { summaryIds: ids }, signal: controller.signal });
+      if (!controller.signal.aborted) setTickets(data.summary || {});
+    } catch { if (!controller.signal.aborted) setTickets(null); }
+  }, [ids]);
+  useEffect(() => {
+    refreshTickets();
+    return () => ticketRequest.current?.abort();
+  }, [refreshTickets]);
+  useLiveRefresh(["tickets"], refreshTickets);
   const allOnPage = rows.length > 0 && rows.every((r) => sel.has(r.id));
   const toggleAll = () => setSel((s) => { const n = new Set(s); if (allOnPage) rows.forEach((r) => n.delete(r.id)); else rows.forEach((r) => n.add(r.id)); return n; });
   const toggleOne = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -301,9 +325,9 @@ export default function ArrivalStatus() {
   const pages = Math.max(Math.ceil(data.total / data.pageSize), 1);
   const sm = data.summary;
   const txt = (ph, key, w = "w-[92px]") => <input className={`input ${w}`} placeholder={ph} title={ph} value={f[key]} onChange={(e) => set(key, e.target.value)} />;
-  const th = "whitespace-nowrap px-3 py-3 text-right text-xs font-bold";
-  const td = "whitespace-nowrap px-3 py-2.5 align-middle";
-  const cols = 15;
+  const th = "whitespace-nowrap px-2 py-3 text-right text-xs font-bold";
+  const td = "whitespace-nowrap px-2 py-2.5 align-middle";
+  const cols = ARR_COLS.length + 1;
 
   return (
     <Layout wide>
@@ -397,14 +421,17 @@ export default function ArrivalStatus() {
                       <input type="checkbox" className="h-4 w-4 accent-teal" aria-label={`انتخاب ${r.receiverName}`} checked={sel.has(r.id)} onChange={() => toggleOne(r.id)} />
                     </td>
                     <td className={`${td} tabular-nums text-ink-soft`}>{(page - 1) * data.pageSize + i + 1}</td>
-                    <td className={`${td} max-w-[120px] truncate`} title={r.sender}>{r.sender}</td>
-                    <td className={td}><span dir="ltr" className="rounded-md border border-line bg-white px-2 py-1 font-bold tabular-nums text-navy">{r.invoiceNumber || "—"}</span></td>
+                    <td className={td}>
+                      <div dir="ltr" className="text-right font-bold tabular-nums text-navy">{r.invoiceNumber || "—"}</div>
+                      <div className="mt-1 max-w-[120px] truncate text-[11px] text-ink-soft" title={r.sender}>{r.sender || "—"}</div>
+                    </td>
                     <td className={td}>
                       <div className="max-w-[13rem] truncate font-extrabold text-navy" title={r.receiverName}>{r.receiverName}</div>
                       {r.isReturnLoad && <span className="mt-1 inline-block rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold text-gold-dark">برگشتی</span>}
                     </td>
                     <td className={`${td} tabular-nums`}><span dir="ltr">{r.phone || "—"}</span></td>
                     <td className={td}><span className="rounded-md bg-accent-soft px-2 py-1 font-semibold text-navy">{r.city || "—"}</span></td>
+                    <td className={td}>{r.destinationHub || "—"}</td>
                     <td className={`${td} max-w-[110px] truncate`} title={r.carrierName}>{r.carrierName}</td>
                     <td className={`${td} tabular-nums text-ink-soft`}><span dir="ltr">{r.bijakNumber || r.receiptNumber || "—"}</span></td>
                     <td className={td}>{r.isSend ? formatDate(r.dispatchDate) : "—"}</td>
@@ -416,13 +443,16 @@ export default function ArrivalStatus() {
                         </span>
                       ) : "—"}
                     </td>
-                    <td className={td} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                      <span className="inline-flex items-center gap-1">
-                        <input type="checkbox" className="h-3.5 w-3.5" checked={stepsOf(r).arrived} onChange={(e) => tickOne(r, e.target.checked)} />
-                        <span className="text-[10.5px] text-ink-soft">{stepsOf(r).arrived && r.arrivedDate ? formatDate(r.arrivedDate) : ""}</span>
-                      </span>
+                    <td className={td}><span className="rounded-full bg-navy px-2 py-1 text-[11px] font-bold text-white">{r.stageLabel}</span></td>
+                    <td className={td}>{r.promisedDeliveryDate ? formatDate(r.promisedDeliveryDate) : "—"}</td>
+                    <td className={td} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+                      <Link key={tickets?.[r.id]?.latest || 0} to={`/tickets?parcelId=${r.id}`}
+                        aria-label={`تیکت‌های ${r.receiverName}`}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-bold ${tickets?.[r.id]?.active ? "border-danger/30 bg-danger-soft text-danger" : "border-line bg-white text-navy"} ${tickets?.[r.id]?.latest ? "recipient-ticket-shake" : ""}`}>
+                        <MessageSquare size={13} /> {tickets?.[r.id]?.total ?? (tickets ? "…" : "—")}
+                        {tickets?.[r.id]?.active > 0 && <small>{tickets[r.id].active} فعال</small>}
+                      </Link>
                     </td>
-                    <td className={td}>{stepsOf(r).delivered ? <span className="whitespace-nowrap text-[10.5px] font-bold text-success">✔{r.actualDeliveryDate ? ` ${formatDate(r.actualDeliveryDate)}` : ""}</span> : <span className="text-ink-soft">—</span>}</td>
                     <td className={td}>{r.hasIssue ? <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10.5px] ${r.issueResolved ? "bg-success/10 text-success" : "bg-danger/10 text-danger"}`}><AlertTriangle size={10} />{r.issueResolved ? "برطرف" : "ایراد"}</span> : ""}</td>
                     <td className={td}>
                       <button type="button" aria-label={`جزئیات ${r.receiverName}`} aria-expanded={open} onClick={(event) => { event.stopPropagation(); rowClick(r); }}
@@ -441,16 +471,12 @@ export default function ArrivalStatus() {
                             {({ field, outOfCity, outOfCityField, notesField, unloadFeeField, total }) => <>
                             <Grid>
                               <Column wide>
-                                <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
-                                <Cell label="ارسال"><span className="font-normal">{stepsOf(r).sent ? `✔${r.dispatchDate ? ` ${formatDate(r.dispatchDate)}` : ""}` : ""}</span></Cell>
                                 <Cell label="رسیده به مقصد" tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
                                   <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
                                     <label className="inline-flex cursor-pointer items-center gap-1 font-bold text-navy"><input type="checkbox" className="h-3.5 w-3.5" checked={stepsOf(r).arrived} onChange={(e) => tickOne(r, e.target.checked)} /> {stepsOf(r).arrived ? "رسیده" : "رسیده؟"}</label>
                                     {stepsOf(r).arrived && <JalaliDateInput value={r.arrivedDate ? String(r.arrivedDate).slice(0, 10) : ""} onChange={(v) => v && tickOne(r, true, v)} />}
                                   </span>
                                 </Cell>
-                                <Cell label="تحویل به گیرنده"><span className="font-normal">{stepsOf(r).delivered ? `✔${r.actualDeliveryDate ? ` ${formatDate(r.actualDeliveryDate)}` : ""}` : ""}</span></Cell>
-                                <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={r.id} /></Cell>
                                 <Cell label="یادآوری"><RecipientReminder key={r.id} parcelId={r.id} /></Cell>
                               </Column>
                               <Column>
@@ -458,7 +484,6 @@ export default function ArrivalStatus() {
                                 <Cell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</Cell>
                                 <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
                                 <Cell label="آدرس گیرنده">{d.receiverAddress}</Cell>
-                                <Cell label="تاریخ موعود">{d.promisedDeliveryDate ? formatDate(d.promisedDeliveryDate) : null}</Cell>
                                 <Cell label="توضیحات موعود">{d.promisedDeliveryNote}</Cell>
                                 <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
                               </Column>
@@ -473,7 +498,6 @@ export default function ArrivalStatus() {
                                 {d.arrivalShowOutOfCity !== false && (outOfCity ? field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true }) : <Cell label="هزینه اضافه خارج از شهر" />)}
                                 {d.arrivalShowWaiting !== false && field("waitingCost", "هزینه معطلی", { editable: true })}
                                 {d.arrivalShowPickupTrip && field("unloadCarryToTrip", "رفت و برگشت نیسان")}
-                                {field("otherCosts", "سایر هزینه‌ها")}
                                 {notesField}
                                 <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
                               </Column>

@@ -84,6 +84,24 @@ async function listTickets(req, res) {
 
   const finalWhere = where.AND.length ? where : {};
 
+  if (req.query.summaryIds !== undefined) {
+    const ids = String(req.query.summaryIds).split(",").map(Number);
+    if (ids.length > 200 || ids.some(id => !Number.isSafeInteger(id) || id < 1 || id > 2147483647))
+      return res.status(400).json({ error: "فهرست گیرندگان معتبر نیست." });
+    const counts = await prisma.ticket.groupBy({
+      by: ["parcelId", "status"], where: { ...finalWhere, parcelId: { in: ids } },
+      _count: { _all: true }, _max: { id: true },
+    });
+    const summary = Object.fromEntries(ids.map(id => [id, { total: 0, active: 0, latest: null }]));
+    for (const row of counts) {
+      const item = summary[row.parcelId];
+      item.total += row._count._all;
+      if (["OPEN", "IN_PROGRESS"].includes(row.status)) item.active += row._count._all;
+      if (row.status === "OPEN") item.latest = row._max.id;
+    }
+    return res.json({ summary });
+  }
+
   const [items, total, activeCount] = await Promise.all([
     prisma.ticket.findMany({
       where: finalWhere,

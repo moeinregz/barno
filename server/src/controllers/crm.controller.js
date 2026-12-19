@@ -304,8 +304,18 @@ async function setArrivalExpense(req, res) {
 
 async function ambassadors(req, res) {
   try {
-    const rows = await prisma.basePerson.findMany({ where: { role: "سفیر" },
-      select: { id: true, name: true, notes: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
+    const id = Number(req.query.parcelId);
+    if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647)
+      return res.status(400).json({ error: "گیرنده معتبر نیست." });
+    const parcel = await prisma.parcel.findUnique({ where: { id }, select: { receiverCity: true } });
+    if (!parcel?.receiverCity?.trim()) return res.json({ rows: [] });
+    const history = await prisma.parcel.findMany({
+      where: { receiverCity: parcel.receiverCity, arrivalAmbassadorName: { not: null } },
+      select: { arrivalAmbassadorName: true }, distinct: ["arrivalAmbassadorName"],
+    });
+    const names = history.map(p => p.arrivalAmbassadorName.trim()).filter(Boolean);
+    const rows = names.length ? await prisma.basePerson.findMany({ where: { role: "سفیر", name: { in: names } },
+      select: { id: true, name: true, notes: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }) : [];
     res.json({ rows });
   } catch (error) { fail(res, error); }
 }
