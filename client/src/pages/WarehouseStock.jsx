@@ -1,3 +1,4 @@
+import WarehouseImport from "../components/WarehouseImport";
 import ShipmentFilters from "../components/ShipmentFilters";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -115,6 +116,7 @@ export default function WarehouseStock() {
         </div>
       </div>
 
+      <WarehouseImport onSaved={() => load({ silent: true })} />
       <div className="warehouse-filters card mb-3 flex flex-wrap items-center gap-2 p-2.5">
         <div className="relative min-w-0 flex-[1_1_16rem]">
           <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft" />

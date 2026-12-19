@@ -46,6 +46,10 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
   const locked = fromFoxpro && !(unlock && isAdmin);
   const [sendDate, setSendDate] = useState(() => toIso(p.dispatchDate) || todayIso());
   useEffect(() => { setSendDate(toIso(p.dispatchDate) || todayIso()); }, [p.dispatchDate]);
+  const [arrivalDate, setArrivalDate] = useState(() => toIso(p.arrivedDate));
+  useEffect(() => { setArrivalDate(toIso(p.arrivedDate)); }, [p.arrivedDate]);
+  const dispatchChanged = !p.isSend || sendDate !== toIso(p.dispatchDate);
+  const arrivalChanged = Boolean(arrivalDate) && (!p.arrivedAtDestination || arrivalDate !== toIso(p.arrivedDate));
   const changed = Object.keys(draft).filter((k) => draft[k] !== orig[k]);
   const dirty = (k) => (changed.includes(k) ? "ring-1 ring-gold" : "");
   const set = (k, v) => { setDraft((x) => ({ ...x, [k]: v })); setMsg(null); };
@@ -74,12 +78,21 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
   }
 
   async function confirmDispatch() {
-    if (!sendDate || locked || saving) return;
+    if (!sendDate || (dispatchChanged && locked) || saving) return;
+    if (arrivalDate && arrivalDate < sendDate) {
+      setMsg({ ok: false, text: "تاریخ رسیدن به مقصد نمی‌تواند قبل از تاریخ ارسال باشد." });
+      return;
+    }
     setSaving(true); setMsg(null);
     try {
-      await api.put(`/crm/parcels/${p.id}/flags`, { isSend: true, dispatchDate: sendDate, sendSms, allowFoxpro: unlock && isAdmin });
-      await onSaved?.({ dispatched: true });
-      setMsg({ ok: true, text: "تاریخ ارسال ثبت شد." });
+      await api.put(`/crm/parcels/${p.id}/flags`, {
+        ...(dispatchChanged ? { isSend: true, dispatchDate: sendDate } : {}),
+        ...(arrivalChanged ? { arrivedAtDestination: true, arrivedDate: arrivalDate } : {}),
+        sendSms,
+        allowFoxpro: unlock && isAdmin,
+      });
+      await onSaved?.({ dispatched: dispatchChanged });
+      setMsg({ ok: true, text: arrivalChanged ? "تاریخ رسیدن به مقصد ثبت شد." : "تاریخ ارسال ثبت شد." });
     } catch (error) {
       setMsg({ ok: false, text: error.response?.data?.error || "تاریخ ارسال ثبت نشد." });
     } finally { setSaving(false); }
@@ -94,10 +107,11 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
       const body = new FormData();
       body.append("file", file);
       const { data } = await api.post(`/overview/warehouse-stock/${p.id}/spreadsheet`, body);
-      const { dispatchDate, ...fields } = data.fields;
+      const { dispatchDate, arrivedDate, ...fields } = data.fields;
       if (dispatchDate) setSendDate(dispatchDate);
+      if (arrivedDate) setArrivalDate(arrivedDate);
       setDraft((current) => ({ ...current, ...fields }));
-      setMsg({ ok: true, text: "اطلاعات اکسل وارد فرم شد. پس از بررسی ذخیره کنید." });
+      setMsg({ ok: true, text: "اطلاعات اکسل وارد فرم شد. پس از بررسی، اطلاعات را ذخیره و تاریخ‌ها را تأیید کنید." });
     } catch (error) {
       setMsg({ ok: false, text: error.response?.data?.error || "اکسل بارگذاری نشد." });
     } finally { input.value = ""; setSaving(false); }
@@ -146,9 +160,18 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
                 <input type="checkbox" className="h-3.5 w-3.5 shrink-0" checked={draft.settleByUnloader} onChange={(e) => set("settleByUnloader", e.target.checked)} /> این مورد توسط تخلیه بار تسویه می‌شود
               </label>
             </div>
-            <div className="recipient-inline mt-1">
-              <button type="button" className="btn-primary h-7 px-2 text-xs" disabled={saving || locked || !sendDate || (p.isSend && sendDate === toIso(p.dispatchDate))} onClick={confirmDispatch}>تأیید ارسال</button>
+            <div className="mt-1 grid min-w-0 grid-cols-[auto_auto_1fr_1fr] items-center gap-1 text-[10px]">
+              <button type="button" className="rounded bg-navy px-1 text-white leading-6 disabled:opacity-50"
+                disabled={saving || (dispatchChanged && locked) || !sendDate || !(dispatchChanged || arrivalChanged)}
+                onClick={confirmDispatch}>{arrivalChanged ? "تأیید تاریخ‌ها" : "تأیید ارسال"}</button>
               <label className="inline-flex items-center gap-1"><input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} /> پیامک</label>
+              <label className="cursor-pointer rounded border border-line bg-white text-center leading-6">
+                بارگذاری اکسل
+                <input type="file" accept=".xlsx" className="sr-only" aria-label="بارگذاری اکسل انبار" disabled={saving} onChange={fillFromExcel} />
+              </label>
+              <button type="button" className="rounded border border-danger/30 text-danger leading-6" disabled={saving || p.hasIssue} onClick={markAsProblem}>
+                {p.hasIssue ? "ثبت شد" : "مشکل‌دار"}
+              </button>
             </div>
             {fromFoxpro && (
               <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-normal text-amber-800">
@@ -157,6 +180,9 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
               </span>
             )}
           </Cell>
+          {arrivalChanged && <Cell label="تاریخ رسیدن به مقصد">
+            <JalaliDateInput value={arrivalDate} onChange={setArrivalDate} disabled={saving} />
+          </Cell>}
         </Column>
         <Column>
           {cost("carrierFreightCost", "کرایه قراردادی باربری", false, p.carrierFreightCost)}
@@ -194,13 +220,6 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
       </div>
 
       <div className="recipient-actions">
-        <label className="btn-ghost cursor-pointer border border-line">
-          بارگذاری اکسل
-          <input type="file" accept=".xlsx" className="sr-only" aria-label="بارگذاری اکسل انبار" disabled={saving} onChange={fillFromExcel} />
-        </label>
-        <button type="button" className="btn-ghost border border-danger/30 text-danger" disabled={saving || p.hasIssue} onClick={markAsProblem}>
-          {p.hasIssue ? "مشکل‌دار ثبت شده" : "مشکل‌دار"}
-        </button>
         <button type="submit" disabled={!changed.length || saving} className="btn-primary h-8 px-4 text-xs disabled:opacity-40">
           {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} ذخیره{changed.length ? ` (${changed.length})` : ""}
         </button>

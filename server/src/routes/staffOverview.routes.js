@@ -7,7 +7,7 @@ const { previewWarehouseSpreadsheet } = require("../controllers/warehouseSpreads
 const workbook = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 + 1 } }).single("file");
 
 router.use(verifyToken, requireRole("ADMIN", "EMPLOYEE"));
-router.post("/warehouse-stock/:id/spreadsheet", (req, res, next) => {
+router.post(["/warehouse-stock/spreadsheet", "/warehouse-stock/:id/spreadsheet"], (req, res, next) => {
   workbook(req, res, (error) => {
     if (error) return res.status(400).json({ error: "بارگذاری اکسل انجام نشد. سقف حجم فایل ۵ مگابایت است." });
     return previewWarehouseSpreadsheet(req, res, next);
