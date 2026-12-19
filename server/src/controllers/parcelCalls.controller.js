@@ -23,7 +23,7 @@ async function overview(parcelId) {
     },
   });
   if (!parcel) return null;
-  const [accounts, posted, extraPayment] = await Promise.all([
+  const [extraPayment, accounts, posted] = await Promise.all([
     payments.balance(prisma, parcelId),
     accountChoices(prisma, parcel, ["CARRIER", "UNLOADER"]),
     prisma.baseLedgerEntry.findMany({ where: { entryType: "DAMAGE", receiptNo: reference(parcel.id) }, select: { kind: true, partyKey: true } }),
