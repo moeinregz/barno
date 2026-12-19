@@ -12,11 +12,6 @@ export default function BijakLabel({ invoice, parcel, item, index, total, blocke
   const senderName = invoice.senderName || invoice.companyName;
   return (
     <div className={`max-w-2xl mx-auto card p-8 mb-6 print:shadow-none print:border print:border-navy print:mb-0 label-page text-sm ${blocked ? "opacity-50 print:hidden" : ""}`}>
-      {parcel.labelPrintedAt && (
-        <p className={`mb-3 rounded-lg px-2 py-1 text-xs font-bold print:hidden ${blocked ? "bg-danger/10 text-danger" : "bg-gold-soft text-navy"}`}>
-          {blocked ? "برچسب این گیرنده قبلاً چاپ شده و دیگر قابل چاپ نیست." : `قبلاً ${parcel.labelPrintCount || 1} بار چاپ شده (فقط ادمین می‌تواند دوباره چاپ کند).`}
-        </p>
-      )}
       <div className="flex items-start justify-between border-b border-line pb-4 mb-5 gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-navy/20 text-navy shrink-0">

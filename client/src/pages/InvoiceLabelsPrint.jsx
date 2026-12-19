@@ -61,10 +61,11 @@ export default function InvoiceLabelsPrint() {
           <Printer size={16} /> چاپ برچسب‌ها ({printable.length})
         </button>
       </div>
-      <div className="max-w-2xl mx-auto mb-4 rounded-xl border border-line bg-white px-3 py-2 text-xs text-ink-soft print:hidden">
-        برچسب هر گیرنده فقط یک‌بار قابل چاپ است{isAdmin ? " (شما ادمین هستید و می‌توانید دوباره چاپ کنید)" : ""}.
-        {msg && <b className="mr-2 text-danger">{msg}</b>}
-      </div>
+      {(msg || printable.length < labels.length) && (
+        <p role="status" className="max-w-2xl mx-auto mb-4 text-sm text-danger print:hidden">
+          {msg || "برچسب‌های کم‌رنگ قبلاً چاپ شده‌اند و دوباره چاپ نمی‌شوند."}
+        </p>
+      )}
 
       {labels.length === 0 && (
         <p className="max-w-2xl mx-auto text-ink-soft text-sm">این فاکتور هیچ گیرنده/قلمی برای چاپ ندارد.</p>
