@@ -1,3 +1,4 @@
+import ReturnType, { returnError } from "./ReturnType";
 import { usePettyCashPicker } from "./PettyCashPicker";
 import { useState, useRef, useEffect, useCallback } from "react";
 import MoneyInput from "./MoneyInput";
@@ -172,6 +173,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (returnError(form)) { setError(returnError(form)); return; }
     setSaving(true);
     setError("");
     try {
@@ -375,15 +377,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
               )}
             </div>
             <div className="sm:col-span-2 flex flex-wrap gap-6 rounded-xl border border-line bg-cream/50 p-3">
-              <label className="flex items-center gap-2 cursor-pointer" title="بار برگشتی ۵ مرحله دارد؛ مرحله‌ی ۲ آن «بار تحویل گرفته شد» است">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-brand"
-                  checked={Boolean(form.isReturnLoad)}
-                  onChange={(e) => set("isReturnLoad", e.target.checked)}
-                />
-                <span className="text-sm text-navy font-bold">بار برگشتی (۵ مرحله)</span>
-              </label>
+              <ReturnType parcel={form} onChange={patch => setForm(f => ({...f,...patch}))} />
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"

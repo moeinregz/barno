@@ -1,3 +1,4 @@
+import { Schedule, Settlement } from "../components/Settlement";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import MoneyInput from "../components/MoneyInput";
 import { Link, useSearchParams } from "react-router-dom";
@@ -283,7 +284,7 @@ export default function FinancialFund() {
             </span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm table-modern">
+            <Schedule kind="customers"><table className="w-full text-sm table-modern">
               <thead>
                 <tr>
                   <th className="text-right px-4 py-3">شرکت</th>
@@ -291,7 +292,7 @@ export default function FinancialFund() {
                   <th className="text-right px-4 py-3">مجموع مصرف‌شده</th>
                   <th className="text-right px-4 py-3">مانده‌ی صندوق</th>
                   <th className="text-right px-4 py-3">بدهی جاری</th>
-                  <th className="text-right px-4 py-3"></th>
+                  <th>موعد تسویه</th><th className="text-right px-4 py-3"></th>
                 </tr>
               </thead>
               <tbody>
@@ -305,6 +306,7 @@ export default function FinancialFund() {
                       {formatMoney(debtTotal)}
                       {unpaidInvoiceCount > 0 && <span className="text-ink-soft font-normal"> ({unpaidInvoiceCount} فاکتور)</span>}
                     </td>
+                    <Settlement id={partner.id} name={partner.name}/>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <button onClick={() => openCompany(partner.id)} className="btn-primary !py-1.5 !px-3 text-xs">
                         <ListChecks size={14} /> واریزی و تراکنش‌ها
@@ -314,13 +316,13 @@ export default function FinancialFund() {
                 ))}
                 {!companiesLoading && pagedCompanies.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-ink-soft">
+                    <td colSpan={7} className="px-4 py-8 text-center text-ink-soft">
                       {companySearch ? "شرکتی با این نام پیدا نشد." : "هنوز شرکتی ثبت نشده است."}
                     </td>
                   </tr>
                 )}
               </tbody>
-            </table>
+            </table></Schedule>
           </div>
           {companiesLoading && <p className="text-ink-soft text-sm px-5 py-4">در حال بارگذاری...</p>}
 

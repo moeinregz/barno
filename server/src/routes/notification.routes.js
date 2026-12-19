@@ -6,7 +6,7 @@ const {
   markAllNotificationsRead,
 } = require("../controllers/notification.controller");
 
-router.use(verifyToken, requireRole("ADMIN", "EMPLOYEE", "COMPANY"));
+router.use(verifyToken, requireRole("ADMIN", "EMPLOYEE", "COMPANY", "WAREHOUSE"));
 
 router.get("/", listMyNotifications);
 router.patch("/:id/read", markNotificationRead);

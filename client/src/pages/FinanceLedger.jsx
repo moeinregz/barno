@@ -1,3 +1,4 @@
+import { Schedule, Settlement } from "../components/Settlement";
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
@@ -256,14 +257,14 @@ function FinanceFunds({ kind: curKind }) {
       <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
         <div className="min-w-0 overflow-hidden rounded-xl2 border border-line bg-white shadow-card">
           <div className="overflow-x-auto">
-            <table className="table-modern w-full text-sm">
+            <Schedule kind={curKind}><table className="table-modern w-full text-sm">
               <thead>
                 <tr>
                   {cfg.cols.map(([k, label]) => <th key={k}>{label}</th>)}
                   <th>{cfg.accrualLabel}</th>
                   <th>{cfg.settledLabel}</th>
                   <th>{cfg.debtLabel}</th>
-                  <th>{cfg.claimLabel}</th><th>صندوق</th>
+                  <th>{cfg.claimLabel}</th><th>موعد تسویه</th><th>صندوق</th>
                 </tr>
               </thead>
               <tbody>
@@ -276,6 +277,7 @@ function FinanceFunds({ kind: curKind }) {
                     <td><Money value={r.settled} /></td>
                     <td><Money value={r.debt} tone="text-danger" /></td>
                     <td><Money value={r.claim} tone="text-success" /></td>
+                    <Settlement id={r.key} name={r.name}/>
                     <td><button type="button" className="btn-ghost whitespace-nowrap text-xs" onClick={() => setModalRow(r)}>مشاهده صندوق</button></td>
                   </tr>
                 ))}
@@ -283,7 +285,7 @@ function FinanceFunds({ kind: curKind }) {
               {rows.length > 0 && (
                 <tfoot>
                   <tr className="bg-navy text-white">
-                    <td colSpan={cfg.cols.length} className="px-4 py-3 text-sm font-extrabold">سر جمع ({rows.length} ردیف)</td>
+                    <td colSpan={cfg.cols.length+1} className="px-4 py-3 text-sm font-extrabold">سر جمع ({rows.length} ردیف)</td>
                     <td className="px-4 py-3 font-black tabular-nums" dir="ltr">{fmt(totals.accrual)}</td>
                     <td className="px-4 py-3 font-black tabular-nums" dir="ltr">{fmt(totals.settled)}</td>
                     <td className="px-4 py-3 font-black tabular-nums" dir="ltr">{fmt(totals.debt)}</td>
@@ -291,7 +293,7 @@ function FinanceFunds({ kind: curKind }) {
                   </tr>
                 </tfoot>
               )}
-            </table>
+            </table></Schedule>
           </div>
           {!loading && rows.length === 0 && (
             <div className="flex flex-col items-center gap-2 py-14 text-ink-soft">

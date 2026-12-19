@@ -1,3 +1,4 @@
+import { returnLabel } from "../components/ReturnType";
 import ShipmentFilters from "../components/ShipmentFilters";
 import RecipientReminder from "../components/RecipientReminder";
 import { Link } from "react-router-dom";
@@ -417,7 +418,7 @@ export default function ArrivalStatus() {
                     </td>
                     <td className={td}>
                       <div className="max-w-[13rem] truncate font-extrabold text-navy" title={r.receiverName}>{r.receiverName}</div>
-                      {r.isReturnLoad && <span className="mt-1 inline-block rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold text-gold-dark">برگشتی</span>}
+                      {r.isReturnLoad && <span className="mt-1 inline-block rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold text-gold-dark">{returnLabel(r)}</span>}
                     </td>
                     <td className={`${td} tabular-nums`}><span dir="ltr">{r.phone || "—"}</span></td>
                     <td className={td}><span className="rounded-md bg-accent-soft px-2 py-1 font-semibold text-navy">{r.city || "—"}</span></td>

@@ -1,3 +1,4 @@
+import { returnLabel } from "../components/ReturnType";
 import ShipmentFilters from "../components/ShipmentFilters";
 import RecipientReminder from "../components/RecipientReminder";
 import RecipientTickets from "../components/RecipientTickets";
@@ -190,7 +191,7 @@ function RecipientTracking({ focusId }) {
                     <td className={`${td} max-w-[120px] truncate`} title={r.sender}>{r.sender}</td>
                     <td className={td} dir="ltr">{r.invoiceNumber}</td>
                     <td className={td} dir="ltr">{r.trackingCode}</td>
-                    <td className={`${td} max-w-[150px] truncate font-semibold`} title={r.receiverName}>{r.receiverName}{r.isReturnLoad ? " (برگشتی)" : ""}</td>
+                    <td className={`${td} max-w-[150px] truncate font-semibold`} title={r.receiverName}>{r.receiverName}{r.isReturnLoad ? " · " + returnLabel(r) : ""}</td>
                     <td className={`${td} max-w-[220px] whitespace-normal`}>
                       <div className="font-semibold">{r.city}</div>
                     </td>

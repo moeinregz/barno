@@ -123,6 +123,7 @@ router.post("/warehouse-exit-labels", warehouse, run(async (req, res) => {
   if (!Array.isArray(ids) || !ids.length || ids.length > 200 ||
       ids.some((id) => !Number.isSafeInteger(id) || id < 1 || id > 2147483647)) throw problem("گیرنده‌های چاپ را مشخص کنید.");
   const rows = await prisma.parcel.findMany({ where: { id: { in: [...new Set(ids)] }, invoice: readyInvoice }, include: { invoice: true } });
+  if (rows.some(p => !exitReports.canPrintPending(p))) throw problem("برای چاپ، کرایه هر قلم را در گزارش خروج ثبت کنید.");
   const { allowed, blocked } = await claimLabels(rows.map((row) => row.id), req.user);
   const ok = new Set(allowed);
   res.json({ labels: rows.filter((row) => ok.has(row.id)).map((row) => ({ id: row.id, payerLabels: usesPayerLabels(row.invoice.partnerCompanyId), ...buildLabel(row) })), blocked });
@@ -159,6 +160,34 @@ router.post("/warehouse-exits", warehouse, run(async (req, res) => {
     }
   }, { timeout: 30000 });
   res.json({ count: parcelIds.length });
+}));
+
+const exitReports = require("../services/exitReports");
+router.get("/exit-reports/:id", warehouse, run(async (req,res) => {
+  const rows = await exitReports.group(prisma, Number(req.params.id));
+  const defaults = await exitReports.defaults(prisma, rows);
+  res.json({ rows:rows.map(p => ({id:p.id,...defaults[p.id],...exitReports.unpack(p)})) });
+}));
+router.put("/exit-reports/:id", warehouse, run(async (req,res) => {
+  const print = req.body.print === true;
+  const result = await prisma.$transaction(async db => {
+    const rows = await exitReports.group(db, Number(req.params.id));
+    if (rows.some(p => p.invoice.approvalStatus !== "APPROVED" || p.invoice.pendingFoxproEntry))
+      throw problem("وضعیت تأیید فاکتور را بررسی کنید.");
+    const updates = exitReports.prepare(rows,req.body,print);
+    for (const u of updates) await db.parcel.update({where:{id:u.id},data:u.data});
+    return { rows:updates.map(u => ({id:u.id,...u.report})), receipts:print ? rows.map(exitReports.receipt) : [] };
+  }, { isolationLevel:"Serializable", timeout:30000 });
+  emitTopics(["parcels","invoices"]);
+  res.json(result);
+}));
+router.delete("/exit-reports/:id", admin, run(async (req,res) => {
+  await prisma.$transaction(async db => {
+    const rows = await exitReports.group(db, Number(req.params.id));
+    await db.parcel.updateMany({where:{id:{in:rows.map(p=>p.id)}},data:{exitReportHidden:true}});
+  }, {isolationLevel:"Serializable"});
+  emitTopics(["parcels"]);
+  res.json({ok:true});
 }));
 
 router.get("/petty-cash", staff, run(async (req, res) => {

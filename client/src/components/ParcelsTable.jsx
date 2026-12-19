@@ -1,3 +1,4 @@
+import { returnLabel } from "../components/ReturnType";
 import { useState } from "react";
 import api from "../api/axios";
 import { Link } from "react-router-dom";
@@ -88,7 +89,7 @@ export default function ParcelsTable({
                   <td className="px-2 py-2.5">
                     <p className="font-semibold text-navy">{p.receiverName}</p>
                     {p.isReturnLoad && (
-                      <span className="badge bg-accent-soft text-navy text-[10px] mb-0.5" title="بار برگشتی - ۵ مرحله">بار برگشتی</span>
+                      <span className="badge bg-accent-soft text-navy text-[10px] mb-0.5" title={p.returnDetail || "۵ مرحله"}>{returnLabel(p)}{p.returnDetail ? " · " + p.returnDetail : ""}</span>
                     )}
                     <p className="text-[11px] text-ink-soft">{p.receiverPhone || "—"}</p>
                     <p className="tracking-code text-[11px] text-ink-soft">{p.trackingCode}</p>

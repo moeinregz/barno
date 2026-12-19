@@ -1,3 +1,4 @@
+import ExitReport from "../components/ExitReport";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Printer, ArrowRight, Save, ChevronRight, ChevronLeft, Wand2 } from "lucide-react";
@@ -11,6 +12,13 @@ import { useSort, SortTh } from "../components/SortHeader";
 
 const PAGE_SIZE_OPTIONS = [50, 100, 200];
 
+function checkFares(event, rows) {
+  const missing = rows.find(p => !p.canPrintExit);
+  if (!missing) return true;
+  event.preventDefault();
+  alert("کرایه هر قلم برای رهگیری " + missing.trackingCode + " مشخص نیست. پس از ثبت خروج، کرایه را در گزارش وارد کنید.");
+  return false;
+}
 const labelsUrl = (ids) => `/warehouse-exit/print-labels?ids=${ids.join(",")}`;
 const itemSummary = (p) => (Array.isArray(p.items) ? p.items.map((item) => item.title).filter(Boolean).join("، ") : "") || p.content || "—";
 
@@ -210,12 +218,12 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
           <h1 className="text-2xl font-extrabold text-navy">رسید خروج از انبار</h1>
         </div>
         {!showRegistered && items.length > 0 && <Link className="btn-ghost"
-          to={labelsUrl(selectedIds.length ? selectedIds : items.map((item) => item.id))} target="_blank" rel="noopener">
+          onClick={e => checkFares(e,selectedIds.length ? items.filter(p=>selectedIds.includes(p.id)) : items)} to={labelsUrl(selectedIds.length ? selectedIds : items.map((item) => item.id))} target="_blank" rel="noopener">
           {selectedIds.length ? "چاپ بیجک انتخاب‌شده‌ها" : "چاپ بیجک‌های این صفحه"}
         </Link>}
-        <button onClick={() => window.print()} className="btn-primary">
+        {!showRegistered && <button onClick={e => checkFares(e,items) && window.print()} className="btn-primary">
           <Printer size={16} /> چاپ رسید
-        </button>
+        </button>}
       </div>
 
       <nav className="mb-3 flex gap-2 print:hidden" aria-label="بخش‌های رسید خروج">
@@ -281,7 +289,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
 
         {loading ? (
           <p className="text-ink-soft text-sm">در حال بارگذاری...</p>
-        ) : showRegistered ? <ExitReceiptGroups receipts={receipts} onCorrection={(row) => setCorrection({ id: row.id, name: row.receiver, description: "" })} /> : (
+        ) : showRegistered ? <ExitReceiptGroups admin={user?.role === "ADMIN"} reload={() => load({silent:true})} receipts={receipts} onCorrection={(row) => setCorrection({ id: row.id, name: row.receiver, description: "" })} /> : (
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="border-b-2 border-navy text-right">
@@ -328,7 +336,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
                     <td className="py-2 px-2 whitespace-nowrap">{showRegistered ? [p.warehouseExitMode === "DIRECT" ? "مستقیم به مقصد" : p.warehouseExitMode === "CARRIER" ? "ارسال به باربری" : "خروج ثبت‌شده", p.warehouseExitAt && formatDate(p.warehouseExitAt)].filter(Boolean).join(" · ") : "در انبار"}</td>
                     <td className="py-2 px-2 print:hidden whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <button type="button" className="btn-ghost" onClick={() => setCorrection({ id: p.id, name: p.receiverName, description: "" })}>درخواست اصلاح کالا</button>
-                      <Link className="btn-ghost" to={labelsUrl([p.id])} target="_blank" rel="noopener">چاپ بیجک</Link>
+                      <Link className="btn-ghost" onClick={e=>checkFares(e,[p])} to={labelsUrl([p.id])} target="_blank" rel="noopener">چاپ بیجک</Link>
                     </td>
                   </tr>,
                 ];
@@ -379,33 +387,9 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
   );
 }
 
-const exitTime = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran" });
-function ExitReceiptGroups({ receipts, onCorrection }) {
+function ExitReceiptGroups({ receipts, onCorrection, admin, reload }) {
   if (!receipts.length) return <p className="py-6 text-center text-sm text-ink-soft">رسید ثبت‌شده‌ای با این فیلتر پیدا نشد.</p>;
-  return <div className="space-y-2">
-    {receipts.map((receipt) => (
-      <details key={receipt.id} className="rounded-lg border border-line-strong">
-        <summary className="cursor-pointer rounded-lg bg-accent-soft px-3 py-2 text-sm text-navy">
-          <span className="ms-2 inline-flex flex-wrap gap-x-4 gap-y-1">
-            <strong>{receipt.driver || "راننده ثبت نشده"}</strong>
-            <span>{receipt.mode === "DIRECT" ? "مستقیم به مقصد" : receipt.mode === "CARRIER" ? "انتقال به باربری" : "مسیر ثبت نشده"}</span>
-            {receipt.date && <span>{formatDate(receipt.date)} · {exitTime.format(new Date(receipt.date))}</span>}
-            <span>{receipt.items.length.toLocaleString("fa-IR")} گیرنده</span>
-          </span>
-        </summary>
-        <div className="overflow-x-auto">
-          <table className="table-modern w-full text-sm">
-            <thead><tr>{["گیرنده", "کالا", "رهگیری", "فرستنده", "مقصد", "باربری"].map((title) => <th key={title}>{title}</th>)}
-              <th className="print:hidden"><Link className="btn-ghost" to={labelsUrl(receipt.items.map((row) => row.id))} target="_blank" rel="noopener">چاپ همهٔ بیجک‌ها</Link></th>
-            </tr></thead>
-            <tbody>{receipt.items.map((row) => <tr key={row.id}><td>{row.receiver}</td><td>{row.content || "—"}</td><td>{row.tracking}</td><td>{row.sender}</td><td>{row.city}</td><td>{row.carrier}</td>
-              <td className="print:hidden"><button className="btn-ghost" type="button" onClick={() => onCorrection(row)}>درخواست اصلاح کالا</button>
-                <Link className="btn-ghost" to={labelsUrl([row.id])} target="_blank" rel="noopener">چاپ بیجک</Link>
-              </td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-      </details>
-    ))}
-  </div>;
+  return <div className="space-y-2">{receipts.map(receipt =>
+    <ExitReport key={receipt.id} {...{receipt,onCorrection,admin,reload}} />
+  )}</div>;
 }

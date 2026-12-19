@@ -1,3 +1,4 @@
+import { returnLabel } from "../components/ReturnType";
 import WarehouseImport from "../components/WarehouseImport";
 import ShipmentFilters from "../components/ShipmentFilters";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -177,10 +178,10 @@ export default function WarehouseStock() {
                   ) : (
                     <td className={td}>{itemsText(p)}</td>
                   )}
-                  <td className={td}>{p.receiverName}{p.isReturnLoad && <span className="ms-1 rounded bg-gold-soft px-1 text-[10px] font-bold text-gold-dark">برگشتی</span>}</td>
+                  <td className={td}>{p.receiverName}{p.isReturnLoad && <span className="ms-1 rounded bg-gold-soft px-1 text-[10px] font-bold text-gold-dark">{returnLabel(p)}</span>}</td>
                   <td className={td}>{p.receiverCity || "—"}</td>
                   <td className={td}>{p.destinationHub || "—"}</td>
-                  <td className={td}>{p.carrierName || "—"}</td>
+                  <td className={td}>{p.carrierName || "—"}{p.warehouseExitMode === "DIRECT" && p.carrierName !== "دربستی" && <div className="text-xs font-bold text-teal">دربستی</div>}</td>
                   <td className={td}><Link to={`/invoices/${p.invoiceId}`} onClick={(e) => e.stopPropagation()} className="font-bold text-teal hover:underline" dir="ltr">{p.invoiceNumber}</Link><span className="block text-ink-soft">{p.senderName || p.companyName}</span></td>
                   <td className={td}><bdi className="block whitespace-nowrap">حواله {p.havaleNumber || "—"}</bdi><bdi className="block whitespace-nowrap text-ink-soft">رهگیری {p.trackingCode || "—"}</bdi></td>
                   <td className={`${td} tabular-nums`}>{formatDate(p.since)}</td>

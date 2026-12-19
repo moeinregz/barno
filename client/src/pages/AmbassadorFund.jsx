@@ -1,3 +1,4 @@
+import { Schedule, Settlement } from "../components/Settlement";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
@@ -51,9 +52,9 @@ export default function AmbassadorFund() {
       <span className="rounded-lg bg-teal-soft px-3 py-2 text-navy">خالص پرداخت از تنخواه · {money(funded)} ریال</span>
     </div>
     <div className="card overflow-x-auto">
-      <table className="w-full text-right text-sm">
+      <Schedule kind="ambassadors"><table className="w-full text-right text-sm">
         <thead className="bg-navy text-white"><tr>
-          {["سفیر", "گیرنده و مقصد", "فاکتور", "رهگیری", "کالا", "هزینه سفیر (ریال)", "گردش تنخواه (ریال)"].map(t => <th className="p-3" key={t}>{t}</th>)}
+          {["سفیر", "گیرنده و مقصد", "فاکتور", "رهگیری", "کالا", "هزینه سفیر (ریال)", "گردش تنخواه (ریال)", "موعد تسویه"].map(t => <th className="p-3" key={t}>{t}</th>)}
         </tr></thead>
         <tbody>{visible.slice((page-1)*50, page*50).map(r => <tr key={r.id} className="border-b border-line hover:bg-accent-soft">
           <td className="max-w-xs break-words p-3 font-bold">{r.name || "نامشخص"}
@@ -67,8 +68,9 @@ export default function AmbassadorFund() {
           <td className="p-3 text-xs leading-6">{r.payments.length ? r.payments.map((p,i) =>
             <div key={i} className={p.amount < 0 ? "text-danger" : ""}>{formatDate(p.date)} · {p.account} · {p.amount < 0 ? "برگشت" : "پرداخت"} {money(Math.abs(p.amount))}</div>
           ) : "بدون تراکنش تنخواه"}</td>
+          <Settlement id={r.id} name={r.name || r.receiver}/>
         </tr>)}</tbody>
-      </table>
+      </table></Schedule>
       {(status || !visible.length) && <p role="status" className="p-6 text-center">{status || "هزینه‌ای پیدا نشد."}</p>}
     </div>
     {pages > 1 && <div className="mt-3 flex items-center gap-2">

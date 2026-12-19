@@ -38,6 +38,7 @@ const { realtimeChangeMiddleware } = require("./realtime");
 const { hideExpectedCodeFromStaff } = require("./utils/sanitize");
 
 const app = express();
+app.set("json replacer", (key,value) => ["exitReportHidden","exitReportData"].includes(key) ? undefined : value);
 
 const allowedOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173")
   .split(",")
@@ -65,6 +66,7 @@ app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/invoices", invoiceRoutes);
+app.use("/api/tasks", require("./routes/teamTasks.routes"));
 app.use("/api/operations", require("./routes/operations.routes"));
 app.use("/api/crm", crmRoutes); // صفحه‌ی CRM / ERM
 app.use("/api/arrivals", arrivalsRoutes); // وضعیت رسیدن محموله به مقصد

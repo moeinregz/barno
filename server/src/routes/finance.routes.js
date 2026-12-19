@@ -4,6 +4,31 @@ const c = require("../controllers/finance.controller");
 
 // طلب و بدهی مشتریان/باربری‌ها/تخلیه بارها - فقط ادمین
 router.use(verifyToken, requireRole("ADMIN"));
+const settlement = require("../config/prisma").fundSettlement;
+router.use("/settlements/:kind", (req,res,next) => {
+  if (!["customers","carriers","unloadings","receivers","ambassadors"].includes(req.params.kind))
+    return res.status(400).json({error:"صندوق نامعتبر است."});
+  next();
+});
+router.get("/settlements/:kind", async (req,res) => {
+  res.json({ rows: await settlement.findMany({ where: {kind:req.params.kind}, select:{partyKey:true, scheduledAt:true} }) });
+});
+router.put("/settlements/:kind", async (req,res) => {
+  const { partyKey, value } = req.body;
+  const kind = req.params.kind;
+  if (typeof partyKey !== "string" || !partyKey.trim() || partyKey.length > 120)
+    return res.status(400).json({error:"حساب نامعتبر است."});
+  if (value === null) await settlement.deleteMany({where:{kind,partyKey}});
+  else {
+    const scheduledAt = new Date(value + ":00+03:30");
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) || !Number.isFinite(+scheduledAt) ||
+        new Date(+scheduledAt + 210*60000).toISOString().slice(0,16) !== value)
+      return res.status(400).json({error:"تاریخ یا ساعت نامعتبر است."});
+    const fields = { scheduledAt, updatedBy:req.user.id };
+    await settlement.upsert({where:{kind_partyKey:{kind,partyKey}}, create:{kind,partyKey,...fields}, update:fields});
+  }
+  res.json({ok:true});
+});
 router.get("/ambassadors/fund", async (req, res, next) => {
   try {
     const rows = await require("../services/ambassadorFund").list(require("../config/prisma"));

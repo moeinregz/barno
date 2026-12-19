@@ -1,3 +1,4 @@
+import { Schedule, Settlement } from "../components/Settlement";
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
@@ -38,9 +39,9 @@ export default function ReceiverFund() {
     <input className="input mb-3 w-full max-w-lg" aria-label="جستجوی تراکنش" placeholder="نام گیرنده، تلفن، رهگیری، فاکتور یا کالا"
       value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
     <div className="card overflow-x-auto">
-      <table className="w-full text-right text-sm">
+      <Schedule kind="receivers"><table className="w-full text-right text-sm">
         <thead className="bg-navy text-white"><tr>
-          {["تاریخ", "گیرنده", "فاکتور", "رهگیری", "کالا", "متن اشکال", "شرح", "مبلغ (ریال)"].map(t => <th className="p-3" key={t}>{t}</th>)}
+          {["تاریخ", "گیرنده", "فاکتور", "رهگیری", "کالا", "متن اشکال", "شرح", "مبلغ (ریال)", "موعد تسویه"].map(t => <th className="p-3" key={t}>{t}</th>)}
         </tr></thead>
         <tbody>{filtered.slice((page-1)*50, page*50).map(r => <tr key={r.id} className="border-b border-line hover:bg-accent-soft">
           <td className="p-3" dir="ltr">{formatIsoDate(r.entryDate)}</td>
@@ -51,8 +52,9 @@ export default function ReceiverFund() {
           <td className="max-w-xs break-words p-3">{r.issues || "—"}</td>
           <td className="p-3">{r.note}</td>
           <td dir="ltr" className={`p-3 text-right font-bold ${r.amount < 0 ? "text-danger" : "text-success"}`}>{money(r.amount)}</td>
+          <Settlement id={r.partyKey} name={r.partyName}/>
         </tr>)}</tbody>
-      </table>
+      </table></Schedule>
       {(status || !filtered.length) && <p role="status" className="p-6 text-center">{status || "تراکنشی پیدا نشد."}</p>}
     </div>
     {pages > 1 && <div className="mt-3 flex items-center gap-2">

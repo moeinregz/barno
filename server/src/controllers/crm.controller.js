@@ -42,7 +42,7 @@ const rowOf = (p) => ({
   id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, sender: p.invoice?.senderName || "",
   orderDate: p.invoice?.registeredAt || null, trackingCode: p.trackingCode, receiptNumber: p.receiptNumber || "",
   receiverName: p.receiverName, city: p.receiverCity || "", phone: p.receiverPhone || p.receiverTel || "",
-  paymentMethod: p.paymentMethod, isReturnLoad: p.isReturnLoad, promisedDeliveryDate: p.promisedDeliveryDate,
+  paymentMethod: p.paymentMethod, isReturnLoad: p.isReturnLoad, returnKind: p.returnKind, returnDetail: p.returnDetail, promisedDeliveryDate: p.promisedDeliveryDate,
   isSend: p.isSend, dispatchDate: p.dispatchDate, arrivedAtDestination: p.arrivedAtDestination, arrivedDate: p.arrivedDate,
   isTahvil: p.isTahvil, actualDeliveryDate: p.actualDeliveryDate, receivedFromReceiver: p.receivedFromReceiver,
   stage: p.stage, stageLabel: stageLabel(p.stage, p.isReturnLoad), fromFoxpro: p.foxproRowId != null, hasIssue: p.hasIssue, crmResponse: p.crmResponse,

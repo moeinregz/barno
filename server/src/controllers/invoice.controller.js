@@ -1,3 +1,4 @@
+const { returnFields } = require("../utils/returnType");
 const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
 const { normalizeRef } = require("../utils/refs");
 const prisma = require("../config/prisma");
@@ -108,7 +109,7 @@ const invoicePriceFields = {
 
 const dashboardParcelFields = {
   ...invoicePriceFields, id: true, trackingCode: true, goodsQuantity: true, items: true, currency: true,
-  stage: true, isReturnLoad: true, hasIssue: true, actualDeliveryDate: true, promisedDeliveryDate: true,
+  stage: true, isReturnLoad: true, returnKind: true, returnDetail: true, hasIssue: true, actualDeliveryDate: true, promisedDeliveryDate: true,
 };
 
 const escapeLike = (value) => value.replace(/[\\%_]/g, "\\$&");
@@ -430,7 +431,7 @@ async function updateInvoice(req, res) {
 // فقط فیلدهای غیرمالی؛ هزینه‌ها از بخش «مالی» ثبت می‌شوند.
 const ENTRY_PARCEL_FIELDS = [
   "receiverName", "receiverPhone", "receiverTel", "receiverCity", "receiverAddress", "destinationHub", "customerCode",
-  "paymentMethod", "deliveryMethod", "insuranceType", "isReturnLoad", "receivedFromReceiver", "outOfCity", "promisedDeliveryDate", "promisedDeliveryNote",
+  "paymentMethod", "deliveryMethod", "insuranceType", "isReturnLoad", "returnKind", "returnDetail", "receivedFromReceiver", "outOfCity", "promisedDeliveryDate", "promisedDeliveryNote",
   "items", "content", "goodsQuantity", "goodsValue", "carrierName", "bijakNumber", "vehicleType", "vehiclePlate", "checkinTime", "checkoutTime", "notes", "carrierReceiptUrl",
   // هزینه‌ها (فقط ادمین؛ برای کارمند در pick حذف می‌شود)
   "freightCost", "extraFreightCost", "discount", "vatCost", "insuranceCost", "outOfCityExtraFreightCost", "loadingCost", "declaredCityCost",
@@ -1018,6 +1019,7 @@ function normalizeParcelFields(p) {
     if (p.agreedCityCost === undefined) data.agreedCityCost = null;
   }
 
+  Object.assign(data, returnFields(p));
   return data;
 }
 

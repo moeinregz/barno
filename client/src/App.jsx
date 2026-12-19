@@ -1,3 +1,4 @@
+import TeamTasks from "./pages/TeamTasks";
 import AmbassadorFund from "./pages/AmbassadorFund";
 import ReceiverFund from "./pages/ReceiverFund";
 import PettyCash from "./pages/PettyCash";
@@ -199,6 +200,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/tasks" element={<ProtectedRoute roles={["ADMIN", "EMPLOYEE", "WAREHOUSE"]}><TeamTasks /></ProtectedRoute>} />
       <Route path="/warehouse-exit/print-labels" element={<ProtectedRoute roles={["ADMIN", "EMPLOYEE", "WAREHOUSE"]}><WarehouseBijakPrint /></ProtectedRoute>} />
       <Route
         path="/warehouse-exit"

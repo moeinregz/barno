@@ -1,3 +1,4 @@
+const { returnFields } = require("../utils/returnType");
 const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
 const pettyCash = require("../services/pettyCash.service");
 const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
@@ -153,6 +154,7 @@ async function updateParcel(req, res) {
     if (field === "items") value = stringifyItems(value);
     data[field] = value;
   }
+  Object.assign(data, returnFields(body));
   // همان باگ «صفر/مقدار واقعی با پیش‌کرایه پاک می‌شد» که در
   // normalizeParcelFields (invoice.controller.js) رفع شد، اینجا هم بود:
   // هر ویرایش روی یک مرسوله‌ی پیش‌کرایه (even ویرایشی که ربطی به هزینه‌ها
@@ -436,7 +438,7 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
       OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { lte: 2 } }],
     });
   } else if (req.user.role !== "COMPANY" && exitFilter === "registered") {
-    where.AND.push(warehouseExitRecorded);
+    where.AND.push(warehouseExitRecorded, {exitReportHidden:false});
   }
   if (search) {
     where.AND.push({
@@ -503,7 +505,7 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
     const groupFilter = ({ id, warehouseExitBatch, warehouseExitAt, warehouseExitDriver, warehouseExitMode }) =>
       id ? { id } : warehouseExitBatch ? { warehouseExitBatch } : { warehouseExitBatch: null, warehouseExitAt, warehouseExitDriver, warehouseExitMode };
     const rows = visible.length ? await prisma.parcel.findMany({
-      where: { OR: visible.map(groupFilter) }, orderBy: { id: "asc" },
+      where: { exitReportHidden:false, OR: visible.map(groupFilter) }, orderBy: { id: "asc" },
       include: { invoice: { select: { invoiceNumber: true, senderName: true } } },
     }) : [];
     const keyOf = (item) => item.warehouseExitBatch || (item.warehouseExitAt
@@ -534,15 +536,17 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
     prisma.parcel.count({ where: finalWhere }),
   ]);
 
+  const { canPrintPending } = require("../services/exitReports");
   res.json({
     items: parcels.map((p) => req.user.role === "WAREHOUSE" ? {
+      canPrintExit: canPrintPending(p),
       id: p.id, receiverName: p.receiverName, receiverCity: p.receiverCity, receiverAddress: p.receiverAddress,
       trackingCode: p.trackingCode, carrierName: p.carrierName, destinationHub: p.destinationHub,
       warehouseExitAt: p.warehouseExitAt, warehouseExitDriver: p.warehouseExitDriver, warehouseExitMode: p.warehouseExitMode,
       createdAt: p.createdAt, content: p.content,
       items: (parseItems(p.items) || []).map(({title, quantity}) => ({ title, quantity })),
       invoice: { senderName: p.invoice.senderName, registeredAt: p.invoice.registeredAt },
-    } : decorateParcel(p)),
+    } : exitFilter === "pending" ? {...decorateParcel(p), canPrintExit:canPrintPending(p)} : decorateParcel(p)),
     total,
     page,
     pageSize,

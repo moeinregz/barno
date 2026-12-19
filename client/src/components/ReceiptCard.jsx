@@ -14,7 +14,7 @@ import { paymentMethodLabel, deliveryMethodLabel } from "../constants";
 // @param {object} parcel - مرسوله با فیلدهای مالی/محتوا (پارس‌شده) - باید
 //   invoice.companyName / invoice.senderName / invoice.invoiceNumber را هم
 //   یا مستقیم روی خودش یا زیر parcel.invoice داشته باشد.
-export default function ReceiptCard({ parcel, invoice }) {
+export default function ReceiptCard({ parcel, invoice, noPrice = false }) {
   const inv = invoice || parcel.invoice || {};
   const freight = parcel.agreedFreightCost ?? parcel.freightCost ?? 0;
   const extraFreight = parcel.extraFreightCost ?? 0;
@@ -95,14 +95,14 @@ export default function ReceiptCard({ parcel, invoice }) {
             <th className="w-[7%] border-l-2 border-ink px-1 py-1.5">ردیف</th>
             <th className="border-l-2 border-ink px-2 py-1.5 text-right">نوع کالا به اظهار فرستنده</th>
             <th className="w-[9%] border-l-2 border-ink px-1 py-1.5">تعداد</th>
-            <th className="w-[17%] border-l-2 border-ink px-2 py-1.5">قیمت واحد</th>
-            <th className="w-[17%] px-2 py-1.5">کل</th>
+            {!noPrice && <><th className="w-[17%] border-l-2 border-ink px-2 py-1.5">قیمت واحد</th>
+            <th className="w-[17%] px-2 py-1.5">کل</th></>}
           </tr>
         </thead>
         <tbody>
           {items.length === 0 && (
             <tr>
-              <td colSpan={5} className="px-3 py-3 text-center text-ink-soft">قلمی ثبت نشده است</td>
+              <td colSpan={noPrice ? 3 : 5} className="px-3 py-3 text-center text-ink-soft">قلمی ثبت نشده است</td>
             </tr>
           )}
           {items.map((it, i) => {
@@ -116,12 +116,12 @@ export default function ReceiptCard({ parcel, invoice }) {
                 <td className="border-l-2 border-ink px-1 py-2 text-center">{i + 1}</td>
                 <td className="border-l-2 border-ink px-2 py-2 font-bold">{it.title || "—"}</td>
                 <td className="border-l-2 border-ink px-1 py-2 text-center">{it.quantity ?? "—"}</td>
-                <td className="border-l-2 border-ink px-2 py-2 whitespace-nowrap">
+                {!noPrice && <><td className="border-l-2 border-ink px-2 py-2 whitespace-nowrap">
                   {unitPrice != null ? formatMoney(unitPrice, parcel.currency) : "—"}
                 </td>
                 <td className="px-2 py-2 whitespace-nowrap">
                   {lineTotal != null ? formatMoney(lineTotal, parcel.currency) : "—"}
-                </td>
+                </td></>}
               </tr>
             );
           })}
@@ -158,7 +158,7 @@ export default function ReceiptCard({ parcel, invoice }) {
         </div>
 
         <div className="w-[42%] shrink-0">
-          <FinRow label="ارزش کل کالا" value={formatMoney(parcel.goodsValue, parcel.currency)} />
+          {!noPrice && <><FinRow label="ارزش کل کالا" value={formatMoney(parcel.goodsValue, parcel.currency)} />
           <FinRow label="کرایه" value={formatMoney(freight, parcel.currency)} />
           <FinRow label="اضافه کرایه" value={formatMoney(extraFreight, parcel.currency)} />
           <FinRow label="کرایه بارگیری" value={formatMoney(loading, parcel.currency)} />
@@ -169,7 +169,7 @@ export default function ReceiptCard({ parcel, invoice }) {
           <div className="flex items-center justify-between px-3 py-2 border-t-2 border-ink font-extrabold">
             <span>ریال</span>
             <span>جمع کل : {formatMoney(total, parcel.currency)}</span>
-          </div>
+          </div></>}
         </div>
       </div>
 

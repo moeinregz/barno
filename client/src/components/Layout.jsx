@@ -255,6 +255,7 @@ export default function Layout({ children, wide }) {
     {
       key: "support", label: "ارتباطات و پشتیبانی", icon: MessageSquare,
       items: [
+        { to: "/tasks", icon: ClipboardList, label: "تسک‌ها", show: isStaff || user?.role === "WAREHOUSE" },
         { to: "/notifications", icon: Bell, label: "یادآوری‌ها", badge: unreadNotifCount },
         { to: "/tickets", icon: Ticket, label: ticketLabel },
         { to: "/call-reports", icon: Phone, label: "گزارشات تماس", show: isAdmin },

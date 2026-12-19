@@ -349,6 +349,8 @@ model Parcel {
   crmResponse        String? @db.VarChar(20)
   warehouseExitAt    DateTime?
   warehouseExitBatch String? @db.VarChar(36)
+  exitReportHidden Boolean @default(false)
+  exitReportData String? @db.LongText
   ambassadorCost     Float?
   warehouseExitDriver String?
   warehouseExitMode   String? @db.VarChar(12)
@@ -463,6 +465,8 @@ model Parcel {
   // بار برگشتی: ستونی در فاکس‌پرو که ۲ = برگشتی، ۱ = عادی. مرسوله‌ی برگشتی ۵ مرحله دارد (نگاه کنید به utils/stages.js)،
   // نه ۴ مرحله‌ی عادی. مرحله‌ی ۲ برگشتی ها («بار تحویل گرفته شد») با خودِ همین فلگ فعال می‌شود.
   isReturnLoad     Boolean @default(false)
+  returnKind String? @db.VarChar(24)
+  returnDetail String? @db.VarChar(191)
   pakshomaSentKey  String? @db.VarChar(100)
   pakshomaSentAt   DateTime?
   pakshomaError    String? @db.Text
@@ -964,4 +968,53 @@ model PettyCashEntry {
   createdAt DateTime @default(now())
   @@index([source])
   @@index([accountId, id])
+}
+
+model TaskMember {
+  userId Int
+  team String @db.VarChar(24)
+  @@id([userId, team])
+  @@index([team])
+}
+
+model TeamTask {
+  id Int @id @default(autoincrement())
+  title String
+  description String @db.Text
+  trackingCode String?
+  senderId Int
+  senderName String
+  fromTeam String @db.VarChar(24)
+  toTeam String @db.VarChar(24)
+  assigneeId Int?
+  assigneeName String?
+  status String @default("OPEN") @db.VarChar(16)
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  events TaskEvent[]
+  @@index([senderId, status])
+  @@index([toTeam, status])
+}
+
+model TaskEvent {
+  id Int @id @default(autoincrement())
+  taskId Int
+  task TeamTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId Int
+  authorName String
+  action String @db.VarChar(16)
+  text String @db.Text
+  createdAt DateTime @default(now())
+  @@index([taskId, id])
+}
+
+model FundSettlement {
+  kind String @db.VarChar(24)
+  partyKey String @db.VarChar(120)
+  scheduledAt DateTime
+  updatedBy Int
+  updatedAt DateTime @updatedAt
+  @@id([kind, partyKey])
+  @@index([scheduledAt])
 }

@@ -1,3 +1,4 @@
+import ReturnType, { returnLabel, returnError } from "../components/ReturnType";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -58,7 +59,7 @@ const fromServerParcel = (x) => {
     customerCode: str(x.customerCode), receiverName: str(x.receiverName), receiverPhone: str(x.receiverPhone), receiverTel: str(x.receiverTel),
     receiverCity: str(x.receiverCity), receiverAddress: str(x.receiverAddress), destinationHub: str(x.destinationHub),
     paymentMethod: x.paymentMethod || "PREPAID", deliveryMethod: x.deliveryMethod || "AT_TERMINAL", insuranceType: x.insuranceType || "NORMAL",
-    isReturnLoad: Boolean(x.isReturnLoad), receivedFromReceiver: Boolean(x.receivedFromReceiver), outOfCity: Boolean(x.outOfCity),
+    isReturnLoad: Boolean(x.isReturnLoad), returnKind: x.returnKind, returnDetail: x.returnDetail, receivedFromReceiver: Boolean(x.receivedFromReceiver), outOfCity: Boolean(x.outOfCity),
     promisedDeliveryDate: x.promisedDeliveryDate ? String(x.promisedDeliveryDate).slice(0, 10) : "", notes: str(x.notes), carrierReceiptUrl: x.carrierReceiptUrl || null, _savedNotes: str(x.notes).trim(),
     goodsValue: x.goodsValue != null && num(x.goodsValue) !== sum ? str(x.goodsValue) : "", items,
     carrierName: str(x.carrierName), bijakNumber: str(x.bijakNumber), vehicleType: str(x.vehicleType), vehiclePlate: str(x.vehiclePlate), checkinTime: str(x.checkinTime), checkoutTime: str(x.checkoutTime),
@@ -211,7 +212,7 @@ export default function InvoiceEntry() {
   const addReturnLoad = (i) => {
     setParcels((l) => {
       const p = l[i];
-      const copy = { ...p, _k: newKey(), id: undefined, isReturnLoad: true, items: p.items.map((it) => ({ ...it })) };
+      const copy = { ...p, _k: newKey(), id: undefined, isReturnLoad: true, returnKind: "", returnDetail: "", receivedFromReceiver: false, carrierReceiptUrl: null, bijakNumber: "", items: p.items.map(it => ({ ...it, trackingNo: "", receiptNumber: "" })) };
       return [...l.slice(0, i + 1), copy, ...l.slice(i + 1)];
     });
     setSel(i + 1);
@@ -277,7 +278,7 @@ export default function InvoiceEntry() {
         receiverName: x.receiverName.trim(), receiverPhone: out(x.receiverPhone), receiverTel: out(x.receiverTel), receiverCity: out(x.receiverCity),
         receiverAddress: out(x.receiverAddress), destinationHub: out(x.destinationHub),
         paymentMethod: x.paymentMethod, deliveryMethod: x.deliveryMethod, insuranceType: x.insuranceType,
-        isReturnLoad: x.isReturnLoad, receivedFromReceiver: x.receivedFromReceiver, outOfCity: x.outOfCity,
+        isReturnLoad: x.isReturnLoad, returnKind: x.returnKind || null, returnDetail: x.returnDetail || null, receivedFromReceiver: x.receivedFromReceiver, outOfCity: x.outOfCity,
         promisedDeliveryDate: out(x.promisedDeliveryDate),
         carrierReceiptUrl: receiptMode === "shared" ? sharedReceipt || x.carrierReceiptUrl : x.carrierReceiptUrl,
         ...(!x.id || x.notes.trim() !== (x._savedNotes ?? "") ? { notes: x.notes.trim() || null, promisedDeliveryNote: x.notes.trim() || null } : {}),
@@ -298,6 +299,8 @@ export default function InvoiceEntry() {
     if (receiptUploading) return;
     setError("");
     if (!partnerCompanyId) { setError("شرکت (طرف قرارداد) را انتخاب کنید تا فاکتور برای همان شرکت هم قابل مشاهده باشد."); return; }
+    const invalid = parcels.findIndex(x => returnError(x));
+    if (invalid >= 0) { setSel(invalid); setError(returnError(parcels[invalid])); return; }
     const bad = parcels.findIndex((x) => !x.receiverName.trim());
     if (bad !== -1) { setSel(bad); setError(`نام گیرنده‌ی ${bad + 1} را وارد کنید.`); return; }
     const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
@@ -438,7 +441,7 @@ export default function InvoiceEntry() {
                 className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${k === i ? "border-navy bg-navy text-white" : "border-line-strong bg-white text-navy hover:bg-accent-soft"}`}>
                 <span className={`flex h-4 w-4 items-center justify-center rounded text-[10px] ${k === i ? "bg-white/20" : "bg-accent-soft"}`}>{k + 1}</span>
                 <span className="max-w-[110px] truncate">{x.receiverName || "گیرنده‌ی جدید"}</span>
-                {x.isReturnLoad && <span className={`rounded px-1 text-[10px] ${k === i ? "bg-gold text-navy" : "bg-gold-soft text-gold-dark"}`}>برگشتی</span>}
+                {x.isReturnLoad && <span className={`rounded px-1 text-[10px] ${k === i ? "bg-gold text-navy" : "bg-gold-soft text-gold-dark"}`}>{returnLabel(x)}</span>}
               </button>
             ))}
           </div>
@@ -468,12 +471,7 @@ export default function InvoiceEntry() {
         <div className="grid min-h-0 flex-1 gap-2 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
           <div className="card min-h-0 overflow-y-auto p-3">
             <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 xl:grid-cols-3">
-              {p.isReturnLoad && (
-                <div className="col-span-full flex items-center gap-2 rounded-lg border border-gold bg-gold-soft px-2.5 py-1.5 text-xs font-bold text-gold-dark">
-                  <Undo2 size={14} /> این گیرنده «بار برگشتی» است
-                  <button type="button" onClick={() => setP(i, { isReturnLoad: false })} className="ms-auto inline-flex items-center gap-0.5 rounded-md border border-gold bg-white px-1.5 py-0.5 text-[11px]" title="برداشتن نشان بار برگشتی"><X size={11} /> برداشتن</button>
-                </div>
-              )}
+              <ReturnType parcel={p} onChange={patch => setP(i, patch)} />
               <Field label="موبایل گیرنده" hint="اگر قبلاً ثبت شده باشد، نام خودکار می‌آید."><input className="input" dir="ltr" inputMode="tel" value={p.receiverPhone} onChange={(e) => onReceiverPhone(i, digitsOnly(e.target.value))} /></Field>
               <Field label="نام گیرنده *"><input className="input" value={p.receiverName} onChange={upd(i, "receiverName")} /></Field>
               <Field label="کد مشتری"><input className="input" dir="ltr" value={p.customerCode} onChange={upd(i, "customerCode")} /></Field>
