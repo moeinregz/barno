@@ -1,3 +1,4 @@
+import ShipmentFilters from "../components/ShipmentFilters";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search, Download, PlusCircle, ChevronRight, ChevronLeft, AlertTriangle, Wallet, CheckCircle2, Receipt, TrendingUp, Users, FileText } from "lucide-react";
@@ -49,6 +50,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [crmDraft, setCrmDraft] = useState({});
+  const [crmFilters, setCrmFilters] = useState({});
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   useEffect(() => {
@@ -95,7 +98,7 @@ export default function Dashboard() {
     setError("");
     try {
       const { data } = await api.get("/invoices", {
-        params: { search: appliedSearch || undefined, receiptStatus: receiptStatus || undefined, page, pageSize, compact: "1" },
+        params: { ...crmFilters, search: appliedSearch || undefined, receiptStatus: receiptStatus || undefined, page, pageSize, compact: "1" },
         signal: request.signal,
       });
       if (request.signal.aborted) return;
@@ -107,7 +110,7 @@ export default function Dashboard() {
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
-  }, [appliedSearch, receiptStatus, page, pageSize]);
+  }, [appliedSearch, receiptStatus, page, pageSize, crmFilters]);
 
   const loadSummary = useCallback(async () => {
     if (isEmployee) return;
@@ -116,14 +119,14 @@ export default function Dashboard() {
     summaryRequest.current = request;
     try {
       const { data } = await api.get("/invoices/summary", {
-        params: { search: appliedSearch || undefined, receiptStatus: receiptStatus || undefined },
+        params: { ...crmFilters, search: appliedSearch || undefined, receiptStatus: receiptStatus || undefined },
         signal: request.signal,
       });
       if (!request.signal.aborted) setSummary(data);
     } catch (err) {
       // اطلاعات خلاصه صرفاً جنبه‌ی نمایشی دارد؛ خطا در دریافتش نباید جدول اصلی را مختل کند.
     }
-  }, [appliedSearch, receiptStatus, isEmployee]);
+  }, [appliedSearch, receiptStatus, isEmployee, crmFilters]);
 
   useEffect(() => {
     if (viewMode === "invoices") load();
@@ -148,10 +151,10 @@ export default function Dashboard() {
       const { data } = await api.get("/parcels", {
         signal: request.signal,
         params: {
-          search: appliedSearch || undefined, page: receiverPage, pageSize: 15,
-          returnLoad: returnOnly ? "true" : undefined,
-          havale: havaleFilter.trim() || undefined,
-          paymentMethod: paymentFilter || undefined,
+          ...crmFilters, search: appliedSearch || undefined, page: receiverPage, pageSize: 15,
+          returnLoad: returnOnly ? "true" : crmFilters.returnLoad,
+          havale: havaleFilter.trim() || crmFilters.havale,
+          paymentMethod: paymentFilter || crmFilters.payment,
           deliveryMethod: deliveryFilter || undefined,
         },
       });
@@ -164,7 +167,7 @@ export default function Dashboard() {
     } finally {
       if (!request.signal.aborted) setReceiverLoading(false);
     }
-  }, [appliedSearch, receiverPage, returnOnly, havaleFilter, paymentFilter, deliveryFilter]);
+  }, [appliedSearch, receiverPage, returnOnly, havaleFilter, paymentFilter, deliveryFilter, crmFilters]);
 
   useEffect(() => {
     if (viewMode === "receivers") loadReceivers();
@@ -209,7 +212,7 @@ export default function Dashboard() {
     try {
       const res = await api.get("/invoices/export", {
         params: {
-          search: search || undefined,
+          ...crmFilters, search: search || undefined,
           receiptStatus: receiptStatus || undefined,
           columns: columnKeys.join(","),
           ids: !exportAll && selectedIds.size ? Array.from(selectedIds).join(",") : undefined,
@@ -442,7 +445,15 @@ export default function Dashboard() {
             <option value="ISSUED">صادر شده</option>
           </select>
         )}
-        {viewMode === "receivers" && (
+        <details className="w-full rounded-lg border border-line p-2">
+        <summary className="cursor-pointer text-sm font-bold text-navy">فیلترهای CRM</summary>
+        <form className="mt-2 space-y-2" onSubmit={(event) => { event.preventDefault(); setCrmFilters(crmDraft); setPage(1); setReceiverPage(1); }}>
+          <ShipmentFilters value={crmDraft} onChange={(key, value) => setCrmDraft((current) => ({ ...current, [key]: value }))} />
+          <button className="btn-primary" type="submit">اعمال فیلترها</button>
+          <button className="btn-ghost" type="button" onClick={() => { setCrmDraft({}); setCrmFilters({}); setPage(1); setReceiverPage(1); }}>پاک کردن فیلترها</button>
+        </form>
+      </details>
+      {viewMode === "receivers" && (
           <>
             <input
               className="input w-auto min-w-[150px]"

@@ -93,7 +93,7 @@ function listExportColumns(req, res) {
 }
 
 async function exportInvoicesExcel(req, res) {
-  const where = invoiceWhereFromQuery(req.query, req.user);
+  const where = await invoiceWhereFromQuery(req.query, req.user);
   const invoices = await prisma.invoice.findMany({
     where,
     orderBy: { registeredAt: "desc" },

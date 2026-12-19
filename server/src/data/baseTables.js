@@ -82,6 +82,9 @@ const TABLES = {
     icon: "Users", model: "baseCustomer", title: "مشتریان", orderBy: [{ code: "asc" }],
     list: ["code", "name"], search: ["code", "name", "mobile", "phone", "nationalId"],
     fields: [
+      f("arrivalShowOutOfCity", "نمایش خارج شهر در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),
+      f("arrivalShowWaiting", "نمایش معطلی در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),
+      f("arrivalShowPickupTrip", "نمایش رفت و برگشت نیسان در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),
       f("code", "کد مشتری", "text", { required: true, unique: true , group: "مشخصات" }),
       f("name", "نام", "text", { required: true , group: "مشخصات" }),
       f("economicCode", "ش اقتصادی", undefined, { group: "مشخصات" }),
@@ -122,6 +125,7 @@ const TABLES = {
     list: ["province", "city", "personId", "address"], search: ["province", "city", "address"],
     filters: [{ key: "province", label: "جستجو بر اساس استان" }],
     fields: [
+      f("acceptsReturns", "برگشتی دارد", "bool", { group: "تخلیه بار" }),
       f("province", "استان", "text", { readOnly: true, group: "مشخصات انبار" }),
       f("city", "شهرستان", "text", { readOnly: true, group: "مشخصات انبار" }),
       f("personId", "شخص مرتبط", "int", { personRef: true, group: "مشخصات انبار" }),
@@ -132,10 +136,12 @@ const TABLES = {
     ],
   },
   unloadings: {
-    icon: "Warehouse", model: "baseUnloading", hidden: true, title: "تخلیه بارها", orderBy: [{ id: "asc" }],
+    icon: "Warehouse", model: "baseUnloading", title: "مسیرهای تخلیه بار", orderBy: [{ id: "asc" }],
     list: ["originCarrier", "destCity", "unloadName", "personId", "address", "phone"],
     search: ["originCarrier", "destCity", "unloadName", "unloadCarrierName", "phone"],
     fields: [
+      f("defaultForCity", "تخلیه بار پیش‌فرض این شهر", "bool", { group: "اطلاعات اصلی" }),
+      f("acceptsReturns", "برگشتی دارد", "bool", { group: "تخلیه بار" }),
       f("destCity", "شهر مقصد", "text", { required: true, cityRef: true, group: "اطلاعات اصلی" }),
       f("personId", "شخص مرتبط", "int", { personRef: true, group: "مشخصات" }),
       f("address", "آدرس / نشانی تخلیه بار", "longtext", { group: "اطلاعات اصلی" }),

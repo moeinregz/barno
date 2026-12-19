@@ -25,6 +25,7 @@ import InvoiceLabelsPrint from "./pages/InvoiceLabelsPrint";
 import InvoicePrint from "./pages/InvoicePrint";
 import InvoiceReceiptsPrint from "./pages/InvoiceReceiptsPrint";
 import InvoiceDocPrint from "./pages/InvoiceDocPrint";
+import WarehouseBijakPrint from "./pages/WarehouseBijakPrint";
 import WarehouseExit from "./pages/WarehouseExit";
 import PendingApprovals from "./pages/PendingApprovals";
 import PendingFoxproEntries from "./pages/PendingFoxproEntries";
@@ -86,7 +87,7 @@ export default function App() {
         path="/dashboard"
         element={
           <ProtectedRoute>
-            <Dashboard />
+            {user?.role === "WAREHOUSE" ? <Navigate to="/warehouse-exit" replace /> : <Dashboard />}
           </ProtectedRoute>
         }
       />
@@ -196,10 +197,11 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/warehouse-exit/print-labels" element={<ProtectedRoute roles={["ADMIN", "EMPLOYEE", "WAREHOUSE"]}><WarehouseBijakPrint /></ProtectedRoute>} />
       <Route
         path="/warehouse-exit"
         element={
-          <ProtectedRoute roles={["ADMIN", "EMPLOYEE"]}>
+          <ProtectedRoute roles={["ADMIN", "EMPLOYEE", "WAREHOUSE"]}>
             <WarehouseExit />
           </ProtectedRoute>
         }

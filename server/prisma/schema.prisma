@@ -222,6 +222,7 @@ model DestinationHub {
 // اصلاح کند - نزدیک‌ترین‌یابی همیشه از همین جدول خوانده می‌شود، نه از
 // روی متن شهرستان که فقط برای پیدا کردن مرکز شهر اولیه استفاده شده.
 model UnloadingWarehouse {
+  acceptsReturns Boolean @default(false)
   id        Int      @id @default(autoincrement())
   province  String // استان
   city      String // شهرستان
@@ -343,6 +344,8 @@ model Invoice {
 // همه فیلدهای مالی، وضعیت ۵ مرحله‌ای، فایل‌ها و بیجک روی همین مدل هستند
 // چون هرکدام مستقل برای هر گیرنده تعریف می‌شوند.
 model Parcel {
+  arrivalAmbassadorName String?
+  arrivalAmbassadorNote String? @db.Text
   crmResponse        String? @db.VarChar(20)
   warehouseExitAt    DateTime?
   warehouseExitBatch String? @db.VarChar(36)
@@ -698,6 +701,9 @@ model BaseCarrier {
 }
 
 model BaseCustomer {
+  arrivalShowOutOfCity Boolean @default(true)
+  arrivalShowWaiting   Boolean @default(true)
+  arrivalShowPickupTrip Boolean @default(false)
   id               Int      @id @default(autoincrement())
   code             String   @unique
   name             String
@@ -736,6 +742,8 @@ model BaseCustomer {
 }
 
 model BaseUnloading {
+  defaultForCity Boolean @default(false)
+  acceptsReturns Boolean @default(false)
   id                 Int      @id @default(autoincrement())
   originCarrier      String // باربری مبدا
   destCity           String // شهر مقصد

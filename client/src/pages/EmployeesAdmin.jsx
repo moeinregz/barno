@@ -8,7 +8,7 @@ import { formatDate } from "../stages";
 import { isPasswordValid } from "../utils/password";
 import { useLiveRefresh } from "../hooks/useLiveRefresh";
 
-const ROLE_LABEL = { ADMIN: "ادمین", EMPLOYEE: "کارمند", COMPANY: "شرکت همکار" };
+const ROLE_LABEL = { ADMIN: "ادمین", EMPLOYEE: "کارمند", WAREHOUSE: "انبار", COMPANY: "شرکت همکار" };
 const PAGE_SIZE = 10;
 const EMPTY_FORM = { name: "", username: "", phone: "", password: "", role: "EMPLOYEE", partnerCompanyId: "", ticketCities: [], ticketIncludeNoCity: false };
 
@@ -185,6 +185,7 @@ export default function EmployeesAdmin() {
           <label className="label">نقش</label>
           <select className="input" value={form.role} onChange={update("role")}>
             <option value="EMPLOYEE">کارمند</option>
+                  <option value="WAREHOUSE">انبار</option>
             <option value="ADMIN">ادمین</option>
             <option value="COMPANY">شرکت همکار</option>
           </select>
@@ -354,6 +355,7 @@ export default function EmployeesAdmin() {
                 <label className="label">نقش</label>
                 <select className="input" value={editForm.role} onChange={updateEdit("role")}>
                   <option value="EMPLOYEE">کارمند</option>
+                  <option value="WAREHOUSE">انبار</option>
                   <option value="ADMIN">ادمین</option>
                   <option value="COMPANY">شرکت همکار</option>
                 </select>

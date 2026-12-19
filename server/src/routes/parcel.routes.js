@@ -5,14 +5,13 @@ const {
 const { readSingleUpload, saveCarrierReceipt } = require("../controllers/upload.controller");
 const { verifyToken, requireRole } = require("../middleware/auth");
 
-router.use(verifyToken, requireRole("ADMIN", "EMPLOYEE", "COMPANY"));
-
-// Read access: shared (COMPANY scoped to its own parcels in the controller).
-router.get("/", (req, res) => listParcels(req, res));
-router.get("/warehouse-exit/:status(pending|registered)", requireRole("ADMIN", "EMPLOYEE"), (req, res) => {
+router.use(verifyToken);
+router.get("/warehouse-exit/:status(pending|registered)", requireRole("ADMIN", "EMPLOYEE", "WAREHOUSE"), (req, res) => {
   res.set("Cache-Control", "private, no-store");
   return listParcels(req, res, req.params.status);
 });
+router.use(requireRole("ADMIN", "EMPLOYEE", "COMPANY"));
+router.get("/", (req, res) => listParcels(req, res));
 router.get("/:id", getParcel);
 router.get("/:id/label", getParcelLabel);
 // رسید مالی است؛ کارمند اجازه‌ی مشاهده/چاپ آن را ندارد.

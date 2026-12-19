@@ -10,7 +10,7 @@ import api from "../api/axios";
 import { useLiveRefresh, useSocketEvent, useSocketStatus } from "../hooks/useLiveRefresh";
 import "../styles/home.css";
 
-const ROLE_LABEL = { ADMIN: "مدیر سیستم", EMPLOYEE: "کارمند", COMPANY: "شرکت همکار" };
+const ROLE_LABEL = { ADMIN: "مدیر سیستم", EMPLOYEE: "کارمند", WAREHOUSE: "انبار", COMPANY: "شرکت همکار" };
 const ROLE_ICON = { ADMIN: ShieldCheck, EMPLOYEE: Users, COMPANY: Building2 };
 
 function initialsOf(name) {
@@ -223,7 +223,7 @@ export default function Layout({ children, wide }) {
         { to: "/invoices/pending-foxpro", icon: ClipboardList, label: "در انتظار ثبت در VFP", badge: pendingFoxproCount, show: isStaff },
         { to: "/warehouse-stock", icon: PackageOpen, label: "انبار", show: isStaff },
         { to: "/arrival-status", icon: PackageCheck, label: "وضعیت رسیدن به مقصد", show: isStaff },
-        { to: "/warehouse-exit", icon: Receipt, label: "رسید خروج از انبار", show: isStaff },
+        { to: "/warehouse-exit", icon: Receipt, label: "رسید خروج از انبار", show: isStaff || user?.role === "WAREHOUSE" },
         { to: "/crm", icon: Phone, label: "CRM / ERM (پیگیری گیرنده‌ها)", show: isStaff },
         { to: "/delivery-codes", icon: KeyRound, label: "کد تحویل", show: isStaff },
         { to: "/track", icon: MapPinned, label: "رهگیری عمومی" },

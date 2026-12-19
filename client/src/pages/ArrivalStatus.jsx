@@ -1,3 +1,4 @@
+import ShipmentFilters from "../components/ShipmentFilters";
 import RecipientReminder from "../components/RecipientReminder";
 import RecipientTickets from "../components/RecipientTickets";
 import MoneyInput from "../components/MoneyInput";
@@ -40,18 +41,20 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   const [message, setMessage] = useState(null);
   const { pick, picker } = usePettyCashPicker();
 
-  const value = (key) => draft[key] ?? detail[key] ?? "";
+  const value = (key) => draft[key] ?? detail[key] ?? (key === "unloadPercent" ? detail.defaultUnloadPercent : null) ?? "";
   const number = (key) => Number(value(key)) || 0;
   const baseFreight = Number(detail.freightCost) || 0;
   const unloadFee = value("unloadPercent") === "" ? "" : Math.round(number("unloadPercent") * baseFreight / 100);
-  const total = Number(unloadFee) + number("unloadCarryToSite") + (detail.unloadCarryToTrip || 0) + (detail.unloadOutOfCityExtra || 0);
+  const total = Number(unloadFee) + number("unloadCarryToSite") + number("unloadCarryToTrip") + (detail.unloadOutOfCityExtra || 0);
   const outOfCity = draft.outOfCity ?? Boolean(detail.outOfCity);
   const normalized = (key) => {
     if (key === "outOfCity") return draft[key];
     if (key === "waitingNote") return draft[key].trim() || null;
-    return draft[key] === "" ? null : Number(draft[key]);
+    const amount = draft[key] ?? (key === "unloadPercent" ? detail.defaultUnloadPercent : "");
+    return amount === "" ? null : Number(amount);
   };
-  const changed = Object.keys(draft).filter((key) => {
+  const pendingCosts = isAdmin && detail.unloadPercent == null && detail.defaultUnloadPercent != null ? { unloadPercent: String(detail.defaultUnloadPercent), ...draft } : draft;
+  const changed = Object.keys(pendingCosts).filter((key) => {
     if (key === "outOfCityExtraFreightCost" && !outOfCity) return false;
     const previous = key === "outOfCity" ? Boolean(detail[key]) : detail[key] ?? null;
     return normalized(key) !== previous;
@@ -126,6 +129,33 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   </form>;
 }
 
+function ArrivalNoteFields({ detail, keys, onSaved }) {
+  const [values, setValues] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const changed = keys.some(([key]) => values[key] !== undefined && values[key] !== (detail[key] || ""));
+  async function saveNotes() {
+    setSaving(true); setMessage("");
+    try {
+      const payload = Object.fromEntries(keys.map(([key]) => [key, values[key] ?? detail[key] ?? ""]));
+      const { data } = await api.put(`/crm/parcels/${detail.id}/arrival-notes`, payload);
+      onSaved(data);
+      setValues({});
+      setMessage("ثبت شد.");
+    } catch (error) { setMessage(error.response?.data?.error || "ثبت انجام نشد."); }
+    finally { setSaving(false); }
+  }
+  return <>
+    {keys.map(([key, label]) => <Cell key={key} label={label}>
+      {key === "ambassador"
+        ? <input className="input w-full" aria-label={label} maxLength={191} value={values[key] ?? detail[key] ?? ""} onChange={(e) => setValues((draft) => ({ ...draft, [key]: e.target.value }))} />
+        : <textarea className="input w-full" aria-label={label} maxLength={5000} rows={2} value={values[key] ?? detail[key] ?? ""} onChange={(e) => setValues((draft) => ({ ...draft, [key]: e.target.value }))} />}
+    </Cell>)}
+    <button className="btn-ghost" type="button" disabled={!changed || saving} onClick={saveNotes}>ذخیره {keys.length > 1 ? "سفیر" : "ایراد"}</button>
+    {message && <small role="status">{message}</small>}
+  </>;
+}
+
 export default function ArrivalStatus() {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
@@ -146,6 +176,8 @@ export default function ArrivalStatus() {
   const [details, setDetails] = useState({});
   const [callsFor, setCallsFor] = useState(null);
   const clickTimer = useRef(null);
+  const openRow = useRef(null);
+  const focusedRow = useRef(null);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
 
   const load = useCallback(async (opts) => {
@@ -167,7 +199,20 @@ export default function ArrivalStatus() {
   const loadDetail = useCallback(async (id) => {
     try { const { data: d } = await api.get(`/crm/parcels/${id}`); setDetails((m) => ({ ...m, [id]: d.parcel })); } catch { /* ignore */ }
   }, []);
-  const rowClick = (id) => { clearTimeout(clickTimer.current); clickTimer.current = setTimeout(() => { setOpenId((c) => (c === id ? null : id)); loadDetail(id); }, 220); };
+  const rowClick = (row) => {
+    clearTimeout(clickTimer.current);
+    clickTimer.current = setTimeout(() => {
+      focusedRow.current = row;
+      setOpenId((current) => current === row.id ? null : row.id);
+      loadDetail(row.id);
+    }, 220);
+  };
+  useEffect(() => {
+    const element = openRow.current;
+    if (openId && element && element.getBoundingClientRect().bottom > window.innerHeight) {
+      element.scrollIntoView({ block: element.offsetHeight > window.innerHeight ? "start" : "end", inline: "nearest", behavior: "smooth" });
+    }
+  }, [openId, Boolean(details[openId])]);
   const rowDouble = (id) => { clearTimeout(clickTimer.current); setCallsFor(id); };
 
   const ARR_COLS = [["#"], ["فرستنده", "sender"], ["فاکتور", "invoice"], ["گیرنده", "name"], ["شماره گیرنده", "phone"], ["شهر مقصد", "city"], ["باربری", "carrier"], ["رسید/بیجک", "receipt"], ["تاریخ ارسال", "send"], ["روز از ارسال", "days"], ["مقصد (رسید)", "arrived"], ["تحویل", "tahvil"], ["ایراد", "issue"], [""]];
@@ -176,6 +221,7 @@ export default function ArrivalStatus() {
     send: (r) => (r.isSend ? r.dispatchDate : null), days: (r) => (r.waiting ? r.daysSinceDispatch : null), arrived: (r) => (stepsOf(r).arrived ? r.arrivedDate || "0001-01-02" : null),
     tahvil: (r) => (stepsOf(r).delivered ? r.actualDeliveryDate || "0001-01-02" : null), issue: (r) => (r.hasIssue ? 1 : 0),
   });
+  const visibleRows = openId && !rows.some((row) => row.id === openId) && focusedRow.current?.id === openId ? [...rows, { ...focusedRow.current, ...details[openId] }] : rows;
   const allOnPage = rows.length > 0 && rows.every((r) => sel.has(r.id));
   const toggleAll = () => setSel((s) => { const n = new Set(s); if (allOnPage) rows.forEach((r) => n.delete(r.id)); else rows.forEach((r) => n.add(r.id)); return n; });
   const toggleOne = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -183,9 +229,12 @@ export default function ArrivalStatus() {
   async function tickOne(r, arrived, date) {
     setErr(""); setNotice(null);
     try {
-      await api.put(`/crm/parcels/${r.id}/flags`, { arrivedAtDestination: arrived, arrivedDate: arrived ? (date || markDate) : undefined, sendSms, allowFoxpro: unlock && isAdmin });
+      const { data: updated } = await api.put(`/crm/parcels/${r.id}/flags`, { arrivedAtDestination: arrived, arrivedDate: arrived ? (date || markDate) : undefined, sendSms, allowFoxpro: unlock && isAdmin });
+      if (openId === r.id) focusedRow.current = { ...r, ...updated.row };
       await load({ silent: true });
-      if (openId === r.id) await loadDetail(r.id);
+      if (openId === r.id) {
+        await loadDetail(r.id);
+      }
     } catch (e) { setErr(e.response?.data?.error || "ثبت تیک انجام نشد."); }
   }
 
@@ -199,6 +248,7 @@ export default function ArrivalStatus() {
       setNotice({ ok: r.failed === 0 && r.locked === 0, text: `${r.done} گیرنده ثبت شد${r.locked ? `، ${r.locked} مورد از فاکس‌پرو قفل است` : ""}${r.failed ? `، ${r.failed} مورد ناموفق` : ""}.` });
       setSel(new Set());
       await load({ silent: true });
+      if (openId && sel.has(openId)) await loadDetail(openId);
     } catch (e) { setErr(e.response?.data?.error || "ثبت گروهی انجام نشد."); }
     finally { setBusy(false); }
   }
@@ -241,6 +291,7 @@ export default function ArrivalStatus() {
           <div className="flex items-center gap-1 text-[11px] font-bold text-ink-soft">تا<JalaliDateInput value={f.to} onChange={(v) => set("to", v)} /></div>
           {txt("از فاکتور", "invoiceFrom", "w-[78px]")}{txt("تا فاکتور", "invoiceTo", "w-[78px]")}
           {txt("فرستنده", "sender")}{txt("گیرنده", "receiver")}{txt("شهر مقصد", "city", "w-[96px]")}{txt("باربری", "carrier", "w-[84px]")}{txt("رسید باربری / بیجک", "bijak", "w-[120px]")}
+          <ShipmentFilters value={f} onChange={set} omit={["from", "to", "invoiceFrom", "invoiceTo", "sender", "receiver", "city", "carrier", "payment"]} />
           <select className="input w-auto" title="ایراد" value={f.hasIssue} onChange={(e) => set("hasIssue", e.target.value)}>
             <option value="">ایراد: همه</option><option value="1">ایراددار</option><option value="0">بدون ایراد</option>
           </select>
@@ -290,12 +341,12 @@ export default function ArrivalStatus() {
             </thead>
             <tbody>
               {loading && <tr><td colSpan={cols} className="py-6 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>}
-              {!loading && rows.map((r, i) => {
+              {!loading && visibleRows.map((r, i) => {
                 const locked = r.fromFoxpro && !(unlock && isAdmin);
                 const open = openId === r.id;
                 const d = details[r.id];
                 return [
-                  <tr key={r.id} onClick={() => rowClick(r.id)} onDoubleClick={() => rowDouble(r.id)} title="یک کلیک: اطلاعات • دو کلیک: تماس‌ها"
+                  <tr key={r.id} onClick={() => rowClick(r)} onDoubleClick={() => rowDouble(r.id)} title="یک کلیک: اطلاعات • دو کلیک: تماس‌ها"
                     className={`group cursor-pointer transition-colors [&>td]:border-b [&>td]:border-line ${open ? "bg-teal-soft" : i % 2 ? "bg-bg/60 hover:bg-accent-soft" : "bg-white hover:bg-accent-soft"}`}>
                     <td className={td} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" className="h-4 w-4 accent-teal" aria-label={`انتخاب ${r.receiverName}`} checked={sel.has(r.id)} onChange={() => toggleOne(r.id)} />
@@ -329,7 +380,7 @@ export default function ArrivalStatus() {
                     <td className={td}>{stepsOf(r).delivered ? <span className="whitespace-nowrap text-[10.5px] font-bold text-success">✔{r.actualDeliveryDate ? ` ${formatDate(r.actualDeliveryDate)}` : ""}</span> : <span className="text-ink-soft">—</span>}</td>
                     <td className={td}>{r.hasIssue ? <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10.5px] ${r.issueResolved ? "bg-success/10 text-success" : "bg-danger/10 text-danger"}`}><AlertTriangle size={10} />{r.issueResolved ? "برطرف" : "ایراد"}</span> : ""}</td>
                     <td className={td}>
-                      <button type="button" aria-label={`جزئیات ${r.receiverName}`} aria-expanded={open} onClick={(event) => { event.stopPropagation(); rowClick(r.id); }}
+                      <button type="button" aria-label={`جزئیات ${r.receiverName}`} aria-expanded={open} onClick={(event) => { event.stopPropagation(); rowClick(r); }}
                         className="inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-lg border border-line bg-white px-1 text-navy hover:border-teal">
                         {locked && <Lock size={11} className="text-ink-soft" title="مرحله از فاکس‌پرو می‌آید" />}
                         <ChevronDown size={14} className={open ? "rotate-180 transition-transform" : "transition-transform"} />
@@ -337,7 +388,7 @@ export default function ArrivalStatus() {
                     </td>
                   </tr>,
                   open && (
-                    <tr key={`${r.id}-d`} className="border-t border-gold bg-gold-soft/40">
+                    <tr key={`${r.id}-d`} ref={openRow} className="border-t border-gold bg-gold-soft/40">
                       <td colSpan={cols} className="p-0">
                         {!d ? <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div> : (
                           <ArrivalCostEditor key={r.id} detail={{ ...d, id: r.id }} isAdmin={isAdmin}
@@ -354,8 +405,6 @@ export default function ArrivalStatus() {
                                   </span>
                                 </Cell>
                                 <Cell label="تحویل به گیرنده"><span className="font-normal">{stepsOf(r).delivered ? `✔${r.actualDeliveryDate ? ` ${formatDate(r.actualDeliveryDate)}` : ""}` : ""}</span></Cell>
-                              </Column>
-                              <Column>
                                 <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={r.id} /></Cell>
                                 <Cell label="یادآوری"><RecipientReminder key={r.id} parcelId={r.id} /></Cell>
                               </Column>
@@ -364,6 +413,8 @@ export default function ArrivalStatus() {
                                 <Cell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</Cell>
                                 <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
                                 <Cell label="آدرس گیرنده">{d.receiverAddress}</Cell>
+                                <Cell label="تاریخ موعود">{d.promisedDeliveryDate ? formatDate(d.promisedDeliveryDate) : null}</Cell>
+                                <Cell label="توضیحات موعود">{d.promisedDeliveryNote}</Cell>
                                 <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
                               </Column>
                               <Column>
@@ -372,9 +423,10 @@ export default function ArrivalStatus() {
                                 <Cell label="نام و شماره متصدی">{d.operatorContact}</Cell>
                               </Column>
                               <Column>
-                                {outOfCityField}
-                                {outOfCity ? field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true }) : <Cell label="هزینه اضافه خارج از شهر" />}
-                                {field("waitingCost", "هزینه معطلی", { editable: true })}
+                                {d.arrivalShowOutOfCity !== false && outOfCityField}
+                                {d.arrivalShowOutOfCity !== false && (outOfCity ? field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true }) : <Cell label="هزینه اضافه خارج از شهر" />)}
+                                {d.arrivalShowWaiting !== false && field("waitingCost", "هزینه معطلی", { editable: true })}
+                                {d.arrivalShowPickupTrip && field("unloadCarryToTrip", "رفت و برگشت نیسان")}
                                 {field("otherCosts", "سایر هزینه‌ها")}
                                 {notesField}
                                 <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
@@ -392,16 +444,18 @@ export default function ArrivalStatus() {
                                 <Cell label="جمع کل هزینه‌های تخلیه بار (ریال)" tone="bg-gold-soft"><div className="input font-bold text-gold-dark">{money(total)}</div></Cell>
                               </Column>
                               <Column>
-                                <Cell label="سفیر">{d.ambassador}</Cell>
-                                <Cell label="توضیح سفیر">{d.ambassadorNote}</Cell>
+                                <ArrivalNoteFields detail={{ ...d, id: r.id }} keys={[["ambassador", "نام سفیر"], ["ambassadorNote", "توضیح سفیر"]]}
+                                  onSaved={(patch) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...patch } }))} />
                                 {field("ambassadorCost", "هزینه سفیر")}
                               </Column>
                             </Grid>
-                            {r.issueDescription && <Grid>
+                            <Grid>
                               <Column>
-                                <Cell label="ایراد" tone="bg-danger-soft">{r.issueDescription}</Cell>
+                                <ArrivalNoteFields detail={{ ...d, id: r.id }} keys={[["issueDescription", "توضیحات ایرادات"]]}
+                                  onSaved={(patch) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...patch } }))} />
+                                {d.issueNotes?.length > 0 && <Cell label="ایرادهای ثبت‌شده" tone="bg-danger-soft">{d.issueNotes.join(" · ")}</Cell>}
                               </Column>
-                            </Grid>}
+                            </Grid>
                             <div className="recipient-actions">
                               <button type="button" onClick={() => setCallsFor(r.id)} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
                             </div>

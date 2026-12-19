@@ -1,3 +1,4 @@
+const { receiptRangeFilter } = require("../utils/shipmentFilters");
 // «وضعیت رسیدن محموله به مقصد» (معادل فرم فاکس‌پرو): فهرست گیرنده‌هایی که ارسال شده‌اند و رسیدنشان به مقصد،
 // با فیلترهای همان فرم، «روز از ارسال» و هشدار تاخیر نسبت به «حداکثر زمان رسیدن» هر شهر (اطلاعات پایه ← شهرها)،
 // و ثبت گروهیِ «رسید به مقصد». تیک زدن همان منطق CRM/ERM را دارد (applyFlags).
@@ -60,7 +61,9 @@ async function list(req, res) {
     const now = Date.now();
     const maxDaysOf = await cityMaxDays();
     const include = { invoice: { select: { invoiceNumber: true, senderName: true, registeredAt: true } } };
+    const receiptRange = await receiptRangeFilter(prisma, q);
     const where = whereOf(q);
+    where.AND.push(...receiptRange);
     const onlyLate = q.late === "1";
 
     let rows; let total;
@@ -83,6 +86,7 @@ async function list(req, res) {
     // شمارنده‌ها: با همان فیلترها ولی بدون فیلتر وضعیت (ارسال/رسیده/تحویل)
     const base = { ...q, sent: undefined, arrived: undefined, delivered: undefined };
     const wb = whereOf(base);
+    wb.AND.push(...receiptRange);
     const [sent, waiting, arrived, delivered, waitingRows] = await Promise.all([
       prisma.parcel.count({ where: { AND: [...wb.AND, { isSend: true }] } }),
       prisma.parcel.count({ where: { AND: [...wb.AND, { isSend: true, arrivedAtDestination: false }] } }),
