@@ -1,3 +1,4 @@
+const { usesPayerLabels } = require("../utils/freightLabels");
 const { buildLabel } = require("../utils/label");
 const { claimLabels } = require("../controllers/labels.controller");
 const { emitTopics } = require("../realtime");
@@ -124,7 +125,7 @@ router.post("/warehouse-exit-labels", warehouse, run(async (req, res) => {
   const rows = await prisma.parcel.findMany({ where: { id: { in: [...new Set(ids)] }, invoice: readyInvoice }, include: { invoice: true } });
   const { allowed, blocked } = await claimLabels(rows.map((row) => row.id), req.user);
   const ok = new Set(allowed);
-  res.json({ labels: rows.filter((row) => ok.has(row.id)).map((row) => ({ id: row.id, ...buildLabel(row) })), blocked });
+  res.json({ labels: rows.filter((row) => ok.has(row.id)).map((row) => ({ id: row.id, payerLabels: usesPayerLabels(row.invoice.partnerCompanyId), ...buildLabel(row) })), blocked });
 }));
 
 router.post("/warehouse-exits", warehouse, run(async (req, res) => {

@@ -1,3 +1,4 @@
+import BijakLabel, { parcelLabels } from "../components/BijakLabel";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/axios";
@@ -20,20 +21,24 @@ export default function WarehouseBijakPrint() {
     finally { setBusy(false); }
   }
 
-  return <main className="mx-auto max-w-2xl space-y-3 p-4">
-    <div className="flex flex-wrap items-center gap-3 print:hidden">
+  return <main className="min-h-screen bg-bg py-8 px-4">
+    <div className="max-w-2xl mx-auto mb-4 flex flex-wrap items-center gap-3 print:hidden">
       <Link to="/warehouse-exit" className="btn-ghost">بازگشت به رسید خروج</Link>
       <button type="button" className="btn-primary" disabled={busy || !ids.length || labels.length > 0} onClick={print}>چاپ بیجک ({ids.length})</button>
       {status && <span role="status">{status}</span>}
     </div>
-    {labels.map((label) => <section key={label.id} className="rounded border border-navy p-5 print:break-after-page">
-      <h1 className="font-bold">بیجک حمل کالا</h1>
-      <p>بیجک {label.bijakNumber || label.receiptNumber || "—"} · رهگیری {label.trackingCode}</p>
-      <p>فرستنده {label.sender.name || "—"}</p>
-      <p>گیرنده {label.receiver.name || "—"} · {label.receiver.phone || "—"}</p>
-      <p>مقصد {label.receiver.city || "—"} · {label.receiver.address || "—"}</p>
-      <p>باربری {label.shipping.carrierName || "—"} · تخلیه بار {label.shipping.destinationHub || "—"}</p>
-      <p>کالا {label.goods.content || "—"}{label.goods.quantity ? ` · ${label.goods.quantity} عدد` : ""}</p>
-    </section>)}
+    {labels.flatMap(({ id, sender, companyName, receiver, shipping, goods, payerLabels }) => {
+      const invoice = { senderName: sender.name, companyName, payerLabels };
+      const parcel = {
+        id, ...shipping,
+        receiverName: receiver.name, receiverPhone: receiver.phone,
+        receiverCity: receiver.city, receiverAddress: receiver.address,
+        content: goods.content, goodsQuantity: goods.quantity,
+        items: goods.items?.map(({ name, quantity }) => ({ title: name, quantity })),
+      };
+      return parcelLabels(parcel).map((label) => (
+        <BijakLabel key={id + "-" + label.index} invoice={invoice} {...label} />
+      ));
+    })}
   </main>;
 }
