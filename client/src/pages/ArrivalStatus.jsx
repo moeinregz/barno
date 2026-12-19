@@ -469,13 +469,13 @@ export default function ArrivalStatus() {
                                   </span>
                                 </Cell>
                                 <Cell label="یادآوری"><RecipientReminder key={r.id} parcelId={r.id} /></Cell>
+                                <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
                               </Column>
                               <Column>
                                 <Cell label="کالا">{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>
                                 <Cell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</Cell>
                                 <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
                                 <Cell label="آدرس گیرنده">{d.receiverAddress}</Cell>
-                                <Cell label="توضیحات موعود">{d.promisedDeliveryNote}</Cell>
                                 <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
                               </Column>
                               <Column>
@@ -483,13 +483,13 @@ export default function ArrivalStatus() {
                                 <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
                                 <Cell label="نام و شماره متصدی">{d.operatorContact}</Cell>
                                 <IssueSummary notes={d.issueNotes} offset={0} />
+                                <Cell label="توضیحات موعود">{d.promisedDeliveryNote}</Cell>
                               </Column>
                               <Column>
                                 {d.arrivalShowOutOfCity !== false && field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true })}
                                 {d.arrivalShowWaiting !== false && field("waitingCost", "هزینه معطلی", { editable: true })}
                                 {d.arrivalShowPickupTrip && field("unloadCarryToTrip", "رفت و برگشت نیسان")}
                                 {notesField}
-                                <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
                               </Column>
                               <Column>
                                 {field("carrierFreightCost", "کرایه قراردادی باربری", { editable: false })}
