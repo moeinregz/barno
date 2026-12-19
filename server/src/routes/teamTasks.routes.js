@@ -1,3 +1,4 @@
+const files = require("../services/taskFiles");
 const router = require("express").Router();
 const prisma = require("../config/prisma");
 const { verifyToken, requireRole } = require("../middleware/auth");
@@ -16,9 +17,9 @@ const handle = fn => async (req, res, next) => {
     const users = await directory(prisma);
     const me = users.find(u => u.id === req.user.id);
     if (!me) fail("دسترسی ندارید.", 403);
-    const result = await fn(req, me, users);
+    const result = await fn(req, me, users, res);
     if (req.method !== "GET") emitTopics(["tasks", "notifications"]);
-    res.json(result);
+    if (!res.headersSent) res.json(result);
   } catch (e) {
     if (e.status) return res.status(e.status).json({ error: e.message });
     next(e);
@@ -43,7 +44,18 @@ router.get("/", handle(async (req, me, users) => {
   ] };
   const tasks = await prisma.teamTask.findMany({ where, orderBy: { updatedAt: "desc" },
     include: { events: { orderBy: { id: "asc" } } } });
-  return { teams, users, me, tasks: tasks.map(t => ({ ...t, ...access(t, me) })) };
+  const attachments = await files.list();
+  return { teams, users, me, tasks: tasks.map(({trackingCode, ...t}) => ({
+    ...t, ...access(t, me), attachment: attachments.get(files.key(t))?.name
+  })) };
+}));
+router.get("/:id/attachment", handle(async (req, me, users, res) => {
+  const task = await prisma.teamTask.findUnique({where:{id:idOf(req.params.id)}});
+  if (!task || !access(task, me).visible) fail("پیوست پیدا نشد.",404);
+  const file = (await files.list()).get(files.key(task));
+  if (!file) fail("پیوست پیدا نشد.",404);
+  res.set({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Type":"application/octet-stream"});
+  await new Promise((resolve,reject) => res.download(file.path,file.name,err => err ? reject(err) : resolve()));
 }));
 router.put("/members/:id", requireRole("ADMIN"), handle(async (req, me, users) => {
   const userId = idOf(req.params.id);
@@ -60,21 +72,30 @@ router.put("/members/:id", requireRole("ADMIN"), handle(async (req, me, users) =
   });
   return { ok: true };
 }));
-router.post("/", handle(async (req, me, users) => {
-  const { fromTeam, toTeam } = req.body;
+router.post("/", files.upload, handle(async (req, me, users) => {
+  const { toTeam } = req.body;
+  const fromTeam = me.role === "ADMIN" ? "MANAGEMENT" : me.role === "WAREHOUSE" ? "WAREHOUSE"
+    : Object.keys(teams).find(team => me.teams.includes(team));
   const title = text(req.body.title, 180);
-  if (!title || !me.teams.includes(fromTeam) || !validTeam(toTeam)) fail("عنوان و تیم‌های مبدأ و مقصد را مشخص کنید.");
+  if (!title || !me.teams.includes(fromTeam) || !validTeam(toTeam)) fail("عنوان و تیم مقصد را مشخص کنید.");
   const assigneeId = req.body.assigneeId ? idOf(req.body.assigneeId) : null;
   const data = { fromTeam, toTeam, senderId: me.id, senderName: me.name, assigneeId, title,
-    description: text(req.body.description, 5000), trackingCode: text(req.body.trackingCode, 100) || null };
+    description: text(req.body.description, 5000) };
   const people = recipients(data, users);
   if (!people.length) fail("تیم مقصد عضو دریافت‌کننده ندارد. عضویت تیم را بررسی کنید.");
   if (assigneeId) data.assigneeName = people[0].name;
-  return prisma.$transaction(async db => {
-    const task = await db.teamTask.create({ data });
-    await notify(db, people, task, "تسک جدید از " + me.name);
-    return { id: task.id };
-  });
+  let saved;
+  try {
+    return await prisma.$transaction(async db => {
+      const task = await db.teamTask.create({ data });
+      if (req.file) saved = await files.save(task, req.file);
+      await notify(db, people, task, "تسک جدید از " + me.name);
+      return { id: task.id };
+    });
+  } catch (error) {
+    if (saved) await files.discard(saved).catch(console.error);
+    throw error;
+  }
 }));
 router.post("/:id/events", handle(async (req, me, users) => {
   const id = idOf(req.params.id);

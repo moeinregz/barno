@@ -69,7 +69,7 @@ export default function TeamTasks() {
     ...(me.role === "ADMIN" ? [["all","همه", () => true]] : []),
   ];
   const shown = tasks.filter(t => tabs.find(x => x[0] === tab)?.[2](t) &&
-    [t.title,t.senderName,t.assigneeName,t.trackingCode,teams[t.toTeam],teams[t.fromTeam]].some(v => v?.includes(query.trim())));
+    [t.title,t.senderName,t.assigneeName,teams[t.toTeam],teams[t.fromTeam]].some(v => v?.includes(query.trim())));
   const go = id => { navigate(id ? { id } : {}); setMessage(""); setDraft(null); setError(""); };
   const submit = action => run(async () => {
     await api.post(`/tasks/${item.id}/events`, { action, text: message, version: item.version });
@@ -80,7 +80,7 @@ export default function TeamTasks() {
     <header className="mb-4 flex flex-wrap items-center gap-2">
       <ClipboardList className="text-teal"/><h1 className="me-auto text-xl font-extrabold text-navy">تسک‌ها</h1>
       {me.role === "ADMIN" && <button className="btn-ghost" onClick={() => { go(); setTab("members"); }}><Users size={16}/> مدیریت تیم‌ها</button>}
-      <button className="btn-primary" disabled={!me.teams.length} onClick={() => { go(); setDraft({ fromTeam: me.role === "ADMIN" ? "MANAGEMENT" : me.teams[0], toTeam: "", assigneeId: "" }); }}><Plus size={16}/> تسک جدید</button>
+      <button className="btn-primary" disabled={!me.teams.length || !!draft} onClick={() => { go(); setDraft({ toTeam: "", assigneeId: "" }); }}><Plus size={16}/> تسک جدید</button>
     </header>
     <div className="mb-4 flex flex-wrap gap-2">
       {tabs.map(([key,title,filter]) => <button key={key} className={`rounded-lg px-3 py-2 text-sm font-bold ${tab === key && !item && !draft ? "bg-navy text-white" : "bg-white text-navy"}`}
@@ -90,25 +90,43 @@ export default function TeamTasks() {
     {!me.teams.length && <p className="mb-3">برای دریافت یا ارسال تسک، مدیر باید شما را عضو تیم کند.</p>}
     {draft ? <form className="card mx-auto grid max-w-3xl gap-4 p-5 sm:grid-cols-2" onSubmit={e => {
       e.preventDefault();
-      run(async () => { const { data } = await api.post("/tasks", draft); setTab("sent"); go(data.id); });
+      const payload = new FormData();
+      for (const [key,value] of Object.entries(draft)) if (key !== "invalidFile" && value) payload.append(key,value);
+      run(async () => { const { data } = await api.post("/tasks", payload); setTab("sent"); go(data.id); });
     }}>
       <h2 className="col-span-full font-bold">ارسال تسک</h2>
-      <label className="label">از تیم<select className="input w-full" value={draft.fromTeam} onChange={e => setDraft({...draft,fromTeam:e.target.value})}>{me.teams.map(k => <option key={k} value={k}>{teams[k]}</option>)}</select></label>
       <label className="label">به تیم<select required className="input w-full" value={draft.toTeam} onChange={e => setDraft({...draft,toTeam:e.target.value,assigneeId:""})}>
         <option value="">انتخاب تیم</option>{Object.entries(teams).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <label className="label">گیرنده<select className="input w-full" value={draft.assigneeId} onChange={e => setDraft({...draft,assigneeId:e.target.value})}>
         <option value="">همه اعضای تیم</option>{choices.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
-      <label className="label">کد رهگیری (اختیاری)<input className="input w-full" dir="ltr" maxLength={100} onChange={e => setDraft({...draft,trackingCode:e.target.value})}/></label>
       <label className="label col-span-full">عنوان<input required maxLength={180} className="input w-full" placeholder="مثلاً ثبت بار برگشتی" onChange={e => setDraft({...draft,title:e.target.value})}/></label>
       <label className="label col-span-full">شرح تسک<textarea rows={4} maxLength={5000} className="input w-full" onChange={e => setDraft({...draft,description:e.target.value})}/></label>
+      <label className="label col-span-full">پیوست اختیاری · حداکثر ۵ مگابایت
+        <input type="file" className="input w-full" onChange={e => {
+          const file = e.target.files[0];
+          const invalid = file && (!file.size || file.size > 5 * 1024 * 1024);
+          if (invalid) e.target.value = "";
+          setError(invalid ? "یک فایل غیرخالی تا ۵ مگابایت انتخاب کنید." : "");
+          setDraft({...draft, attachment: invalid ? null : file, invalidFile: Boolean(invalid)});
+        }}/>
+      </label>
       {draft.toTeam && !choices.length && <p className="col-span-full text-danger">این تیم گیرنده‌ای غیر از شما ندارد.</p>}
-      <button disabled={busy || !choices.length} className="btn-primary">ارسال تسک</button>
+      <button disabled={busy || draft.invalidFile || !choices.length} className="btn-primary">ارسال تسک</button>
       <button type="button" className="btn-ghost" onClick={() => go()}>انصراف</button>
     </form> : item ? <section className="card mx-auto max-w-3xl space-y-4 break-words p-5">
       <div className="flex items-center justify-between"><button className="btn-ghost" onClick={() => go()}><ArrowRight size={16}/>کارتابل</button><Badge status={item.status}/></div>
       <h2 className="text-lg font-extrabold">{item.title}</h2>
       <p className="text-sm text-ink-soft">{item.senderName} · {teams[item.fromTeam]} ← {teams[item.toTeam]} · {item.assigneeName || "کل تیم"} · {formatDate(item.createdAt)}</p>
-      {item.trackingCode && <div>رهگیری · <bdi>{item.trackingCode}</bdi></div>}
+      {item.attachment && <button className="btn-ghost max-w-full" onClick={async () => {
+        try {
+          const {data} = await api.get(`/tasks/${item.id}/attachment`, {responseType:"blob"});
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(data);
+          a.download = item.attachment;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        } catch { setError("دانلود پیوست انجام نشد."); }
+      }}>دانلود پیوست · <bdi>{item.attachment}</bdi></button>}
       <p className="whitespace-pre-wrap">{item.description}</p>
       {item.events.map(e => <article key={e.id} className="rounded-xl bg-bg p-3"><b>{e.authorName} · {actions[e.action]}</b> <small>{formatDate(e.createdAt)}</small><p className="whitespace-pre-wrap">{e.text}</p></article>)}
       {item.status !== "CLOSED" && (item.sender || item.recipient) && <>
@@ -123,11 +141,11 @@ export default function TeamTasks() {
         </div>
       </>}
     </section> : tab === "members" ? <TeamMembers {...{users,teams,run,busy}}/> : <>
-      <input className="input mb-3 w-full max-w-lg" value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجوی تسک، تیم، نام یا کد رهگیری"/>
+      <input className="input mb-3 w-full max-w-lg" value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجوی تسک، تیم، نام"/>
       <section className="card divide-y divide-line">
         {shown.map(t => <button key={t.id} className="grid w-full items-center gap-2 p-4 text-right hover:bg-accent-soft md:grid-cols-[2fr_1fr_auto_auto]" onClick={() => go(t.id)}>
           <div className="min-w-0"><p className="truncate font-bold text-navy">{t.title}</p><small>{t.senderName} · {teams[t.fromTeam]} ← {teams[t.toTeam]}</small></div>
-          <span className="text-sm">{t.assigneeName || "کل تیم"} {t.trackingCode && <bdi> · {t.trackingCode}</bdi>}</span>
+          <span className="text-sm">{t.assigneeName || "کل تیم"} {t.attachment && " · پیوست"}</span>
           <small>{formatDate(t.updatedAt)}</small><Badge status={t.status}/>
         </button>)}
         {!shown.length && <p className="p-8 text-center text-ink-soft">تسکی در این بخش نیست.</p>}
