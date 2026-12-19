@@ -233,6 +233,7 @@ export default function Layout({ children, wide }) {
       key: "finance", label: "مالی", icon: Wallet,
       items: [
         { to: "/fund", icon: Wallet, label: "صندوق مالی مشتریان", show: isAdmin || isCompany },
+        { to: "/finance/receivers", icon: Wallet, label: "صندوق مالی گیرنده‌ها", show: isAdmin },
         { to: "/finance/carriers", icon: Truck, label: "صندوق مالی باربری‌ها", show: isAdmin },
         { to: "/finance/unloadings", icon: Warehouse, label: "صندوق مالی تخلیه بارها", show: isAdmin },
         { to: "/petty-cash", icon: HandCoins, label: "تنخواه", show: isAdmin },

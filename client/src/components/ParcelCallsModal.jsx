@@ -1,3 +1,4 @@
+import MoneyInput from "./MoneyInput";
 import { useEffect, useState, useCallback } from "react";
 import { X, Plus, Trash2, Save, PhoneCall } from "lucide-react";
 import api from "../api/axios";
@@ -23,20 +24,20 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
   const [info, setInfo] = useState({ causes: [], blames: [], damageAmount: "", resolved: false, damageAccounts: {} });
   const [problem, setProblem] = useState(false); // تیک «مشکل‌دار»: فقط با آن بخش اشکال/علت/مقصر نمایش داده می‌شود
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (keepDraft = false) => {
     try {
       const { data: d } = await api.get(`/parcel-calls/${parcelId}`);
       setData(d);
-      setInfo({ causes: d.info.causes, blames: d.info.blames, damageAmount: d.info.damageAmount ?? "", resolved: d.info.resolved, damageAccounts: d.info.damageAccounts || {} });
+      if (!keepDraft) setInfo({ extraPayment: d.info.extraPayment || "", previousExtraPayment: d.info.extraPayment || 0, causes: d.info.causes, blames: d.info.blames, damageAmount: d.info.damageAmount ?? "", resolved: d.info.resolved, damageAccounts: d.info.damageAccounts || {} });
       // اگر قبلاً اشکال/علت/مقصر/خسارتی ثبت شده، تیک «مشکل‌دار» از اول روشن است
       if (d.info.problem || d.issues.length || d.info.causes.length || d.info.blames.length || d.info.damageAmount) setProblem(true);
     } catch (e) { setErr(e.response?.data?.error || "بارگذاری نشد."); }
   }, [parcelId]);
   useEffect(() => { load(); }, [load]);
 
-  async function run(fn) {
+  async function run(fn, keepDraft = true) {
     setBusy(true); setErr("");
-    try { await fn(); await load(); } catch (e) { setErr(e.response?.data?.error || "انجام نشد."); } finally { setBusy(false); }
+    try { await fn(); await load(keepDraft); } catch (e) { setErr(e.response?.data?.error || "انجام نشد."); } finally { setBusy(false); }
   }
   const outcomeOf = (c) => Object.keys(OUTCOMES).find((k) => c[k]) || "";
   const setOutcome = (k) => setCall({ ...call, delivered: false, hasReturn: false, hasRefund: false, [k]: true });
@@ -48,7 +49,11 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
     });
   };
   const addIssue = () => run(async () => { await api.post(`/parcel-calls/${parcelId}/issues`, { text: issueText }); setIssueText(""); });
-  const saveInfo = () => run(() => api.put(`/parcel-calls/${parcelId}/info`, { ...info, problem }));
+  const saveInfo = () => {
+    if (info.previousExtraPayment && !info.causes.includes("EXTRA_PAYMENT") &&
+        !window.confirm("پرداخت اضافی این گیرنده در صندوق برگشت داده شود؟")) return;
+    return run(() => api.put(`/parcel-calls/${parcelId}/info`, { ...info, problem }), false);
+  };
 
   const p = data?.parcel;
   const inp = "w-full rounded-lg border border-line-strong px-2 py-1.5 text-sm";
@@ -143,7 +148,18 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
           <section className="rounded-xl border border-line p-3">
             <h3 className="mb-2 font-bold text-navy">علت اشکال و مقصران</h3>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="grid grid-cols-2 gap-1.5">{Object.entries(CAUSES).map(([k, v]) => chk(v, info.causes.includes(k), () => setInfo({ ...info, causes: toggle(info.causes, k) })))}</div>
+              <div className="grid grid-cols-2 items-start gap-1.5">
+                {Object.entries(CAUSES).map(([k, v]) => <div key={k}>
+                  {chk(v, info.causes.includes(k), () => setInfo({ ...info, causes: toggle(info.causes, k) }))}
+                  {k === "EXTRA_PAYMENT" && info.causes.includes(k) && (
+                    <label className="mt-1 block rounded-md bg-accent-soft p-2 text-xs font-bold text-navy">
+                      مبلغ اضافه پرداختی (ریال)
+                      <MoneyInput className={inp + " mt-1 bg-white"} value={info.extraPayment || ""}
+                        onChange={e => setInfo({ ...info, extraPayment: e.target.value })} />
+                    </label>
+                  )}
+                </div>)}
+              </div>
               <div className="space-y-1.5">
                 <div className="text-sm font-semibold text-navy">مقصران</div>
                 {Object.entries(BLAMES).map(([k, v]) => chk(v, info.blames.includes(k), () => setInfo({ ...info, blames: toggle(info.blames, k) })))}

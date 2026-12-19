@@ -4,6 +4,7 @@ const reminders = require("../controllers/parcelReminders.controller");
 const c = require("../controllers/crm.controller");
 
 router.use(verifyToken, requireRole("ADMIN", "EMPLOYEE"));
+router.get("/ambassadors", c.ambassadors);
 router.get("/parcels", c.list);
 router.get("/parcels/:id", c.detail);
 router.get("/parcels/:id/reminder", reminders.get);

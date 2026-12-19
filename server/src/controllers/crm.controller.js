@@ -302,10 +302,18 @@ async function setArrivalExpense(req, res) {
   }
 }
 
+async function ambassadors(req, res) {
+  try {
+    const rows = await prisma.basePerson.findMany({ where: { role: "سفیر" },
+      select: { id: true, name: true, notes: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
+    res.json({ rows });
+  } catch (error) { fail(res, error); }
+}
+
 async function saveArrivalNotes(req, res) {
   try {
     const id = Number(req.params.id);
-    const keys = ["ambassador", "ambassadorNote", "issueDescription"];
+    const keys = ["ambassador", "ambassadorNote"];
     const body = req.body || {};
     const values = Object.fromEntries(keys.filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
     if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647 || !Object.keys(values).length ||
@@ -315,7 +323,6 @@ async function saveArrivalNotes(req, res) {
     const data = {};
     if ("ambassador" in values) data.arrivalAmbassadorName = values.ambassador.trim();
     if ("ambassadorNote" in values) data.arrivalAmbassadorNote = values.ambassadorNote.trim();
-    if ("issueDescription" in values) data.issueDescription = values.issueDescription.trim() || null;
     for (let attempt = 0; ; attempt += 1) {
       try {
         await prisma.$transaction(async (db) => {
@@ -366,4 +373,4 @@ async function resendSms(req, res) {
   } catch (err) { fail(res, err); }
 }
 
-module.exports = { list, detail, setFlags, setInfo, setArrivalExpense, saveArrivalNotes, resendSms, applyFlags, buildWhere, rowOf };
+module.exports = { ambassadors, list, detail, setFlags, setInfo, setArrivalExpense, saveArrivalNotes, resendSms, applyFlags, buildWhere, rowOf };

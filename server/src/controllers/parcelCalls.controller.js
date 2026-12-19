@@ -1,3 +1,4 @@
+const payments = require("../services/receiverPayments");
 // «اطلاعات تماس‌های گرفته‌شده» روی هر گیرنده (معادل فرم CRM/ERM در فاکس‌پرو): تماس‌ها، اشکال‌ها، علت و مقصر و مبلغ خسارت.
 const prisma = require("../config/prisma");
 const { accountChoices, reference, syncDamage } = require("../services/damageAccounting.service");
@@ -22,7 +23,8 @@ async function overview(parcelId) {
     },
   });
   if (!parcel) return null;
-  const [accounts, posted] = await Promise.all([
+  const [accounts, posted, extraPayment] = await Promise.all([
+    payments.balance(prisma, parcelId),
     accountChoices(prisma, parcel, ["CARRIER", "UNLOADER"]),
     prisma.baseLedgerEntry.findMany({ where: { entryType: "DAMAGE", receiptNo: reference(parcel.id) }, select: { kind: true, partyKey: true } }),
   ]);
@@ -30,7 +32,7 @@ async function overview(parcelId) {
   return {
     parcel: { id: parcel.id, crmResponse: parcel.crmResponse, trackingCode: parcel.trackingCode, receiverName: parcel.receiverName, receiverPhone: parcel.receiverPhone, receiverCity: parcel.receiverCity },
     calls: parcel.calls, issues: parcel.issues,
-    info: { causes: json(parcel.issueCauses), blames: json(parcel.issueBlames), damageAmount: parcel.damageAmount, resolved: parcel.issueResolved, problem: parcel.hasIssue, accounts, damageAccounts },
+    info: { extraPayment, causes: json(parcel.issueCauses), blames: json(parcel.issueBlames), damageAmount: parcel.damageAmount, resolved: parcel.issueResolved, problem: parcel.hasIssue, accounts, damageAccounts },
   };
 }
 
@@ -90,7 +92,7 @@ async function removeIssue(req, res) {
   try {
     const issue = await prisma.parcelIssue.delete({ where: { id: Number(req.params.id) } });
     const left = await prisma.parcelIssue.count({ where: { parcelId: issue.parcelId } });
-    if (!left) await prisma.parcel.updateMany({ where: { id: issue.parcelId, OR: [{ damageAmount: null }, { damageAmount: 0 }] }, data: { hasIssue: false } });
+    if (!left && !(await payments.balance(prisma, issue.parcelId))) await prisma.parcel.updateMany({ where: { id: issue.parcelId, OR: [{ damageAmount: null }, { damageAmount: 0 }] }, data: { hasIssue: false } });
     ok(res, { ok: true });
   } catch (err) { fail(res, err); }
 }
@@ -103,6 +105,10 @@ async function saveInfo(req, res) {
     const amount = raw === "" ? null : Number(raw);
     if (amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) return res.status(400).json({ error: "مبلغ خسارت را به ریال و به‌صورت عدد صحیح وارد کنید." });
     const causes = CAUSES.filter((cause) => Array.isArray(b.causes) && b.causes.includes(cause));
+    const extra = toEnglishDigits(b.extraPayment).trim().replace(/[,٬]/g, "");
+    const extraPayment = causes.includes("EXTRA_PAYMENT") ? Number(extra) : 0;
+    if (causes.includes("EXTRA_PAYMENT") && (!/^\d+$/.test(extra) || !Number.isSafeInteger(extraPayment) || extraPayment <= 0))
+      return res.status(400).json({ error: "مبلغ پرداخت اضافی گیرنده را به ریال و بیشتر از صفر وارد کنید." });
     const blames = BLAMES.filter((blame) => Array.isArray(b.blames) && b.blames.includes(blame));
     if (amount > 0 && !causes.length) return res.status(400).json({ error: "برای ثبت خسارت، علت را مشخص کنید." });
     await prisma.$transaction(async (db) => {
@@ -116,6 +122,7 @@ async function saveInfo(req, res) {
         },
         include: { invoice: { select: { invoiceNumber: true, senderName: true, partnerCompanyId: true } } },
       });
+      await payments.reconcile(db, parcel, extraPayment, req.user.id, b.previousExtraPayment);
       await syncDamage(db, parcel, blames, b.damageAccounts, amount, req.user?.id ?? null);
     });
     ok(res, await overview(pid(req)));
@@ -126,4 +133,9 @@ async function saveInfo(req, res) {
   }
 }
 
-module.exports = { get, addCall, removeCall, addIssue, removeIssue, saveInfo };
+async function receiverFund(req, res) {
+  try { res.json({ rows: await payments.list(prisma) }); }
+  catch (err) { fail(res, err); }
+}
+
+module.exports = { receiverFund, get, addCall, removeCall, addIssue, removeIssue, saveInfo };

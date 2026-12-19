@@ -199,7 +199,7 @@ async function ledger(req, res) {
     const { from, to } = range(q);
     const kindParam = KINDS[q.kind] || null; // null = حساب کل (همه‌ی انواع)
     const partyKey = trim(q.partyKey);
-    const where = { entryDate: { lte: to } };
+    const where = { entryDate: { lte: to }, kind: { not: "RECEIVER" } };
     if (kindParam) where.kind = kindParam;
     if (partyKey) where.partyKey = partyKey;
     const entries = await prisma.baseLedgerEntry.findMany({ where, orderBy: [{ entryDate: "asc" }, { id: "asc" }], take: 20000 });

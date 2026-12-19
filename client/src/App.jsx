@@ -1,3 +1,4 @@
+import ReceiverFund from "./pages/ReceiverFund";
 import PettyCash from "./pages/PettyCash";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
@@ -302,6 +303,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/finance/receivers" element={<ProtectedRoute roles={["ADMIN"]}><ReceiverFund /></ProtectedRoute>} />
       <Route
         path="/finance/:kind?"
         element={

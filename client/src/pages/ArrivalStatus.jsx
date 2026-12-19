@@ -129,10 +129,36 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
   </form>;
 }
 
+function IssueSummary({ notes, offset }) {
+  const [open, setOpen] = useState(false);
+  const full = (notes || []).join(" • ");
+  const middle = Math.ceil(full.length / 2);
+  const split = full.length <= 42 ? full.length :
+    (full.lastIndexOf(" ", middle) > middle / 2 ? full.lastIndexOf(" ", middle) : middle);
+  const text = (offset ? full.slice(split) : full.slice(0, split)).trim();
+  if (!text && offset) return null;
+  return <Cell label={offset ? "توضیحات ایرادات (ادامه)" : "توضیحات ایرادات"} tone={text ? "bg-danger-soft" : ""}>
+    {text ? <button type="button" className="line-clamp-2 w-full text-right text-danger" title={full}
+      onClick={() => setOpen(true)}>{text}</button> : "—"}
+    {open && <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setOpen(false)}>
+      <section role="dialog" aria-label="توضیحات ایرادات" className="card max-h-[75vh] w-full max-w-lg overflow-auto p-4" onClick={e => e.stopPropagation()}>
+        <button type="button" className="btn-ghost float-left" onClick={() => setOpen(false)}>بستن</button>
+        <h3 className="mb-4 font-bold">توضیحات ایرادات</h3>
+        {notes.map((note, i) => <p key={i} className="whitespace-pre-wrap break-words border-t border-line py-2">{note}</p>)}
+      </section>
+    </div>}
+  </Cell>;
+}
+
 function ArrivalNoteFields({ detail, keys, onSaved }) {
   const [values, setValues] = useState({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [people, setPeople] = useState([]);
+  useEffect(() => {
+    api.get("/crm/ambassadors").then(({ data }) => setPeople(data.rows))
+      .catch(() => setMessage("فهرست سفیران بارگذاری نشد."));
+  }, []);
   const changed = keys.some(([key]) => values[key] !== undefined && values[key] !== (detail[key] || ""));
   async function saveNotes() {
     setSaving(true); setMessage("");
@@ -140,6 +166,7 @@ function ArrivalNoteFields({ detail, keys, onSaved }) {
       const payload = Object.fromEntries(keys.map(([key]) => [key, values[key] ?? detail[key] ?? ""]));
       const { data } = await api.put(`/crm/parcels/${detail.id}/arrival-notes`, payload);
       onSaved(data);
+      api.get("/crm/ambassadors").then(({ data }) => setPeople(data.rows)).catch(() => {});
       setValues({});
       setMessage("ثبت شد.");
     } catch (error) { setMessage(error.response?.data?.error || "ثبت انجام نشد."); }
@@ -148,10 +175,24 @@ function ArrivalNoteFields({ detail, keys, onSaved }) {
   return <>
     {keys.map(([key, label]) => <Cell key={key} label={label}>
       {key === "ambassador"
-        ? <input className="input w-full" aria-label={label} maxLength={191} value={values[key] ?? detail[key] ?? ""} onChange={(e) => setValues((draft) => ({ ...draft, [key]: e.target.value }))} />
+        ? <div className="flex items-center gap-1">
+            <input className="input min-w-0 flex-1" aria-label={label} maxLength={191} value={values[key] ?? detail[key] ?? ""}
+              onChange={e => setValues({ ...values, ambassador: e.target.value })} />
+            <label className="relative grid h-7 w-7 shrink-0 place-items-center rounded border border-line bg-accent-soft focus-within:ring-2">
+              <ChevronDown size={16} />
+              <select aria-label="انتخاب سفیر ثبت‌شده" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value=""
+                onChange={e => {
+                  const person = people.find(p => p.id === Number(e.target.value));
+                  if (person) setValues({ ambassador: person.name, ambassadorNote: person.notes || "" });
+                }}>
+                <option value="" disabled>انتخاب سفیر</option>
+                {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+          </div>
         : <textarea className="input w-full" aria-label={label} maxLength={5000} rows={2} value={values[key] ?? detail[key] ?? ""} onChange={(e) => setValues((draft) => ({ ...draft, [key]: e.target.value }))} />}
     </Cell>)}
-    <button className="btn-ghost" type="button" disabled={!changed || saving} onClick={saveNotes}>ذخیره {keys.length > 1 ? "سفیر" : "ایراد"}</button>
+    <button className="btn-ghost" type="button" disabled={!changed || saving} onClick={saveNotes}>ذخیره سفیر</button>
     {message && <small role="status">{message}</small>}
   </>;
 }
@@ -421,6 +462,7 @@ export default function ArrivalStatus() {
                                 <Cell label="انبار تخلیه">{d.destinationHub}</Cell>
                                 <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
                                 <Cell label="نام و شماره متصدی">{d.operatorContact}</Cell>
+                                <IssueSummary notes={d.issueNotes} offset={0} />
                               </Column>
                               <Column>
                                 {d.arrivalShowOutOfCity !== false && outOfCityField}
@@ -436,6 +478,7 @@ export default function ArrivalStatus() {
                                 {field("carrierOtherCosts", "سایر هزینه باربری")}
                                 {field("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
                                 {field("carrierCityCost", "طلب خرج شهری از باربری")}
+                                <IssueSummary notes={d.issueNotes} offset={1} />
                               </Column>
                               <Column>
                                 {field("unloadPercent", "درصد کف تخلیه")}
@@ -447,13 +490,6 @@ export default function ArrivalStatus() {
                                 <ArrivalNoteFields detail={{ ...d, id: r.id }} keys={[["ambassador", "نام سفیر"], ["ambassadorNote", "توضیح سفیر"]]}
                                   onSaved={(patch) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...patch } }))} />
                                 {field("ambassadorCost", "هزینه سفیر")}
-                              </Column>
-                            </Grid>
-                            <Grid>
-                              <Column>
-                                <ArrivalNoteFields detail={{ ...d, id: r.id }} keys={[["issueDescription", "توضیحات ایرادات"]]}
-                                  onSaved={(patch) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...patch } }))} />
-                                {d.issueNotes?.length > 0 && <Cell label="ایرادهای ثبت‌شده" tone="bg-danger-soft">{d.issueNotes.join(" · ")}</Cell>}
                               </Column>
                             </Grid>
                             <div className="recipient-actions">
