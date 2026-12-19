@@ -30,6 +30,7 @@ function prepare(parcels, body, print) {
     plate: clean(body.plate,50), waybill: clean(body.waybill), truckFare: price(body.truckFare),
     carrier: clean(body.carrier) || "دربستی", terms: clean(body.terms,5000),
   };
+  if (direct && body.truckFare !== "" && !meta.truckFare) problem("کرایه ماشین باید عدد صحیح مثبت باشد.");
   if (direct && print && (!meta.plate || !meta.truckFare || !meta.waybill))
     problem("شماره پلاک، شماره بارنامه و کرایه ماشین را وارد کنید.");
   if (!Array.isArray(body.rows) || body.rows.length !== parcels.length) problem("فهرست محموله‌ها تغییر کرده است.");

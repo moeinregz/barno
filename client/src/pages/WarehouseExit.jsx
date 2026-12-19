@@ -274,7 +274,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
 
       <div className="card mb-4 space-y-3 p-4 print:hidden">
         {!showRegistered && <form className="flex flex-wrap items-end gap-3" onSubmit={saveExit}>
-          <label className="min-w-[220px] flex-1"><span className="label">نام راننده یا ماشین</span><input className="input" required maxLength={191} value={driver} onChange={(event) => setDriver(event.target.value)} placeholder="مثلاً وانت احمدی" /></label>
+          <label className="min-w-[220px] flex-1"><span className="label">{mode === "DIRECT" ? "نام راننده (ثبت در اشخاص)" : "نام راننده یا ماشین"}</span><input className="input" required maxLength={191} value={driver} onChange={(event) => setDriver(event.target.value)} placeholder={mode === "DIRECT" ? "نام و نام خانوادگی راننده" : "مثلاً وانت احمدی"} /></label>
           <label className="min-w-[210px] flex-1"><span className="label">مسیر خروج</span><select className="input" value={mode} onChange={(event) => setMode(event.target.value)}><option value="CARRIER">انتقال به باربری</option><option value="DIRECT">دربستی مستقیم به مقصد</option></select></label>
           <button type="submit" className="btn-primary" disabled={savingExit || !selectedIds.length}>ثبت خروج ({selectedIds.length})</button>
         </form>}
