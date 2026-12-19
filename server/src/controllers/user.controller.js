@@ -1,3 +1,4 @@
+const { teams, validTeam } = require("../services/teamTasks");
 const bcrypt = require("bcryptjs");
 const prisma = require("../config/prisma");
 const { validatePasswordStrength } = require("../utils/password");
@@ -24,7 +25,13 @@ async function listUsers(req, res) {
     orderBy: { createdAt: "desc" },
     select: USER_SELECT,
   });
-  res.json({ users: users.map(outUser) });
+  const memberships = await prisma.taskMember.findMany({ where: { userId: { in: users.filter(u => u.role === "EMPLOYEE").map(u => u.id) } } });
+  const byUser = new Map();
+  for (const {userId, team} of memberships) {
+    if (!byUser.has(userId)) byUser.set(userId, []);
+    byUser.get(userId).push(team);
+  }
+  res.json({ teams, users: users.map(u => ({ ...outUser(u), teams: byUser.get(u.id) || [] })) });
 }
 
 async function createUser(req, res) {
@@ -40,6 +47,11 @@ async function createUser(req, res) {
     return res.status(400).json({ error: "برای نقش «شرکت همکار» باید یک شرکت انتخاب شود." });
   }
 
+  const selected = req.body.teams ?? [];
+  if (!Array.isArray(selected) || !selected.every(validTeam) || (selected.length && (role || "EMPLOYEE") !== "EMPLOYEE")) {
+    return res.status(400).json({ error: "تیم انتخابی برای این کاربر معتبر نیست." });
+  }
+  const assigned = [...new Set(selected)];
   const strength = validatePasswordStrength(password);
   if (!strength.valid) {
     return res.status(400).json({ error: strength.message });
@@ -51,22 +63,28 @@ async function createUser(req, res) {
   }
 
   const hashed = await bcrypt.hash(password, 10);
-  const user = await prisma.user.create({
-    data: {
-      name,
-      username,
-      phone: phone || null,
-      password: hashed,
-      role: role || "EMPLOYEE",
-      partnerCompanyId: role === "COMPANY" ? Number(partnerCompanyId) : null,
-      // محدودیت شهرِ تیکت فقط برای کارمند معنی دارد
-      ticketCities: (role || "EMPLOYEE") === "EMPLOYEE" ? storeCities(ticketCities) : null,
-      ticketIncludeNoCity: (role || "EMPLOYEE") === "EMPLOYEE" ? Boolean(ticketIncludeNoCity) : false,
-    },
-    select: USER_SELECT,
+  const user = await prisma.$transaction(async db => {
+    const created = await db.user.create({
+      data: {
+        name,
+        username,
+        phone: phone || null,
+        password: hashed,
+        role: role || "EMPLOYEE",
+        partnerCompanyId: role === "COMPANY" ? Number(partnerCompanyId) : null,
+        // محدودیت شهرِ تیکت فقط برای کارمند معنی دارد
+        ticketCities: (role || "EMPLOYEE") === "EMPLOYEE" ? storeCities(ticketCities) : null,
+        ticketIncludeNoCity: (role || "EMPLOYEE") === "EMPLOYEE" ? Boolean(ticketIncludeNoCity) : false,
+      },
+      select: USER_SELECT,
+    });
+    if (assigned.length) {
+      await db.taskMember.createMany({ data: assigned.map(team => ({ userId: created.id, team })) });
+    }
+    return created;
   });
 
-  res.status(201).json({ user: outUser(user) });
+  res.status(201).json({ user: { ...outUser(user), teams: assigned } });
 }
 
 // ویرایش اطلاعات کاربر (نام، نام‌کاربری، شماره، نقش، شرکت) و در صورت

@@ -10,9 +10,10 @@ import { useLiveRefresh } from "../hooks/useLiveRefresh";
 
 const ROLE_LABEL = { ADMIN: "ادمین", EMPLOYEE: "کارمند", WAREHOUSE: "انبار", COMPANY: "شرکت همکار" };
 const PAGE_SIZE = 10;
-const EMPTY_FORM = { name: "", username: "", phone: "", password: "", role: "EMPLOYEE", partnerCompanyId: "", ticketCities: [], ticketIncludeNoCity: false };
+const EMPTY_FORM = { teams: [], name: "", username: "", phone: "", password: "", role: "EMPLOYEE", partnerCompanyId: "", ticketCities: [], ticketIncludeNoCity: false };
 
 export default function EmployeesAdmin() {
+  const [teams, setTeams] = useState({});
   const [users, setUsers] = useState([]);
   const [partners, setPartners] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -36,6 +37,7 @@ export default function EmployeesAdmin() {
       api.get("/admin/partners"),
       api.get("/users/city-options").catch(() => ({ data: { cities: [] } })),
     ]);
+    setTeams(usersData.teams || {});
     setUsers(usersData.users);
     setPartners(partnersData.partners);
     setCityOptions(citiesRes.data.provinces || []);
@@ -62,7 +64,7 @@ export default function EmployeesAdmin() {
     }
     setCreating(true);
     try {
-      await api.post("/users", form);
+      await api.post("/users", { ...form, teams: isEmployeeRole ? form.teams : [] });
       setForm(EMPTY_FORM);
       await load();
     } catch (err) {
@@ -202,6 +204,23 @@ export default function EmployeesAdmin() {
           </div>
         )}
         {isEmployeeRole && (
+          <fieldset className="sm:col-span-2 lg:col-span-6">
+            <legend className="label">تیم‌های کارمند (اختیاری)</legend>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(teams).map(([key, title]) => (
+                <label key={key} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${form.teams.includes(key) ? "border-teal bg-teal-soft" : "border-line"}`}>
+                  <input type="checkbox" checked={form.teams.includes(key)} onChange={e => {
+                    const checked = e.target.checked;
+                    setForm(f => ({ ...f, teams: checked ? [...f.teams, key] : f.teams.filter(t => t !== key) }));
+                  }} />
+                  {title}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-ink-soft">برای دریافت تسک یک یا چند تیم انتخاب کنید. عضویت در تیم، سطح دسترسی کارمند را تغییر نمی‌دهد.</p>
+          </fieldset>
+        )}
+        {isEmployeeRole && (
           <div className="sm:col-span-2 lg:col-span-6">
             <label className="label">استان‌های تیکت‌هایی که این کارمند می‌بیند (اختیاری)</label>
             <CityMultiSelect
@@ -265,7 +284,9 @@ export default function EmployeesAdmin() {
                   <td className="px-4 py-3 font-medium whitespace-nowrap">{u.name}</td>
                   <td className="px-4 py-3 text-ink-soft whitespace-nowrap" dir="ltr">{u.username}</td>
                   <td className="px-4 py-3 text-ink-soft whitespace-nowrap" dir="ltr">{u.phone || "—"}</td>
-                  <td className="px-4 py-3 whitespace-nowrap">{ROLE_LABEL[u.role] || u.role}</td>
+                  <td className="px-4 py-3 whitespace-nowrap">{ROLE_LABEL[u.role] || u.role}
+                    {u.role === "EMPLOYEE" && <div className="mt-1 text-xs text-ink-soft">{u.teams?.map(key => teams[key]).join("، ") || "بدون تیم"}</div>}
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap">{u.partnerCompany?.name || "—"}</td>
                   <td className="px-4 py-3 max-w-[240px]">
                     {u.role !== "EMPLOYEE" ? (
