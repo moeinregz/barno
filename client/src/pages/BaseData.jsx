@@ -198,8 +198,8 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                             <option value="1">بله</option><option value="0">خیر</option>
                           </select>
                         ) : f.type === "enum" ? (
-                          <select className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)}>
-                            <option value="">— انتخاب —</option>
+                          <select aria-label={f.label} className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)}>
+                            <option value="">{f.carrierRef ? "بدون باربری پیش‌فرض" : "— انتخاب —"}</option>
                             {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                           </select>
                         ) : f.type === "date" ? (

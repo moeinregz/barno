@@ -222,6 +222,9 @@ model DestinationHub {
 // اصلاح کند - نزدیک‌ترین‌یابی همیشه از همین جدول خوانده می‌شود، نه از
 // روی متن شهرستان که فقط برای پیدا کردن مرکز شهر اولیه استفاده شده.
 model UnloadingWarehouse {
+  defaultCarrierCode String?
+  defaultCarrier BaseCarrier? @relation(fields: [defaultCarrierCode], references: [code], onDelete: SetNull, onUpdate: Cascade)
+  @@index([defaultCarrierCode])
   acceptsReturns Boolean @default(false)
   id        Int      @id @default(autoincrement())
   province  String // استان
@@ -690,6 +693,8 @@ model BaseGoods {
 }
 
 model BaseCarrier {
+  defaultWarehouses UnloadingWarehouse[]
+  defaultRoutes BaseUnloading[]
   id        Int      @id @default(autoincrement())
   code      String   @unique
   cityName  String
@@ -746,6 +751,9 @@ model BaseCustomer {
 }
 
 model BaseUnloading {
+  defaultCarrierCode String?
+  defaultCarrier BaseCarrier? @relation(fields: [defaultCarrierCode], references: [code], onDelete: SetNull, onUpdate: Cascade)
+  @@index([defaultCarrierCode])
   defaultForCity Boolean @default(false)
   acceptsReturns Boolean @default(false)
   id                 Int      @id @default(autoincrement())

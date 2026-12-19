@@ -79,11 +79,13 @@ const fail = (res, err) => {
 // GET /meta — ساختار همه‌ی جدول‌ها + تعداد ردیف هرکدام
 async function meta(req, res) {
   try {
+    const carriers = await prisma.baseCarrier.findMany({where:officialCarrier, select:{code:true,name:true}, orderBy:{name:"asc"}});
+    const options = carriers.map(c => ({value:c.code,label:c.name + " · " + c.code}));
     const out = [];
     for (const [key, t] of Object.entries(TABLES)) {
       let count = null;
       try { count = await prisma[t.model].count(t.where ? { where: t.where } : undefined); } catch { /* جدول هنوز ساخته نشده */ }
-      out.push({ key, title: t.title, icon: t.icon, hidden: !!t.hidden, existingRowsOnly: !!t.existingRowsOnly, list: t.list, fields: t.fields, filters: t.filters || null, count });
+      out.push({ key, title: t.title, icon: t.icon, hidden: !!t.hidden, existingRowsOnly: !!t.existingRowsOnly, list: t.list, fields: t.fields.map(f => f.carrierRef ? {...f,type:"enum",options} : f), filters: t.filters || null, count });
     }
     res.json({ tables: out });
   } catch (err) { fail(res, err); }
@@ -634,6 +636,9 @@ async function importExcel(req, res) {
 }
 
 async function saveBaseRow(t, data, id) {
+  if (data.defaultCarrierCode && !await prisma.baseCarrier.findFirst({
+    where:{...officialCarrier,code:data.defaultCarrierCode},select:{id:true}
+  })) throw Object.assign(new Error("باربری پیش‌فرض در فهرست باربری‌ها نیست."),{status:400});
   const write = (db) => id == null ? db[t.model].create({ data }) : db[t.model].update({ where: { id }, data });
   if (t.model !== "baseUnloading") return write(prisma);
   for (let attempt = 0; ; attempt += 1) {
