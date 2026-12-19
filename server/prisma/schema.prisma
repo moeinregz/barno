@@ -440,6 +440,7 @@ model Parcel {
   issueCauses  String? @db.Text // JSON: کلید علت‌های اشکال
   issueBlames  String? @db.Text // JSON: مقصران (SENDER | CARRIER | UNLOADER | BARNO)
   damageAmount Float?
+  warehouseIssue Boolean @default(false)
   issueResolved Boolean @default(false)
   receiverConfirmedAt DateTime?
   receiverConfirmedIp String?   @db.VarChar(64)

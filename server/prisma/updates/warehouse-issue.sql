@@ -1,0 +1,1 @@
+ALTER TABLE `Parcel` ADD COLUMN `warehouseIssue` BOOLEAN NOT NULL DEFAULT false;
