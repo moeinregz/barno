@@ -1,3 +1,4 @@
+const { defaultCarrierName } = require("../services/defaultCarrier");
 const { returnFields } = require("../utils/returnType");
 const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
 const { normalizeRef } = require("../utils/refs");
@@ -853,14 +854,9 @@ async function buildParcelCreateData(p, trackingCode) {
     }
   }
 
-  // نام باربری: حالت اول (پیش‌فرض) - اگر خودِ درخواست چیزی برای این
-  // مرسوله مشخص نکرده، از تنظیمات کلی (AppSettings.defaultCarrierName)
-  // پر می‌شود. حالت دوم (مقدار متفاوت برای همین رسید) از قبل با ویرایش
-  // دستی مرسوله (ParcelFormModal) پوشش داده شده - همین که اینجا مقداری
-  // برایش فرستاده شود، دیگر default جایگزینش نمی‌شود.
   if (!data.carrierName) {
-    const settings = await prisma.appSettings.findUnique({ where: { id: 1 } });
-    if (settings?.defaultCarrierName) data.carrierName = settings.defaultCarrierName;
+    const name = await defaultCarrierName(prisma, data);
+    if (name) data.carrierName = name;
   }
 
   // مرحله دیگر دستی انتخاب نمی‌شود - همیشه خودکار از روی داده‌های همین
@@ -905,11 +901,8 @@ async function buildParcelUpdateData(p, existing) {
       }
     }
     if (!merged.carrierName) {
-      const settings = await prisma.appSettings.findUnique({ where: { id: 1 } });
-      if (settings?.defaultCarrierName) {
-        data.carrierName = settings.defaultCarrierName;
-        merged.carrierName = data.carrierName;
-      }
+      const name = await defaultCarrierName(prisma, merged);
+      if (name) data.carrierName = merged.carrierName = name;
     }
 
     // اگر ادمین مرحله را دستی گذاشته باشد، sync آن را برنمی‌گرداند.

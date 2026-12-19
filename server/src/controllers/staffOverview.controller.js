@@ -22,6 +22,7 @@ async function warehouseStock(req, res) {
   const search = String(req.query.search || "").trim();
   // صفحه‌ی انبار: همه‌ی گیرنده‌ها (حتی ارسال‌شده) برای ثبت و تغییر اطلاعات؛ جدیدترین‌ها اول.
   const where = { invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false } };
+  if (req.query.warehouseIssues === "1") where.warehouseIssue = true;
   if (req.query.partnerCompanyId) where.invoice = { ...where.invoice, partnerCompanyId: Number(req.query.partnerCompanyId) };
   if (search) {
     where.AND = [{
@@ -41,7 +42,7 @@ async function warehouseStock(req, res) {
   const parcels = rows.map((p) => {
     const since = p.invoice?.registeredAt || p.createdAt;
     return {
-      id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, senderName: p.invoice?.senderName, companyName: p.invoice?.companyName,
+      warehouseIssue: p.warehouseIssue, id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, senderName: p.invoice?.senderName, companyName: p.invoice?.companyName,
       trackingCode: p.trackingCode, havaleNumber: p.havaleNumber, bijakNumber: p.bijakNumber,
       receiverName: p.receiverName, receiverPhone: p.receiverPhone, receiverCity: p.receiverCity, destinationHub: p.destinationHub,
       items: parseItems(p.items), content: p.content, goodsQuantity: p.goodsQuantity, goodsValue: p.goodsValue,

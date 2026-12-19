@@ -23,6 +23,7 @@ const CALL = [
 const f = (key, label, type = "text", extra = {}) => ({ key, label, type, ...extra });
 
 const unloadingProfileFields = [
+  f("defaultCarrierCode", "باربری پیش‌فرض", "text", { carrierRef: true, group: "اطلاعات اصلی" }),
   f("originCarrier", "باربری مبدا", "text", { group: "اطلاعات اصلی" }),
   f("unloadName", "نام تخلیه بار", "text", { group: "اطلاعات اصلی" }),
   f("phone", "تلفن تخلیه بار", undefined, { group: "اطلاعات اصلی" }),
@@ -122,7 +123,7 @@ const TABLES = {
   unloadingWarehouses: {
     icon: "Warehouse", model: "unloadingWarehouse", title: "انبارهای تخلیه بار", existingRowsOnly: true,
     orderBy: [{ province: "asc" }, { city: "asc" }],
-    list: ["province", "city", "personId", "address"], search: ["province", "city", "address"],
+    list: ["province", "city", "personId", "defaultCarrierCode", "address"], search: ["province", "city", "address"],
     filters: [{ key: "province", label: "جستجو بر اساس استان" }],
     fields: [
       f("acceptsReturns", "برگشتی دارد", "bool", { group: "تخلیه بار" }),
@@ -137,7 +138,7 @@ const TABLES = {
   },
   unloadings: {
     icon: "Warehouse", model: "baseUnloading", title: "مسیرهای تخلیه بار", orderBy: [{ id: "asc" }],
-    list: ["originCarrier", "destCity", "unloadName", "personId", "address", "phone"],
+    list: ["originCarrier", "destCity", "unloadName", "defaultCarrierCode", "personId", "address", "phone"],
     search: ["originCarrier", "destCity", "unloadName", "unloadCarrierName", "phone"],
     fields: [
       f("defaultForCity", "تخلیه بار پیش‌فرض این شهر", "bool", { group: "اطلاعات اصلی" }),

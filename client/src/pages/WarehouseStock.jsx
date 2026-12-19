@@ -2,7 +2,7 @@ import { returnLabel } from "../components/ReturnType";
 import WarehouseImport from "../components/WarehouseImport";
 import ShipmentFilters from "../components/ShipmentFilters";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { PackageOpen, Search, Loader2, RefreshCw, Boxes, MapPin, Layers } from "lucide-react";
 import Layout from "../components/Layout";
 import api from "../api/axios";
@@ -17,6 +17,12 @@ import { fixItem } from "../utils/items";
 const PAGE_SIZES = [50, 100, 150, 200];
 
 export default function WarehouseStock() {
+  const [params] = useSearchParams();
+  const problems = params.get("tab") === "problems";
+  return <StockList key={String(problems)} problems={problems} />;
+}
+
+function StockList({ problems }) {
   const [data, setData] = useState({ parcels: [], summary: { receivers: 0, totalQty: 0, totalValue: 0, byCity: [] }, truncated: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -28,7 +34,7 @@ export default function WarehouseStock() {
   const [partner, setPartner] = useState("");
   const [partners, setPartners] = useState([]);
   const [city, setCity] = useState("");
-  const [status, setStatus] = useState("inWh"); // پیش‌فرض: فقط ارسال‌نشده‌ها | "" = همه | sent | arrived | delivered
+  const [status, setStatus] = useState(problems ? "" : "inWh"); // پیش‌فرض: فقط ارسال‌نشده‌ها | "" = همه | sent | arrived | delivered
   // گیرنده‌ای که همین الان ذخیره شده، چند ثانیه در لیست می‌ماند (تا کاربر نتیجه را ببیند) و بعد از «انبار» حذف می‌شود.
   const [lingering, setLingering] = useState(() => new Set());
   const timers = useRef({});
@@ -41,7 +47,7 @@ export default function WarehouseStock() {
       setOpenKey((key) => key === `p${id}` || key?.startsWith(`p${id}-`) ? null : key);
     }, 6000);
   };
-  const [view, setView] = useState("items"); // items | receivers
+  const [view, setView] = useState(problems ? "receivers" : "items"); // items | receivers
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const { user } = useAuth();
@@ -61,7 +67,7 @@ export default function WarehouseStock() {
     if (!opts?.silent) setLoading(true);
     try {
       const { data: d } = await api.get("/overview/warehouse-stock", {
-        signal: controller.signal, params: { ...crmFilters, search: q || undefined, partnerCompanyId: partner || undefined },
+        signal: controller.signal, params: { ...crmFilters, warehouseIssues: problems ? "1" : undefined, search: q || undefined, partnerCompanyId: partner || undefined },
       });
       if (!controller.signal.aborted) setData(d);
     } catch (error) {
@@ -69,7 +75,7 @@ export default function WarehouseStock() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [q, partner, crmFilters]);
+  }, [q, partner, crmFilters, problems]);
   useEffect(() => { load(); return () => request.current?.abort(); }, [load]);
   useLiveRefresh(["parcels", "invoices"], () => load({ silent: true }));
 
@@ -104,11 +110,15 @@ export default function WarehouseStock() {
 
   return (
     <Layout wide>
+      <nav className="mb-3 flex flex-wrap gap-2" aria-label="بخش‌های انبار">
+        <Link to="/warehouse-stock" className={problems ? "btn-ghost" : "btn-primary"} aria-current={problems ? undefined : "page"}>انبار</Link>
+        <Link to="/warehouse-stock?tab=problems" className={problems ? "btn-primary" : "btn-ghost text-danger"} aria-current={problems ? "page" : undefined}>امور مشکل‌داران انبار</Link>
+      </nav>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-navy"><PackageOpen size={18} /></div>
         <div>
-          <h1 className="text-xl font-extrabold leading-tight text-navy">انبار</h1>
-          <p className="text-[11px] text-ink-soft">گیرنده‌های ارسال‌نشده با کالاهایشان؛ با تیک «ارسال شده» کمی بعد از این لیست خارج می‌شوند (با فیلتر «همه‌ی وضعیت‌ها» همیشه دیده می‌شوند). روی هر گیرنده کلیک کنید تا اطلاعاتش را ثبت یا تغییر دهید.</p>
+          <h1 className="text-xl font-extrabold leading-tight text-navy">{problems ? "امور مشکل‌داران انبار" : "انبار"}</h1>
+          <p className="text-[11px] text-ink-soft">{problems ? "فقط گیرنده‌های علامت‌خورده در انبار نمایش داده می‌شوند. برای رفع مشکل، ردیف گیرنده را باز کنید." : "گیرنده‌های ارسال‌نشده با کالاهایشان؛ با تیک «ارسال شده» کمی بعد از این لیست خارج می‌شوند (با فیلتر «همه‌ی وضعیت‌ها» همیشه دیده می‌شوند). روی هر گیرنده کلیک کنید تا اطلاعاتش را ثبت یا تغییر دهید."}</p>
         </div>
         <div className="ms-auto flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded-lg bg-navy px-3 py-1.5 font-bold text-white"><Boxes size={13} className="me-1 inline" />{parcels.length} گیرنده</span>
@@ -117,7 +127,7 @@ export default function WarehouseStock() {
         </div>
       </div>
 
-      <WarehouseImport onSaved={() => load({ silent: true })} />
+      {!problems && <WarehouseImport onSaved={() => load({ silent: true })} />}
       <div className="warehouse-filters card mb-3 flex flex-wrap items-center gap-2 p-2.5">
         <div className="relative min-w-0 flex-[1_1_16rem]">
           <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft" />
@@ -178,7 +188,7 @@ export default function WarehouseStock() {
                   ) : (
                     <td className={td}>{itemsText(p)}</td>
                   )}
-                  <td className={td}>{p.receiverName}{p.isReturnLoad && <span className="ms-1 rounded bg-gold-soft px-1 text-[10px] font-bold text-gold-dark">{returnLabel(p)}</span>}</td>
+                  <td className={td}>{p.receiverName}{p.warehouseIssue && <span className="ms-1 rounded bg-danger-soft px-1 text-[10px] font-bold text-danger">مشکل‌دار</span>}{p.isReturnLoad && <span className="ms-1 rounded bg-gold-soft px-1 text-[10px] font-bold text-gold-dark">{returnLabel(p)}</span>}</td>
                   <td className={td}>{p.receiverCity || "—"}</td>
                   <td className={td}>{p.destinationHub || "—"}</td>
                   <td className={td}>{p.carrierName || "—"}{p.warehouseExitMode === "DIRECT" && p.carrierName !== "دربستی" && <div className="text-xs font-bold text-teal">دربستی</div>}</td>

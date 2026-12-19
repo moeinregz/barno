@@ -118,11 +118,12 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
   }
 
   async function markAsProblem() {
+    if (p.warehouseIssue && !window.confirm("مشکل این گیرنده در انبار رفع شده است؟")) return;
     setSaving(true); setMsg(null);
     try {
-      await api.put(`/operations/parcels/${p.id}/warehouse-issue`);
+      await api.put(`/operations/parcels/${p.id}/warehouse-issue`, { resolved: !!p.warehouseIssue });
       await onSaved?.();
-      setMsg({ ok: true, text: "گیرنده در امور مشکل‌داران ثبت شد." });
+      setMsg({ ok: true, text: p.warehouseIssue ? "مشکل انبار رفع شد." : "گیرنده در امور مشکل‌داران انبار ثبت شد." });
     } catch (error) {
       setMsg({ ok: false, text: error.response?.data?.error || "ثبت مشکل انجام نشد." });
     } finally { setSaving(false); }
@@ -169,8 +170,8 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
                 بارگذاری اکسل
                 <input type="file" accept=".xlsx" className="sr-only" aria-label="بارگذاری اکسل انبار" disabled={saving} onChange={fillFromExcel} />
               </label>
-              <button type="button" className="rounded border border-danger/30 text-danger leading-6" disabled={saving || p.hasIssue} onClick={markAsProblem}>
-                {p.hasIssue ? "ثبت شد" : "مشکل‌دار"}
+              <button type="button" className="rounded border border-danger/30 text-danger leading-6" disabled={saving} onClick={markAsProblem}>
+                {p.warehouseIssue ? "رفع مشکل انبار" : "مشکل‌دار"}
               </button>
             </div>
             {fromFoxpro && (

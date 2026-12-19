@@ -57,12 +57,14 @@ router.get("/issues", staff, run(async (req, res) => {
 router.put("/parcels/:id/warehouse-issue", staff, run(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) throw problem("گیرنده معتبر نیست.");
+  const warehouseIssue = req.body?.resolved !== true;
   const found = await prisma.parcel.updateMany({
     where: { id, invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false } },
-    data: { hasIssue: true, issueResolved: false },
+    data: { warehouseIssue },
   });
   if (!found.count) return res.status(404).json({ error: "گیرنده پیدا نشد." });
-  res.json({ hasIssue: true });
+  emitTopics(["parcels"]);
+  res.json({ warehouseIssue });
 }));
 
 router.put("/parcels/:id/response", staff, run(async (req, res) => {
