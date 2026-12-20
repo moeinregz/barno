@@ -87,7 +87,7 @@ export default function ParcelsTable({
                 .map((p) => (
                 <tr key={p.id} className={p.hasIssue ? "bg-danger/5 hover:bg-danger/10" : "hover:bg-bg/60"}>
                   <td className="px-2 py-2.5">
-                    <p className="font-semibold text-navy">{p.receiverName}</p>
+                    <p className="font-semibold text-navy">{p.receiverName}</p>{p.pickupSender && <small>فرستنده · {p.pickupSender}</small>}
                     {p.isReturnLoad && (
                       <span className="badge bg-accent-soft text-navy text-[10px] mb-0.5" title={p.returnDetail || "۵ مرحله"}>{returnLabel(p)}{p.returnDetail ? " · " + p.returnDetail : ""}</span>
                     )}

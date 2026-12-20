@@ -65,7 +65,7 @@ export default function InvoiceDocPrint({ kind }) {
             <div key={p.id} className={`card p-6 text-sm print:border print:shadow-none ${i > 0 ? "print:break-before-page" : ""}`}>
               <h2 className="mb-3 border-b border-line pb-2 text-base font-extrabold text-navy">{title} — فاکتور <span dir="ltr">{invoice.invoiceNumber}</span></h2>
               <div className="grid grid-cols-2 gap-x-6 gap-y-2">
-                <p><span className="text-ink-soft">فرستنده: </span><b>{sender}</b></p>
+                <p><span className="text-ink-soft">فرستنده: </span><b>{p.pickupSender || sender}</b></p>
                 <p><span className="text-ink-soft">گیرنده: </span><b>{p.receiverName}</b></p>
                 <p><span className="text-ink-soft">تلفن گیرنده: </span><b dir="ltr">{p.receiverPhone || "—"}</b></p>
                 <p><span className="text-ink-soft">شهر مقصد: </span><b>{p.receiverCity || "—"}</b></p>

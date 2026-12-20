@@ -67,7 +67,7 @@ async function group(db, id) {
 function receipt(p) {
   const { receiverName, receiverPhone, receiverAddress, receiverCity, trackingCode, createdAt, checkinTime, paymentMethod, deliveryMethod, bijakNumber } = p;
   return { id:p.id,receiverName,receiverPhone,receiverAddress,receiverCity,trackingCode,createdAt,checkinTime,paymentMethod,deliveryMethod,bijakNumber,
-    payerLabels:usesPayerLabels(p.invoice.partnerCompanyId),items:goods(p), invoice:{senderName:p.invoice.senderName || p.invoice.companyName} };
+    payerLabels:usesPayerLabels(p.invoice.partnerCompanyId),items:goods(p), invoice:{senderName:p.pickupSender || p.invoice.senderName || p.invoice.companyName} };
 }
 async function defaults(db, rows) {
   const warehouses = await db.unloadingWarehouse.findMany({select:{city:true,province:true,address:true,phone:true}});
@@ -91,6 +91,8 @@ async function defaults(db, rows) {
   return result;
 }
 function canPrintPending(p) {
-  return !p.warehouseExitMode && !p.warehouseExitAt && goods(p).length === 1 && price(p.carrierFreightCost) > 0;
+  if (p.warehouseExitMode === "DIRECT") return false;
+  if (p.warehouseExitMode === "CARRIER" && p.exitReportData) return unpack(p).fares.every(f=>price(f)>0);
+  return goods(p).length === 1 && price(p.carrierFreightCost) > 0;
 }
 module.exports = { canPrintPending, prepare, unpack, group, receipt, defaults };

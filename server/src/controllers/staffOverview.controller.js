@@ -42,14 +42,14 @@ async function warehouseStock(req, res) {
   const parcels = rows.map((p) => {
     const since = p.invoice?.registeredAt || p.createdAt;
     return {
-      warehouseIssue: p.warehouseIssue, id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, senderName: p.invoice?.senderName, companyName: p.invoice?.companyName,
+      warehouseIssue: p.warehouseIssue, id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, senderName: p.pickupSender || p.invoice?.senderName, companyName: p.invoice?.companyName,
       trackingCode: p.trackingCode, havaleNumber: p.havaleNumber, bijakNumber: p.bijakNumber,
       receiverName: p.receiverName, receiverPhone: p.receiverPhone, receiverCity: p.receiverCity, destinationHub: p.destinationHub,
       items: parseItems(p.items), content: p.content, goodsQuantity: p.goodsQuantity, goodsValue: p.goodsValue,
       paymentMethod: p.paymentMethod, deliveryMethod: p.deliveryMethod, isReturnLoad: p.isReturnLoad, returnKind: p.returnKind, returnDetail: p.returnDetail, stage: p.stage, hasIssue: p.hasIssue && !p.issueResolved,
       // فیلدهای کشوی انبار (کلیک روی گیرنده)
       invoice: { invoiceNumber: p.invoice?.invoiceNumber }, stageLabel: stageLabel(p.stage, p.isReturnLoad), foxproRowId: p.foxproRowId,
-      warehouseExitMode:p.warehouseExitMode, carrierName: p.carrierName, receiptNumber: p.receiptNumber, notes: p.notes, settleByUnloader: p.settleByUnloader, promisedDeliveryDate: p.promisedDeliveryDate, promisedDeliveryNote: p.promisedDeliveryNote ?? p.notes,
+      warehouseExitMode:p.warehouseExitMode, carrierName: p.carrierName, receiptNumber: p.receiptNumber, notes: p.notes, settleByUnloader: p.settleByUnloader, promisedDeliveryDate: p.promisedDeliveryDate, promisedDeliveryNote: p.promisedDeliveryNote,
       carrierReceiptUrl: p.carrierReceiptUrl, deliveryProofPhotoUrl: p.deliveryProofPhotoUrl,
       isSend: p.isSend, dispatchDate: p.dispatchDate, arrivedAtDestination: p.arrivedAtDestination, arrivedDate: p.arrivedDate,
       isTahvil: p.isTahvil, actualDeliveryDate: p.actualDeliveryDate,

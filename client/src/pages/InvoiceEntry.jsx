@@ -1,4 +1,3 @@
-import ReturnType, { returnLabel, returnError } from "../components/ReturnType";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -50,17 +49,17 @@ const str = (v) => (v === null || v === undefined ? "" : String(v));
 // تبدیل مرسوله‌ی ذخیره‌شده در سرور به مدل فرم (برای ویرایش فاکتور موجود)
 const fromServerParcel = (x) => {
   const items = (Array.isArray(x.items) && x.items.length ? x.items : [{}]).map((it) => ({
-    productCode: str(it.productCode), trackingNo: str(it.trackingNo), title: str(it.title), receiptNumber: str(it.receiptNumber),
+    pickupCategory:it.pickupCategory, productCode: str(it.productCode), trackingNo: str(it.trackingNo), title: str(it.title), receiptNumber: str(it.receiptNumber),
     quantity: str(it.quantity), goodsValue: str(it.goodsValue),
   }));
   const sum = items.reduce((a, it) => a + num(it.goodsValue), 0);
   return {
-    ...emptyParcel(), id: x.id,
+    ...emptyParcel(), pickupSender:x.pickupSender, id: x.id,
     customerCode: str(x.customerCode), receiverName: str(x.receiverName), receiverPhone: str(x.receiverPhone), receiverTel: str(x.receiverTel),
     receiverCity: str(x.receiverCity), receiverAddress: str(x.receiverAddress), destinationHub: str(x.destinationHub),
     paymentMethod: x.paymentMethod || "PREPAID", deliveryMethod: x.deliveryMethod || "AT_TERMINAL", insuranceType: x.insuranceType || "NORMAL",
     isReturnLoad: Boolean(x.isReturnLoad), returnKind: x.returnKind, returnDetail: x.returnDetail, receivedFromReceiver: Boolean(x.receivedFromReceiver), outOfCity: Boolean(x.outOfCity),
-    promisedDeliveryDate: x.promisedDeliveryDate ? String(x.promisedDeliveryDate).slice(0, 10) : "", notes: str(x.notes), carrierReceiptUrl: x.carrierReceiptUrl || null, _savedNotes: str(x.notes).trim(),
+    promisedDeliveryDate: x.promisedDeliveryDate ? String(x.promisedDeliveryDate).slice(0, 10) : "", promisedDeliveryNote: str(x.promisedDeliveryNote), _savedPromise: str(x.promisedDeliveryNote), notes: str(x.notes), carrierReceiptUrl: x.carrierReceiptUrl || null, _savedNotes: str(x.notes).trim(),
     goodsValue: x.goodsValue != null && num(x.goodsValue) !== sum ? str(x.goodsValue) : "", items,
     carrierName: str(x.carrierName), bijakNumber: str(x.bijakNumber), vehicleType: str(x.vehicleType), vehiclePlate: str(x.vehiclePlate), checkinTime: str(x.checkinTime), checkoutTime: str(x.checkoutTime),
     freightCost: str(x.freightCost), extraFreightCost: str(x.extraFreightCost), discount: str(x.discount), vatCost: str(x.vatCost),
@@ -118,6 +117,10 @@ export default function InvoiceEntry() {
   const [invoiceNumber, setInvoiceNumber] = useState(draft?.invoiceNumber ?? "");
   const [numberTouched, setNumberTouched] = useState(Boolean(draft?.numberTouched)); // شماره را خودِ کاربر تایپ کرده؟
   const [showCosts, setShowCosts] = useState(false); // تیک «هزینه‌ها و طلب این رسید»
+  const [pickup,setPickup]=useState(draft?.pickup || {});
+  const [contracts,setContracts]=useState([]);
+  useEffect(()=>{api.get("/work/contracts").then(r=>setContracts(r.data)).catch(()=>setError("قراردادهای رانندگان خوانده نشد."));},[]);
+  const contract=contracts.find(c=>String(c.id)===String(pickup.contractId));
   const [senderName, setSenderName] = useState(draft?.senderName ?? "");
   const [sel, setSel] = useState(draft?.sel ?? 0);              // گیرنده‌ی در حال ویرایش
   const [parcels, setParcels] = useState(draft?.parcels?.length ? draft.parcels : [emptyParcel()]);
@@ -144,9 +147,9 @@ export default function InvoiceEntry() {
   // ذخیره‌ی خودکار پیش‌نویس (با کمی تاخیر)
   useEffect(() => {
     if (done) return undefined;
-    const t = setTimeout(() => saveDraft(draftKey, { partnerCompanyId, invoiceNumber, numberTouched, senderName, sel, parcels, editId, receiptMode, sharedReceipt }), 400);
+    const t = setTimeout(() => saveDraft(draftKey, { partnerCompanyId, invoiceNumber, numberTouched, pickup, senderName, sel, parcels, editId, receiptMode, sharedReceipt }), 400);
     return () => clearTimeout(t);
-  }, [draftKey, done, partnerCompanyId, invoiceNumber, numberTouched, senderName, sel, parcels, editId, receiptMode, sharedReceipt]);
+  }, [draftKey, done, partnerCompanyId, invoiceNumber, numberTouched, pickup, senderName, sel, parcels, editId, receiptMode, sharedReceipt]);
 
   // وقتی شماره‌ی فاکتور تایپ می‌شود، فاکتورهای قبلیِ مشابه (مثلاً ۸۳۰) پیشنهاد می‌شوند
   useEffect(() => {
@@ -165,6 +168,7 @@ export default function InvoiceEntry() {
       const { data } = await api.get(`/invoices/${id}`);
       const inv = data.invoice;
       setEditId(inv.id);
+      setPickup({driver:inv.pickupDriver,site:inv.pickupSite,contractId:inv.pickupContractId,plate:inv.pickupPlate});
       setPartnerCompanyId(String(inv.partnerCompanyId || ""));
       setReceiptMode("separate"); setSharedReceipt(null);
       setInvoiceNumber(inv.invoiceNumber || "");
@@ -176,7 +180,7 @@ export default function InvoiceEntry() {
   }
   function leaveEdit() {
     setReceiptMode("separate"); setSharedReceipt(null);
-    setEditId(null); setParcels([emptyParcel(defaultsFor())]); setSel(0); setInvoiceNumber(""); setNumberTouched(false); setError(""); loadNextNumber();
+    setPickup({}); setSenderName(""); setEditId(null); setParcels([emptyParcel(defaultsFor())]); setSel(0); setInvoiceNumber(""); setNumberTouched(false); setError(""); loadNextNumber();
   }
 
   useEffect(() => { api.get("/invoices/meta/lookups").then(({ data }) => setLk(data)).catch(() => {}); }, []);
@@ -206,17 +210,9 @@ export default function InvoiceEntry() {
   // ماشین مشترک کل فاکتور است: گیرنده‌ی تازه همان ماشین (نوع، پلاک، ساعت ورود/خروج) را می‌گیرد و تغییرش روی همه اعمال می‌شود.
   const vehicleOf = (x) => ({ vehicleType: x?.vehicleType || "", vehiclePlate: x?.vehiclePlate || "", checkinTime: x?.checkinTime || "", checkoutTime: x?.checkoutTime || "" });
   const setVehicle = (patch) => setParcels((list) => list.map((x) => ({ ...x, ...patch })));
-  const addParcel = () => { setParcels((l) => [...l, emptyParcel({ ...defaultsFor(), ...vehicleOf(l[0]) })]); setSel(parcels.length); };
+  const addParcel = () => { setParcels((l) => [...l, {...emptyParcel({ ...defaultsFor(), ...vehicleOf(l[0]) }),pickupSender:l[i]?.pickupSender}]); setSel(parcels.length); };
   const cloneParcel = (i) => { setParcels((l) => { const p = l[i]; return [...l, { ...p, _k: newKey(), id: undefined, receiverName: "", receiverPhone: "", receiverTel: "", carrierReceiptUrl: null, bijakNumber: "", items: p.items.map((it) => ({ ...it })) }]; }); setSel(parcels.length); };
   // «بار برگشتی»: همه‌ی اطلاعات این گیرنده کپی می‌شود و به‌عنوان گیرنده‌ی بعدی، با نشان «بار برگشتی» ثبت می‌شود.
-  const addReturnLoad = (i) => {
-    setParcels((l) => {
-      const p = l[i];
-      const copy = { ...p, _k: newKey(), id: undefined, isReturnLoad: true, returnKind: "", returnDetail: "", receivedFromReceiver: false, carrierReceiptUrl: null, bijakNumber: "", items: p.items.map(it => ({ ...it, trackingNo: "", receiptNumber: "" })) };
-      return [...l.slice(0, i + 1), copy, ...l.slice(i + 1)];
-    });
-    setSel(i + 1);
-  };
   const removeParcel = (i) => { setParcels((l) => (l.length > 1 ? l.filter((_, k) => k !== i) : l)); setSel((c) => Math.max(0, Math.min(c > i ? c - 1 : c, parcels.length - 2))); };
 
   // ---- اقلام ----
@@ -267,21 +263,22 @@ export default function InvoiceEntry() {
     const out = (v) => (v === "" ? undefined : v);
     return parcels.map((x) => {
       const items = x.items.filter((it) => it.title.trim()).map((it) => ({
-        title: it.title.trim(), quantity: it.quantity === "" ? null : Number(it.quantity),
+        pickupCategory:it.pickupCategory||undefined, title: it.title.trim(), quantity: it.quantity === "" ? null : Number(it.quantity),
         receiptNumber: it.receiptNumber.trim() || null, trackingNo: it.trackingNo.trim() || null,
         ...(String(it.productCode).trim() ? { productCode: String(it.productCode).trim() } : {}),
         goodsValue: it.goodsValue === "" ? null : Number(it.goodsValue),
       }));
       return {
-        id: x.id,
+        id: x.id, pickupSender:x.pickupSender?.trim() || null,
         customerCode: out(x.customerCode),
         receiverName: x.receiverName.trim(), receiverPhone: out(x.receiverPhone), receiverTel: out(x.receiverTel), receiverCity: out(x.receiverCity),
         receiverAddress: out(x.receiverAddress), destinationHub: out(x.destinationHub),
         paymentMethod: x.paymentMethod, deliveryMethod: x.deliveryMethod, insuranceType: x.insuranceType,
-        isReturnLoad: x.isReturnLoad, returnKind: x.returnKind || null, returnDetail: x.returnDetail || null, receivedFromReceiver: x.receivedFromReceiver, outOfCity: x.outOfCity,
+        outOfCity: x.outOfCity,
         promisedDeliveryDate: out(x.promisedDeliveryDate),
         carrierReceiptUrl: receiptMode === "shared" ? sharedReceipt || x.carrierReceiptUrl : x.carrierReceiptUrl,
-        ...(!x.id || x.notes.trim() !== (x._savedNotes ?? "") ? { notes: x.notes.trim() || null, promisedDeliveryNote: x.notes.trim() || null } : {}),
+        ...(!x.id || x.notes.trim() !== (x._savedNotes ?? "") ? { notes: x.notes.trim() || null } : {}),
+        ...((x.promisedDeliveryNote || "") !== (x._savedPromise || "") || !x.id ? { promisedDeliveryNote:x.promisedDeliveryNote?.trim() || null } : {}),
         items, content: items.map((it) => it.title).join("، "),
         goodsQuantity: items.reduce((s, it) => s + (it.quantity || 0), 0) || undefined,
         goodsValue: x.goodsValue !== "" ? Number(x.goodsValue) : itemsValueOf(x) || undefined,
@@ -299,8 +296,7 @@ export default function InvoiceEntry() {
     if (receiptUploading) return;
     setError("");
     if (!partnerCompanyId) { setError("شرکت (طرف قرارداد) را انتخاب کنید تا فاکتور برای همان شرکت هم قابل مشاهده باشد."); return; }
-    const invalid = parcels.findIndex(x => returnError(x));
-    if (invalid >= 0) { setSel(invalid); setError(returnError(parcels[invalid])); return; }
+
     const bad = parcels.findIndex((x) => !x.receiverName.trim());
     if (bad !== -1) { setSel(bad); setError(`نام گیرنده‌ی ${bad + 1} را وارد کنید.`); return; }
     const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
@@ -310,7 +306,7 @@ export default function InvoiceEntry() {
       const body = {
         // شماره‌ی خودکار را سرور هنگام ثبت می‌گیرد (تا با ثبت هم‌زمان دیگری تکراری نشود)
         invoiceNumber: !editId && !numberTouched ? "" : invoiceNumber.trim(), partnerCompanyId, senderName: senderName.trim(),
-        parcels: buildPayload(),
+        pickup:{...pickup,plate:pickup.plate ?? parcels[0]?.vehiclePlate}, parcels: buildPayload(),
       };
       if (editId) {
         const { data } = await api.put(`/invoices/${editId}/entry`, body);
@@ -327,7 +323,7 @@ export default function InvoiceEntry() {
 
   function reset() {
     setReceiptMode("separate"); setSharedReceipt(null);
-    setDone(null); setEditId(null); setParcels([emptyParcel(defaultsFor())]); setSel(0); setInvoiceNumber(""); setNumberTouched(false); setError(""); loadNextNumber();
+    setDone(null); setPickup({}); setSenderName(""); setEditId(null); setParcels([emptyParcel(defaultsFor())]); setSel(0); setInvoiceNumber(""); setNumberTouched(false); setError(""); loadNextNumber();
   }
 
   if (done) {
@@ -405,12 +401,12 @@ export default function InvoiceEntry() {
               <button type="button" onClick={leaveEdit} className="inline-flex items-center gap-0.5 rounded-md border border-line-strong bg-white px-2 py-0.5"><X size={11} /> خروج</button>
             </span>
           )}
-          <Link to="/dashboard" className="btn-ghost ms-auto h-8 border border-line-strong px-2.5 text-xs"><ListChecks size={14} /> لیست فاکتورها</Link>
+          <Link to="/shipments" className="btn-ghost ms-auto h-8 border border-line-strong px-2.5 text-xs"><ListChecks size={14} /> لیست فاکتورها</Link>
         </div>
 
         {/* اطلاعات فاکتور و فرستنده: یک ردیف فشرده */}
         <div className="card p-2">
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-[1.3fr_1fr_.9fr_1fr_.8fr]">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.35fr_1fr_.9fr_1fr_1.15fr_.8fr] [&>div]:min-w-0 [&_label]:whitespace-nowrap">
             <Field label="شرکت (طرف قرارداد) *">
               <select className="input" value={partnerCompanyId} onChange={(e) => pickPartner(e.target.value)}>
                 <option value="">انتخاب کنید...</option>
@@ -428,11 +424,26 @@ export default function InvoiceEntry() {
                 {[["NISSAN", "نیسان"], ["KHAVAR", "خاور"], ["TAK", "تک"], ["TEN_WHEEL", "ده‌چرخ"], ["TRAILER", "تریلی"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </Field>
-            <Field label="پلاک ماشین"><input className="input" dir="ltr" placeholder="67ع661-55" value={parcels[0]?.vehiclePlate || ""} onChange={(e) => setVehicle({ vehiclePlate: e.target.value })} /></Field>
+            <Field label="پلاک ماشین"><input className="input" dir="ltr" placeholder="67ع661-55" value={pickup.plate ?? parcels[0]?.vehiclePlate ?? ""} onChange={(e) => {setPickup({...pickup,plate:e.target.value});if(!editId)setVehicle({vehiclePlate:e.target.value});}} /></Field>
+            <Field label="نام راننده"><input className="input" placeholder="راننده ورودی" value={pickup.driver||""} onChange={e=>setPickup({...pickup,driver:e.target.value,contractId:null})}/></Field>
             <Field label="ساعت خروج"><input className="input" dir="ltr" placeholder="15:10" value={parcels[0]?.checkoutTime || ""} onChange={(e) => setVehicle({ checkoutTime: e.target.value })} /></Field>
           </div>
         </div>
 
+        <details className="card px-3 py-2 text-xs" data-no-enter-nav>
+          <summary className="cursor-pointer font-bold text-navy">بار پاساژ و قرارداد راننده · {pickup.site||"اختیاری"} {contract && " · قرارداد "+contract.id}</summary>
+          <div className="grid gap-3 py-2 md:grid-cols-3">
+            <Field label="قرارداد راننده"><select className="input" value={pickup.contractId||""} onChange={e=>{
+              const c=contracts.find(x=>x.id===Number(e.target.value));
+              if(!c)return setPickup({...pickup,contractId:null});
+              setPickup({...pickup,contractId:c.id,driver:c.driver,plate:c.plate||pickup.plate,site:c.site||pickup.site});
+              if(c.plate&&!editId)setVehicle({vehiclePlate:c.plate});
+            }}><option value="">بدون قرارداد</option>{contracts.map(c=><option key={c.id} value={c.id}>{c.driver} · {c.site} · {c.plate} · {c.id}</option>)}</select></Field>
+            <Field label="نام پاساژ / محل بارگیری"><input className="input" value={pickup.site||""} onChange={e=>setPickup({...pickup,site:e.target.value})}/></Field>
+            <div className="self-end pb-2">{isAdmin && <Link className="text-teal" to="/pickup-contracts" target="_blank">قراردادها و گزارش دستمزد ↗</Link>}<button type="button" className="ms-2" onClick={()=>api.get("/work/contracts").then(r=>setContracts(r.data)).catch(()=>setError("خطای دریافت قرارداد"))}>تازه‌سازی</button></div>
+          </div>
+          <div className="flex flex-wrap gap-2 pb-2">{[...new Set(parcels.map(x=>x.pickupSender?.trim()).filter(Boolean))].map(name=><button type="button" className="rounded-lg bg-accent-soft p-2" key={name} onClick={()=>setSel(parcels.findIndex(x=>x.pickupSender?.trim()===name))}>{name} · {parcels.filter(x=>x.pickupSender?.trim()===name).length} گیرنده</button>)}</div>
+        </details>
         {/* گیرنده‌ها: نوار تب‌مانند فشرده */}
         <div className="flex items-center gap-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5">
@@ -441,12 +452,11 @@ export default function InvoiceEntry() {
                 className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${k === i ? "border-navy bg-navy text-white" : "border-line-strong bg-white text-navy hover:bg-accent-soft"}`}>
                 <span className={`flex h-4 w-4 items-center justify-center rounded text-[10px] ${k === i ? "bg-white/20" : "bg-accent-soft"}`}>{k + 1}</span>
                 <span className="max-w-[110px] truncate">{x.receiverName || "گیرنده‌ی جدید"}</span>
-                {x.isReturnLoad && <span className={`rounded px-1 text-[10px] ${k === i ? "bg-gold text-navy" : "bg-gold-soft text-gold-dark"}`}>{returnLabel(x)}</span>}
               </button>
             ))}
           </div>
+          <button type="button" className="btn-ghost shrink-0 text-xs" onClick={()=>{addParcel();setParcels(l=>l.map((x,j)=>j===l.length-1?{...x,pickupSender:""}:x))}}>+ فرستنده جدید</button>
           <button type="button" onClick={addParcel} className="btn-accent h-8 shrink-0 px-2.5 text-xs"><Plus size={14} /> گیرنده</button>
-          <button type="button" onClick={() => addReturnLoad(i)} className="btn-ghost h-8 shrink-0 border border-gold px-2 text-xs font-bold text-gold-dark" title="همه‌ی اطلاعات این گیرنده برای گیرنده‌ی بعدی کپی می‌شود و به‌عنوان بار برگشتی ثبت می‌شود"><Undo2 size={13} /> بار برگشتی</button>
           <button type="button" onClick={() => cloneParcel(i)} className="btn-ghost h-8 shrink-0 border border-line-strong px-2 text-xs" title="کپی گیرنده‌ی فعلی"><Copy size={13} /></button>
           {parcels.length > 1 && <button type="button" onClick={() => removeParcel(i)} className="btn-ghost h-8 shrink-0 border border-line-strong px-2 text-xs text-danger" title="حذف گیرنده‌ی فعلی"><Trash2 size={13} /></button>}
         </div>
@@ -471,7 +481,8 @@ export default function InvoiceEntry() {
         <div className="grid min-h-0 flex-1 gap-2 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
           <div className="card min-h-0 overflow-y-auto p-3">
             <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 xl:grid-cols-3">
-              <ReturnType parcel={p} onChange={patch => setP(i, patch)} />
+              <Field label="فرستنده این گیرنده"><input className="input" list="pickup-senders" placeholder="پیش‌فرض شرکت" value={p.pickupSender||""} onChange={upd(i,"pickupSender")}/></Field>
+              <datalist id="pickup-senders">{[...new Set(parcels.map(x=>x.pickupSender).filter(Boolean))].map(n=><option key={n}>{n}</option>)}</datalist>
               <Field label="موبایل گیرنده" hint="اگر قبلاً ثبت شده باشد، نام خودکار می‌آید."><input className="input" dir="ltr" inputMode="tel" value={p.receiverPhone} onChange={(e) => onReceiverPhone(i, digitsOnly(e.target.value))} /></Field>
               <Field label="نام گیرنده *"><input className="input" value={p.receiverName} onChange={upd(i, "receiverName")} /></Field>
               <Field label="کد مشتری"><input className="input" dir="ltr" value={p.customerCode} onChange={upd(i, "customerCode")} /></Field>
@@ -488,7 +499,8 @@ export default function InvoiceEntry() {
               <Field label="نوع بیمه"><Seg name="بیمه" value={p.insuranceType} onChange={(v) => setP(i, { insuranceType: v })} options={[["NORMAL", "عادی"], ["GOLDEN", "طلایی"]]} /></Field>
 
               <Field label="تاریخ تحویل"><JalaliDateInput value={p.promisedDeliveryDate} onChange={(v) => setP(i, { promisedDeliveryDate: v })} /></Field>
-              <Field label="توضیحات رسید" className="col-span-full xl:col-span-2" hint="در انبار به‌عنوان توضیحات موعود هم نمایش داده می‌شود."><textarea aria-label="توضیحات گیرنده" rows={2} className="input" value={p.notes} onChange={upd(i, "notes")} /></Field>
+              <Field label="توضیحات موعود"><textarea className="input" rows={2} value={p.promisedDeliveryNote || ""} onChange={upd(i,"promisedDeliveryNote")}/></Field>
+              <Field label="توضیحات رسید" className="min-w-0"><textarea aria-label="توضیحات گیرنده" rows={2} className="input" value={p.notes} onChange={upd(i, "notes")} /></Field>
               {isAdmin && (
                 <div className="col-span-full mt-1 rounded-xl border border-line-strong bg-bg/60 p-2.5">
                   <label className="flex cursor-pointer items-center gap-1.5 text-xs font-extrabold text-navy">
@@ -532,7 +544,8 @@ export default function InvoiceEntry() {
                   {p.items.map((it, k) => (
                     <tr key={k} data-item-row={k} className="border-t border-line-strong">
                       <td className="px-1 py-1"><button type="button" onClick={() => removeItem(i, k)} className="rounded-md p-1 text-danger hover:bg-danger-soft"><Trash2 size={13} /></button></td>
-                      <td className="min-w-[150px] px-1 py-1"><input className="input" list="inv-goods" value={it.title} onChange={(e) => setItem(i, k, { title: e.target.value })} /></td>
+                      <td className="min-w-[150px] px-1 py-1"><input className="input" list="inv-goods" value={it.title} onChange={(e) => setItem(i, k, { title: e.target.value })} />
+                      {!!contract?.categories.length && <select aria-label="گروه دستمزد" className="input" value={it.pickupCategory||""} onChange={e=>setItem(i,k,{pickupCategory:e.target.value})}><option value="">نام کالا یا نرخ پایه</option>{contract.categories.map(n=><option key={n}>{n}</option>)}</select>}</td>
                       <td className="w-24 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" placeholder="10101" value={it.productCode} onChange={(e) => setItem(i, k, { productCode: digitsOnly(e.target.value) })} /></td>
                       <td className="px-1 py-1"><input className="input" dir="ltr" value={it.receiptNumber} onChange={(e) => setItem(i, k, { receiptNumber: e.target.value })} /></td>
                       <td className="w-16 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" value={it.quantity} onChange={(e) => setItem(i, k, { quantity: digitsOnly(e.target.value) })} /></td>

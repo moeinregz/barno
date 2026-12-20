@@ -9,6 +9,7 @@ router.post("/:parcelId/calls", c.addCall);
 router.delete("/calls/:id", c.removeCall);
 router.post("/:parcelId/issues", c.addIssue);
 router.delete("/issues/:id", c.removeIssue);
+router.put("/:parcelId/type", c.saveType);
 router.put("/:parcelId/info", c.saveInfo);
 
 module.exports = router;

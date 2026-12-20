@@ -66,20 +66,27 @@ router.put("/members/:id", requireRole("ADMIN"), handle(async (req, me, users) =
   const assigned = memberTeams({ ...target, teams: keys });
   await prisma.$transaction(async db => {
     const pending = await db.teamTask.findMany({ where: { assigneeId: userId, status: { not: "CLOSED" } }, select: { toTeam: true } });
-    if (pending.some(t => !assigned.includes(t.toTeam))) fail("این کاربر در تیم، تسک مستقیم باز دارد.");
+    if (pending.some(t => t.toTeam!=="PERSONAL" && !assigned.includes(t.toTeam))) fail("این کاربر در تیم، تسک مستقیم باز دارد.");
     await db.taskMember.deleteMany({ where: { userId } });
     if (assigned.length) await db.taskMember.createMany({ data: assigned.map(team => ({ userId, team })) });
   });
   return { ok: true };
 }));
 router.post("/", files.upload, handle(async (req, me, users) => {
-  const { toTeam } = req.body;
+  const personal = req.body.personal === "true";
   const fromTeam = me.role === "ADMIN" ? "MANAGEMENT" : me.role === "WAREHOUSE" ? "WAREHOUSE"
     : Object.keys(teams).find(team => me.teams.includes(team));
+  const toTeam = personal ? "PERSONAL" : req.body.toTeam;
+  const dueAt = req.body.dueAt ? new Date(req.body.dueAt) : null;
+  const repeatMinutes = req.body.repeatMinutes ? Number(req.body.repeatMinutes) : null;
+  if (dueAt && !(dueAt > new Date())) fail("زمان اولین هشدار باید در آینده باشد.");
+  if (repeatMinutes !== null && (!Number.isInteger(repeatMinutes) || repeatMinutes<1 || repeatMinutes>525600)) fail("فاصله یادآوری نامعتبر است.");
+  const nextAlarm = dueAt || (repeatMinutes ? new Date(Date.now()+repeatMinutes*60000) : null);
   const title = text(req.body.title, 180);
-  if (!title || !me.teams.includes(fromTeam) || !validTeam(toTeam)) fail("عنوان و تیم مقصد را مشخص کنید.");
-  const assigneeId = req.body.assigneeId ? idOf(req.body.assigneeId) : null;
-  const data = { fromTeam, toTeam, senderId: me.id, senderName: me.name, assigneeId, title,
+  if (!title || (!personal && (!me.teams.includes(fromTeam) || !validTeam(toTeam)))) fail("عنوان و تیم مقصد را مشخص کنید.");
+  const assigneeId = personal ? me.id : req.body.assigneeId ? idOf(req.body.assigneeId) : null;
+  if (!personal && assigneeId === me.id) fail("برای ارجاع به خودتان، تسک شخصی را انتخاب کنید.");
+  const data = { dueAt, nextAlarm, repeatMinutes, fromTeam:fromTeam||"PERSONAL", toTeam, senderId: me.id, senderName: me.name, assigneeId, title,
     description: text(req.body.description, 5000) };
   const people = recipients(data, users);
   if (!people.length) fail("تیم مقصد عضو دریافت‌کننده ندارد. عضویت تیم را بررسی کنید.");
@@ -107,7 +114,7 @@ router.post("/:id/events", handle(async (req, me, users) => {
     const status = transition(task, me, action, message);
     const stale = () => fail("تسک تغییر کرده است. فهرست را به‌روز کنید.", 409);
     if (version !== task.version) stale();
-    const update = await db.teamTask.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } });
+    const update = await db.teamTask.updateMany({ where: { id, version }, data: { status, ...(action==="COMMENT"?{}:{nextAlarm:status==="OPEN" ? (task.repeatMinutes?new Date(Date.now()+task.repeatMinutes*60000):null) : null}), version: { increment: 1 } } });
     if (!update.count) stale();
     await db.taskEvent.create({ data: { taskId: id, authorId: me.id, authorName: me.name, action, text: message } });
     const labels = { COMMENT: "بازخورد جدید", DONE: "انجام شد، منتظر تأیید شما", APPROVE: "تسک تأیید و بسته شد", REOPEN: "تسک برای اصلاح برگشت" };

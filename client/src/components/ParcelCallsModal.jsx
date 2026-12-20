@@ -13,6 +13,7 @@ const BLAMES = { SENDER: "فرستنده", CARRIER: "باربری", UNLOADER: "�
 // وقتی نتیجه‌ی تماس «پاسخگو» است، انتخاب دقیقاً یکی از این سه گزینه اجباری است.
 const OUTCOMES = { hasRefund: "مرجوعی", delivered: "تحویل گیرنده", hasReturn: "بار برگشتی" };
 
+import ReturnType from "./ReturnType";
 const toggle = (arr, k) => (arr.includes(k) ? arr.filter((x) => x !== k) : [...arr, k]);
 
 export default function ParcelCallsModal({ parcelId, onClose }) {
@@ -22,12 +23,14 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
   const [call, setCall] = useState({ party: "RECEIVER", result: "ANSWERED", text: "", delivered: false, hasReturn: false, hasRefund: false });
   const [issueText, setIssueText] = useState("");
   const [info, setInfo] = useState({ causes: [], blames: [], damageAmount: "", resolved: false, damageAccounts: {} });
+  const [kind,setKind] = useState(null);
   const [problem, setProblem] = useState(false); // تیک «مشکل‌دار»: فقط با آن بخش اشکال/علت/مقصر نمایش داده می‌شود
 
   const load = useCallback(async (keepDraft = false) => {
     try {
       const { data: d } = await api.get(`/parcel-calls/${parcelId}`);
       setData(d);
+      if (!keepDraft) setKind(d.parcel);
       if (!keepDraft) setInfo({ extraPayment: d.info.extraPayment || "", previousExtraPayment: d.info.extraPayment || 0, causes: d.info.causes, blames: d.info.blames, damageAmount: d.info.damageAmount ?? "", resolved: d.info.resolved, damageAccounts: d.info.damageAccounts || {} });
       // اگر قبلاً اشکال/علت/مقصر/خسارتی ثبت شده، تیک «مشکل‌دار» از اول روشن است
       if (d.info.problem || d.issues.length || d.info.causes.length || d.info.blames.length || d.info.damageAmount) setProblem(true);
@@ -77,6 +80,11 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
           {p?.crmResponse === "NO_ANSWER_2" && <p className="text-sm text-danger" role="status">گیرنده در تب امور مشکل‌داران است.</p>}
           {err && <div className="rounded-lg bg-danger/10 p-2 text-sm text-danger">{err}</div>}
 
+          {kind && <section className="space-y-2">
+            <ReturnType parcel={kind} onChange={patch=>setKind(v=>({...v,...patch}))}/>
+            <button type="button" className="btn-ghost border border-line" disabled={busy || (kind.returnKind===p.returnKind && kind.returnDetail===p.returnDetail && kind.isReturnLoad===p.isReturnLoad)}
+              onClick={()=>run(()=>api.put('/parcel-calls/'+parcelId+'/type',{isReturnLoad:kind.isReturnLoad,returnKind:kind.returnKind,returnDetail:kind.returnDetail}))}>ذخیره نوع بار</button>
+          </section>}
           <section>
             <h3 className="mb-2 font-bold text-navy">ثبت تماس جدید</h3>
             <div className="grid gap-3 sm:grid-cols-2">

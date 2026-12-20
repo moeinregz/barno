@@ -283,6 +283,11 @@ model ReceiverProfile {
 // چند گیرنده داشته باشد و هر گیرنده هم می‌تواند چند مرسوله (Parcel) داشته باشد.
 // این مدل همان چیزی است که در صفحه لیست محموله‌ها (داشبورد) یک ردیف را می‌سازد.
 model Invoice {
+  pickupDriver String?
+  pickupPlate String?
+  pickupSite String?
+  pickupContractId Int?
+  @@index([pickupContractId])
   id            Int    @id @default(autoincrement())
   invoiceNumber String @unique
   // کلید عددی مرتب‌سازی شماره‌ی فاکتور (نگاه کنید به utils/invoiceSeq.js)
@@ -347,6 +352,7 @@ model Invoice {
 // همه فیلدهای مالی، وضعیت ۵ مرحله‌ای، فایل‌ها و بیجک روی همین مدل هستند
 // چون هرکدام مستقل برای هر گیرنده تعریف می‌شوند.
 model Parcel {
+  pickupSender String?
   arrivalAmbassadorName String?
   arrivalAmbassadorNote String? @db.Text
   crmResponse        String? @db.VarChar(20)
@@ -599,6 +605,7 @@ model Ticket {
 // دقیقه (server/src/index.js) این جدول رو چک می‌کنه و ردیف‌های سررسیدشده
 // رو به Notification تبدیل می‌کنه.
 model TicketReminder {
+  repeatMinutes Int?
   id       Int      @id @default(autoincrement())
   ticketId Int
   ticket   Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
@@ -986,7 +993,30 @@ model TaskMember {
   @@index([team])
 }
 
+model PickupContract {
+  id Int @id @default(autoincrement())
+  driver String
+  plate String?
+  site String?
+  unit Int
+  rates String @db.Text
+  createdAt DateTime @default(now())
+}
+
+model DeadlineRule {
+  team String @id @db.VarChar(24)
+  enabled Boolean
+  days Int
+  clock String @db.VarChar(5)
+  minutes Int
+  nextAt DateTime
+}
+
 model TeamTask {
+  dueAt DateTime?
+  nextAlarm DateTime?
+  repeatMinutes Int?
+  @@index([nextAlarm])
   id Int @id @default(autoincrement())
   title String
   description String @db.Text

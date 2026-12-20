@@ -42,7 +42,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
   const [pageSize, setPageSize] = useState(50);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState("createdAt"); // createdAt | dispatchDate | senderName (مرتب‌سازی سمت سرور)
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(params.get("q") || "");
   const [city, setCity] = useState("");
   const [carrierName, setCarrierName] = useState("");
   const [onlyNoHub, setOnlyNoHub] = useState(false);
@@ -322,7 +322,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
                     <td className="py-2 px-2">{p.receiverName || "—"}</td>
                     <td className="py-2 px-2">{p.receiverCity || "—"}</td>
                     <td className="py-2 px-2">
-                      <select className="input !py-1.5 print:hidden" aria-label={`باربری ${p.receiverName}`} value={p.carrierName || ""}
+                      <select className="input !min-w-[12rem] !py-1.5 print:hidden" aria-label={`باربری ${p.receiverName}`} value={p.carrierName || ""}
                         disabled={savingCarrierId === p.id} onChange={(e) => changeCarrier(p, e.target.value)}>
                         <option value="" disabled>انتخاب باربری</option>
                         {p.carrierName && !carriers.includes(p.carrierName) && <option value={p.carrierName}>{p.carrierName}</option>}

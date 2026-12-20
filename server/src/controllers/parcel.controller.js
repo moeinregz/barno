@@ -517,7 +517,7 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
       return {
         id, driver: first.warehouseExitDriver, mode: first.warehouseExitMode, date: first.warehouseExitAt,
         items: items.map((item) => ({
-          id: item.id, invoiceNumber: item.invoice?.invoiceNumber, sender: item.invoice?.senderName,
+          id: item.id, invoiceNumber: item.invoice?.invoiceNumber, sender: item.pickupSender || item.invoice?.senderName,
           receiver: item.receiverName, city: item.receiverCity, tracking: item.trackingCode, carrier: item.carrierName,
           content: parseItems(item.items)?.map((entry) => entry.title).filter(Boolean).join("، ") || item.content,
         })),
@@ -545,7 +545,7 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
       warehouseExitAt: p.warehouseExitAt, warehouseExitDriver: p.warehouseExitDriver, warehouseExitMode: p.warehouseExitMode,
       createdAt: p.createdAt, content: p.content,
       items: (parseItems(p.items) || []).map(({title, quantity}) => ({ title, quantity })),
-      invoice: { senderName: p.invoice.senderName, registeredAt: p.invoice.registeredAt },
+      invoice: { senderName: p.pickupSender || p.invoice.senderName, registeredAt: p.invoice.registeredAt },
     } : exitFilter === "pending" ? {...decorateParcel(p), canPrintExit:canPrintPending(p)} : decorateParcel(p)),
     total,
     page,

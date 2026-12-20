@@ -18,6 +18,8 @@ import ServiceDetail from "./pages/ServiceDetail";
 import BlogIndex from "./pages/BlogIndex";
 import ArticleDetail from "./pages/ArticleDetail";
 import NotFound from "./pages/NotFound";
+import WorkHome from "./pages/WorkHome";
+import PickupContracts from "./pages/PickupContracts";
 import Dashboard from "./pages/Dashboard";
 import InvoiceForm from "./pages/InvoiceForm";
 import InvoiceEntry from "./pages/InvoiceEntry";
@@ -90,7 +92,7 @@ export default function App() {
         path="/dashboard"
         element={
           <ProtectedRoute>
-            {user?.role === "WAREHOUSE" ? <Navigate to="/warehouse-exit" replace /> : <Dashboard />}
+            {user?.role === "COMPANY" ? <Dashboard /> : <WorkHome />}
           </ProtectedRoute>
         }
       />
@@ -200,6 +202,8 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/shipments" element={<ProtectedRoute roles={["ADMIN","EMPLOYEE","COMPANY"]}><Dashboard/></ProtectedRoute>} />
+      <Route path="/pickup-contracts" element={<ProtectedRoute roles={["ADMIN"]}><PickupContracts/></ProtectedRoute>} />
       <Route path="/tasks" element={<ProtectedRoute roles={["ADMIN", "EMPLOYEE", "WAREHOUSE"]}><TeamTasks /></ProtectedRoute>} />
       <Route path="/warehouse-exit/print-labels" element={<ProtectedRoute roles={["ADMIN", "EMPLOYEE", "WAREHOUSE"]}><WarehouseBijakPrint /></ProtectedRoute>} />
       <Route

@@ -35,20 +35,18 @@ async function processDueTicketReminders() {
   try {
     const due = await prisma.ticketReminder.findMany({
       where: { sent: false, remindAt: { lte: new Date() } },
-      include: { ticket: { select: { ticketCode: true, title: true } } },
+      include: { ticket: { select: { ticketCode: true, title: true,status:true } } },
       take: 100,
     });
     for (const r of due) {
-      await prisma.notification.create({
-        data: {
-          userId: r.userId,
-          title: `یادآوری تیکت ${r.ticket?.ticketCode || ""}`,
-          body: r.ticket?.title || "",
-          link: `/tickets/${r.ticketId}`,
-        },
+      const closed=["CLOSED","PENDING_CLOSE"].includes(r.ticket.status);
+      const note=await prisma.$transaction(async tx=>{
+        const claim=await tx.ticketReminder.updateMany({where:{id:r.id,sent:false,remindAt:r.remindAt},
+          data:closed||!r.repeatMinutes?{sent:true}:{remindAt:new Date(Date.now()+r.repeatMinutes*60000)}});
+        if (!claim.count||closed) return null;
+        return tx.notification.create({data:{userId:r.userId,title:"یادآوری تیکت "+r.ticket.ticketCode,body:r.ticket.title,link:"/tickets/"+r.ticketId}});
       });
-      await prisma.ticketReminder.update({ where: { id: r.id }, data: { sent: true } });
-      emitToUser(r.userId, "notification:new", { title: `یادآوری تیکت ${r.ticket?.ticketCode || ""}` });
+      if(note)emitToUser(r.userId,"notification:new",{...note,kind:"PARCEL_REMINDER"});
     }
     if (due.length) emitTopics(["notifications"]);
   } catch (err) {
@@ -79,3 +77,12 @@ setInterval(retryUnsentDeliveryCodes, 5 * 60 * 1000);
 setInterval(() => {
   runDueSchedule().catch((error) => console.error("Pakshoma load schedule:", error.message));
 }, 30 * 1000).unref();
+
+const {alarms}=require("./services/work");
+let checkingAlarms=false;
+setInterval(async()=>{
+  if(checkingAlarms)return;
+  checkingAlarms=true;
+  try {await alarms(prisma);} catch(error){console.error("work reminders",error.message);}
+  finally{checkingAlarms=false;}
+},30000).unref();

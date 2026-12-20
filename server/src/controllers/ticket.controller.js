@@ -219,6 +219,11 @@ async function replyToTicket(req, res) {
   if (!ticket) return res.status(404).json({ error: "تیکت پیدا نشد." });
 
   const isCompanyReply = req.user.role === "COMPANY";
+  const repeat = req.body.repeatMinutes ?? null;
+  const first = req.body.remindAt ? new Date(req.body.remindAt) : null;
+  const validMinutes=n=>Number.isSafeInteger(n)&&n>=1&&n<=525600;
+  if (!isCompanyReply && ((first && !(first > new Date())) || (repeat!==null&&!validMinutes(repeat)) || (remindInMinutes && !validMinutes(Number(remindInMinutes)))))
+    return res.status(400).json({error:"زمان یادآوری در آینده و فاصله به دقیقه باشد."});
   if (isCompanyReply && ticket.partnerCompanyId !== req.user.partnerCompanyId) {
     return res.status(403).json({ error: "شما اجازه دسترسی به این تیکت را ندارید." });
   }
@@ -282,13 +287,14 @@ async function replyToTicket(req, res) {
     // انتخاب کرده باشد، یه ردیف TicketReminder ثبت می‌شود که job پس‌زمینه
     // (server/src/index.js) بعد از گذشت همون دقیقه‌ها تبدیلش می‌کند به
     // یه نوتیف داخل پنل برای همون کارمند.
-    const minutes = Number(remindInMinutes);
-    if (minutes > 0 && nextStatus !== "PENDING_CLOSE") {
+    const minutes = Number(remindInMinutes || repeat);
+    if ((first || minutes > 0) && nextStatus !== "PENDING_CLOSE") {
+      await prisma.ticketReminder.updateMany({where:{ticketId:id,userId:req.user.id,sent:false},data:{sent:true}});
       await prisma.ticketReminder.create({
         data: {
           ticketId: id,
           userId: req.user.id,
-          remindAt: new Date(Date.now() + minutes * 60 * 1000),
+          remindAt: first || new Date(Date.now() + minutes * 60 * 1000), repeatMinutes:repeat,
         },
       });
     }

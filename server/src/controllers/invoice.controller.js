@@ -326,6 +326,7 @@ async function createInvoiceInternal({ body, partnerCompanyId, approvalStatus, c
 
   return prisma.invoice.create({
     data: {
+      ...await pickup(body),
       invoiceNumber: finalInvoiceNumber,
       invoiceSeq: invoiceSeqOf(finalInvoiceNumber),
       companyName: resolvedCompanyName,
@@ -351,6 +352,19 @@ const FINANCIAL_FIELDS = [
   "unloadPercent", "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra", "postInsuranceCost", "postFreightCost",
 ];
 
+async function pickup(body) {
+  if (!body.pickup) return {};
+  const {driver,site,plate,contractId}=body.pickup;
+  const clean=v=>String(v||"").trim().slice(0,191)||null;
+  const data={pickupDriver:clean(driver),pickupSite:clean(site),pickupPlate:clean(plate),pickupContractId:null};
+  if (contractId) {
+    const id=Number(contractId);
+    const contract=Number.isSafeInteger(id) && await prisma.pickupContract.findUnique({where:{id}});
+    if (!contract || contract.driver!==data.pickupDriver) throw httpError(400,"راننده با قرارداد همخوانی ندارد.");
+    data.pickupContractId=id;
+  }
+  return data;
+}
 async function createInvoice(req, res) {
   const { partnerCompanyId } = req.body;
   let body = req.body;
@@ -374,6 +388,7 @@ async function createOwnInvoice(req, res) {
   // ثبت‌کننده (شرکت طرف قرارداد) اجازه‌ی تعیین کرایه را ندارد - کرایه فقط
   // موقع تایید توسط ادمین مشخص می‌شود.
   const body = { ...req.body };
+  delete body.pickup;
   if (Array.isArray(body.parcels)) {
     body.parcels = body.parcels.map((p) => {
       const { freightCost, ...rest } = p;
@@ -430,7 +445,7 @@ async function updateInvoice(req, res) {
 
 // ---- ویرایش فاکتور موجود از صفحه‌ی «ثبت فاکتور» (ادمین/کارمند) ----
 // فقط فیلدهای غیرمالی؛ هزینه‌ها از بخش «مالی» ثبت می‌شوند.
-const ENTRY_PARCEL_FIELDS = [
+const ENTRY_PARCEL_FIELDS = [ "pickupSender",
   "receiverName", "receiverPhone", "receiverTel", "receiverCity", "receiverAddress", "destinationHub", "customerCode",
   "paymentMethod", "deliveryMethod", "insuranceType", "isReturnLoad", "returnKind", "returnDetail", "receivedFromReceiver", "outOfCity", "promisedDeliveryDate", "promisedDeliveryNote",
   "items", "content", "goodsQuantity", "goodsValue", "carrierName", "bijakNumber", "vehicleType", "vehiclePlate", "checkinTime", "checkoutTime", "notes", "carrierReceiptUrl",
@@ -481,6 +496,7 @@ async function updateInvoiceEntry(req, res) {
     }
   }
 
+  Object.assign(head,await pickup(req.body));
   const isAdminUser = req.user?.role === "ADMIN";
   const pick = (p) => { const o = {}; for (const k of ENTRY_PARCEL_FIELDS) { if (!isAdminUser && FINANCIAL_FIELDS.includes(k)) continue; if (p[k] !== undefined) o[k] = p[k]; } return o; };
   const keptIds = new Set();
@@ -929,7 +945,7 @@ function normalizeParcelFields(p) {
   const data = {};
 
   const fields = [
-    "receiverName", "receiverPhone", "receiverCity", "receiverAddress",
+    "pickupSender", "receiverName", "receiverPhone", "receiverCity", "receiverAddress",
     "content", "goodsQuantity", "goodsValue", "items",
     "paymentMethod", "deliveryMethod", "destinationHub",
     "promisedDeliveryDate", "promisedDeliveryNote", "actualDeliveryDate", "arrivedAtDestination", "isSend", "isTahvil",

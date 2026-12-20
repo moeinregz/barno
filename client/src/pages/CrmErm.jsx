@@ -317,7 +317,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
   const iso = (v) => (v ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date(v)) : "");
 
   return (
-    <form onSubmit={save} className="recipient-details">
+    <form onSubmit={save} className="recipient-details crm-panel">
       <Grid>
         <Column wide>
           <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
@@ -345,18 +345,18 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
             ) : <StepEdit label="" on={stepsOf(row).delivered} date={row.actualDeliveryDate} onChange={(on, dt) => onTick({ isTahvil: on, ...(dt ? { actualDeliveryDate: dt } : {}) })} />}
             {stepsOf(row).delivered && d.deliveryProofPhotoUrl && <a className="block text-teal underline" href={fileUrl(d.deliveryProofPhotoUrl)} target="_blank" rel="noreferrer">مشاهده رسید تحویل</a>}
           </Cell>
+          <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
         </Column>
         <Column>
           <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={row.id} /></Cell>
           <Cell label="یادآوری"><RecipientReminder key={row.id} parcelId={row.id} /></Cell>
+          <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
         </Column>
         <Column>
           <Cell label="کالا">{items}</Cell>
           <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
           <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
           <Cell label="آدرس دقیق">{row.exactAddress}</Cell>
-          <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
-          <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
         </Column>
         <Column wide>
           <Cell label="شماره تخلیه بار (تهران)">{d.tehranAgentPhone}</Cell>

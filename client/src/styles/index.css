@@ -264,3 +264,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .recipient-ticket-shake { animation: recipient-ticket-shake 220ms ease-in-out 4; }
 }
+
+.crm-panel .recipient-fields {background:#d7e3ef;border-radius:12px;overflow:hidden}
+.crm-panel .recipient-column {padding:5px; background:#f6f9fd}
+.crm-panel .recipient-column .recipient-field {background:white;border:1px solid #dce5ef;border-radius:7px;margin-bottom:4px;padding:5px 7px}
+.crm-panel .recipient-label {color:#456483;font-weight:700;margin-bottom:2px}
+.crm-panel .recipient-column:first-child .recipient-field:first-child {background:#e5f4f3;border-color:#aedbd6}
+.crm-panel .recipient-column:nth-child(4) hr {background:linear-gradient(90deg,#659cee,#1451b0,#659cee);margin:7px 0}
+.crm-panel .recipient-value {white-space:pre-line}

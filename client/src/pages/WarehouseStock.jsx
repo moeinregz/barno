@@ -29,7 +29,7 @@ function StockList({ problems }) {
   const request = useRef(null);
   const [crmDraft, setCrmDraft] = useState({});
   const [crmFilters, setCrmFilters] = useState({});
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(params.get("q") || "");
   const [q, setQ] = useState("");
   const [partner, setPartner] = useState("");
   const [partners, setPartners] = useState([]);

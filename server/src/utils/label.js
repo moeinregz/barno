@@ -36,7 +36,7 @@ function buildLabel(parcel, invoice, opts = {}) {
     companyName: tidy(inv.companyName),
     registeredAt: inv.registeredAt || parcel.createdAt || null,
     sender: {
-      name: tidy(inv.senderName),
+      name: tidy(parcel.pickupSender || inv.senderName),
       phone: tidy(inv.senderPhone),
       city: tidy(inv.senderCity),
       address: tidy(inv.senderAddress),

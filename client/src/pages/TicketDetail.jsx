@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowRight, Send, FileText, Building2, Paperclip, BellRing, Lock, Clock, X, CheckCircle2 } from "lucide-react";
+import AlarmTime from "../components/AlarmTime";
 import Layout from "../components/Layout";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
@@ -33,6 +34,7 @@ export default function TicketDetail() {
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [attachmentUrl, setAttachmentUrl] = useState(null);
+  const [alarm,setAlarm]=useState({}),[repeat,setRepeat]=useState("");
   const [remindInMinutes, setRemindInMinutes] = useState("");
   const msgBoxRef = useRef(null);
   const [confirming, setConfirming] = useState(false);
@@ -81,12 +83,13 @@ export default function TicketDetail() {
       await api.post(`/tickets/${id}/messages`, {
         message,
         attachmentUrl,
+        remindAt:alarm.iso,repeatMinutes:repeat?Number(repeat):undefined,
         remindInMinutes: remindInMinutes ? Number(remindInMinutes) : undefined,
         afterStatus,
       });
       setMessage("");
       setAttachmentUrl(null);
-      setRemindInMinutes("");
+      setAlarm({});setRepeat("");setRemindInMinutes("");
       setShowAfterDialog(false);
       await load({ silent: true });
     } catch (err) {
@@ -268,7 +271,7 @@ export default function TicketDetail() {
                   </span>
                   <div className="flex-1 min-w-0">
                     <p className={`font-black text-xl leading-tight ${remindInMinutes ? "text-white" : "text-navy"}`}>
-                      {remindInMinutes ? "یادآوری فعال است" : "یادآوری کنید"}
+                      {remindInMinutes || alarm.iso || repeat ? "یادآوری فعال است" : "یادآوری کنید"}
                     </p>
                     <p className={`text-sm mt-1 ${remindInMinutes ? "text-white/80" : "text-ink-soft"}`}>
                       {remindInMinutes
@@ -276,10 +279,10 @@ export default function TicketDetail() {
                         : "برای پیگیری دوباره‌ی این تیکت، یکی از زمان‌های زیر را بزنید."}
                     </p>
                   </div>
-                  {remindInMinutes && (
+                  {(remindInMinutes || alarm.iso || repeat) && (
                     <button
                       type="button"
-                      onClick={() => setRemindInMinutes("")}
+                      onClick={() => {setRemindInMinutes("");setAlarm({});setRepeat("")}}
                       className="shrink-0 rounded-xl border-2 border-white/30 px-3 py-2 text-xs font-bold text-white hover:bg-white/10"
                     >
                       لغو یادآوری
@@ -287,6 +290,10 @@ export default function TicketDetail() {
                   )}
                 </div>
 
+                <div className="mb-3 grid gap-2 rounded-xl bg-white p-3 text-navy sm:grid-cols-2">
+                  <div className="text-xs">زمان دقیق به وقت تهران<AlarmTime value={alarm} change={value=>{setAlarm(value);setRemindInMinutes("")}}/></div>
+                  <label className="label">تکرار تا بسته شدن (دقیقه)<input className="input" type="number" min="1" max="525600" value={repeat} placeholder="خالی برای یک‌بار" onChange={e=>setRepeat(e.target.value)}/></label>
+                </div>
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
                   {REMINDER_OPTIONS.map((opt) => {
                     const selected = remindInMinutes === opt.value;
@@ -295,7 +302,7 @@ export default function TicketDetail() {
                         key={opt.value}
                         type="button"
                         aria-pressed={selected}
-                        onClick={() => setRemindInMinutes(selected ? "" : opt.value)}
+                        onClick={() => {setAlarm({});setRemindInMinutes(selected ? "" : opt.value)}}
                         className={`min-h-[56px] rounded-xl border-2 px-2 text-base font-extrabold transition-all active:scale-95 ${
                           selected
                             ? "bg-gold border-gold-dark text-navy-darker shadow-bold-accent scale-[1.04]"
@@ -367,7 +374,7 @@ export default function TicketDetail() {
               </span>
             </button>
 
-            {remindInMinutes && (
+            {(remindInMinutes || alarm.iso || repeat) && (
               <p className="text-[11px] text-danger -mt-2">توجه: اگر تیکت را ببندید، یادآوری ثبت نمی‌شود.</p>
             )}
 

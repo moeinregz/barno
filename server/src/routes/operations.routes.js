@@ -178,6 +178,7 @@ router.put("/exit-reports/:id", warehouse, run(async (req,res) => {
     const rows = await exitReports.group(db, Number(req.params.id));
     if (rows.some(p => p.invoice.approvalStatus !== "APPROVED" || p.invoice.pendingFoxproEntry))
       throw problem("وضعیت تأیید فاکتور را بررسی کنید.");
+    if (print && rows[0]?.warehouseExitMode !== "DIRECT") throw problem("رسید بدون قیمت مخصوص بار دربستی است.");
     const updates = exitReports.prepare(rows,req.body,print);
     await syncDirectFreight(db, rows[0], updates[0].report, req.user.id);
     for (const u of updates) await db.parcel.update({where:{id:u.id},data:u.data});

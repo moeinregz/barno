@@ -18,7 +18,7 @@ async function overview(parcelId) {
   const parcel = await prisma.parcel.findUnique({
     where: { id: parcelId },
     select: {
-      id: true, crmResponse: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, carrierName: true, destinationHub: true, hasIssue: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
+      isReturnLoad:true, returnKind:true, returnDetail:true, id: true, crmResponse: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, carrierName: true, destinationHub: true, hasIssue: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
       calls: { orderBy: { callDate: "desc" } }, issues: { orderBy: { issueDate: "desc" } },
     },
   });
@@ -30,7 +30,7 @@ async function overview(parcelId) {
   ]);
   const damageAccounts = Object.fromEntries(posted.map((entry) => [entry.kind === "CARRIER" ? "CARRIER" : "UNLOADER", entry.partyKey]));
   return {
-    parcel: { id: parcel.id, crmResponse: parcel.crmResponse, trackingCode: parcel.trackingCode, receiverName: parcel.receiverName, receiverPhone: parcel.receiverPhone, receiverCity: parcel.receiverCity },
+    parcel: { isReturnLoad:parcel.isReturnLoad, returnKind:parcel.returnKind, returnDetail:parcel.returnDetail, id: parcel.id, crmResponse: parcel.crmResponse, trackingCode: parcel.trackingCode, receiverName: parcel.receiverName, receiverPhone: parcel.receiverPhone, receiverCity: parcel.receiverCity },
     calls: parcel.calls, issues: parcel.issues,
     info: { extraPayment, causes: json(parcel.issueCauses), blames: json(parcel.issueBlames), damageAmount: parcel.damageAmount, resolved: parcel.issueResolved, problem: parcel.hasIssue, accounts, damageAccounts },
   };
@@ -138,4 +138,19 @@ async function receiverFund(req, res) {
   catch (err) { fail(res, err); }
 }
 
-module.exports = { receiverFund, get, addCall, removeCall, addIssue, removeIssue, saveInfo };
+async function saveType(req,res) {
+  try {
+    await prisma.$transaction(async db=>{
+      const id=pid(req);
+      const old=await db.parcel.findUnique({where:{id}});
+      if (!old) throw Object.assign(new Error("گیرنده پیدا نشد."),{status:404});
+      if (req.body.isReturnLoad !== false && !req.body.returnKind) throw Object.assign(new Error("نوع بار را انتخاب کنید."),{status:400});
+      const data={isReturnLoad:req.body.isReturnLoad!==false,...require("../utils/returnType").returnFields({...req.body,receiverCity:old.receiverCity})};
+      if (!old.stageManual) data.stage=require("../utils/autoStage").computeAutoStage({...old,...data});
+      await db.parcel.update({where:{id},data});
+    },{isolationLevel:"Serializable"});
+    require("../realtime").emitTopics(["parcels","invoices"]);
+    res.json({ok:true});
+  } catch(e){if(e.status)return res.status(e.status).json({error:e.message});fail(res,e);}
+}
+module.exports = { saveType, receiverFund, get, addCall, removeCall, addIssue, removeIssue, saveInfo };

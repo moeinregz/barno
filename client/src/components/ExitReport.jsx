@@ -109,10 +109,11 @@ export default function ExitReport({ receipt, onCorrection, admin, reload }) {
     }
     setBusy(true);
     try {
-      const {data} = await api.put(url,{...meta,rows,print:Boolean(mode)});
+      const {data} = await api.put(url,{...meta,rows,print:Boolean(mode && direct)});
       setRows(data.rows);
       setNotice(mode && direct ? "اطلاعات دسته در انبار ثبت شد." : "گزارش ذخیره شد.");
-      if (mode) setPrint({mode, parcels:data.receipts.filter(p => !id || p.id === id)});
+      if(mode==="labels") window.location.assign("/warehouse-exit/print-labels?ids="+(id || rows.map(r=>r.id).join(",")));
+      else if (mode) setPrint({mode, parcels:data.receipts.filter(p => !id || p.id === id)});
     } catch(e) { setNotice(e.response?.data?.error || "ذخیره گزارش انجام نشد."); }
     finally { setBusy(false); }
   }
@@ -136,7 +137,8 @@ export default function ExitReport({ receipt, onCorrection, admin, reload }) {
       </div>}
       <div className="flex flex-wrap items-center gap-2">
         <button className="btn-ghost border border-line" onClick={() => submit()}>ذخیره گزارش</button>
-        <button className="btn-primary" onClick={() => submit("receipts")}>چاپ رسیدهای بدون قیمت</button>
+        {direct && <button className="btn-primary" onClick={() => submit("receipts")}>چاپ رسیدهای بدون قیمت</button>}
+        {!direct && <button className="btn-primary" onClick={()=>submit("labels")}>چاپ همه بیجک‌ها</button>}
         {direct && <button className="btn-primary" onClick={() => submit("cities")}>چاپ به تفکیک شهر</button>}
         {direct && <span className="text-xs text-ink-soft">با ذخیره، کرایه کل ماشین در حساب باربری کد ۵۸ ثبت می‌شود.</span>}
         <b className="text-xs">جمع کرایه اقلام · {money(rows.reduce((s,r) => s+sum(r),0))} ریال</b>
@@ -154,7 +156,7 @@ export default function ExitReport({ receipt, onCorrection, admin, reload }) {
             <MoneyInput className="input !w-32" aria-label={`کرایه ${p.tracking} قلم ${i+1}`} value={r.fares[i]}
               onChange={e => change(p.id,{fares:r.fares.map((f,j) => i===j ? e.target.value : f)})}/>
           </label>)}{r.items.length > 1 && <small>جمع · {money(sum(r))} ریال</small>}</td>
-          <td><button className="btn-ghost" onClick={() => submit("receipts",p.id)}>چاپ رسید</button>
+          <td>{!direct && <button className="btn-ghost" onClick={()=>submit("labels",p.id)}>چاپ بیجک</button>}{direct && <button className="btn-ghost" onClick={() => submit("receipts",p.id)}>چاپ رسید</button>}
             <button className="btn-ghost" onClick={() => onCorrection(p)}>درخواست اصلاح کالا</button></td></tr>;
       })}</tbody></table></div>
       {direct && <div className="space-y-2 rounded-xl bg-bg p-3">

@@ -44,7 +44,7 @@ export default function ReceiptCard({ parcel, invoice, noPrice = false }) {
       <div className="relative grid grid-cols-[1.15fr_1.3fr_1fr] gap-3 px-4 pt-3 pb-3 border-b-2 border-ink">
         {/* راست: فرستنده / گیرنده */}
         <div className="pt-14 space-y-1">
-          <InfoLine label="فرستنده" value={inv.senderName} />
+          <InfoLine label="فرستنده" value={parcel.pickupSender || inv.senderName} />
           <InfoLine label="گیرنده" value={parcel.receiverName} />
           <InfoLine label="موبایل" value={parcel.receiverPhone} mono />
           <InfoLine label="مقصد" value={parcel.receiverCity} />

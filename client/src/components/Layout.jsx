@@ -165,7 +165,7 @@ export default function Layout({ children, wide }) {
   useLiveRefresh(["notifications", "tickets"], refreshNotifications);
   useSocketEvent("ticket:new", alarmForUnansweredTickets);
   useSocketEvent("notification:new", (notification) => {
-    if (notification.kind === "PARCEL_REMINDER") setParcelReminder(notification);
+    if (notification.kind === "PARCEL_REMINDER") {setParcelReminder(notification);playLoudAlarm({beeps:2,freq:540});}
   });
   useEffect(() => {
     if (!parcelReminder) return;
@@ -216,7 +216,9 @@ export default function Layout({ children, wide }) {
     {
       key: "shipments", label: "محموله‌ها و فاکتورها", icon: Boxes,
       items: [
-        { to: "/dashboard", icon: LayoutDashboard, label: "داشبورد محموله‌ها" },
+        { to: "/dashboard", icon: LayoutDashboard, label: isCompany ? "محموله‌ها" : "داشبورد" },
+        { to: "/shipments", icon: Truck, label: "محموله‌ها", show: isStaff },
+        { to: "/pickup-contracts", icon: Truck, label: "قرارداد رانندگان ورودی", show: isAdmin },
         { to: "/invoices/new", icon: PlusCircle, label: isCompany ? "ثبت درخواست بار جدید" : "ثبت فاکتور جدید", show: isStaff || isCompany },
         { to: "/my-requests", icon: ClipboardList, label: "درخواست‌های من", show: isCompany },
         { to: "/invoices/pending", icon: Clock, label: "درخواست‌های در انتظار تایید", badge: pendingCount, show: isStaff },

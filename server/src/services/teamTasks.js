@@ -13,7 +13,7 @@ const text = (value, limit) => {
 const memberTeams = user => [...new Set([...(user.role === "ADMIN" ? ["MANAGEMENT"] : user.role === "WAREHOUSE" ? ["WAREHOUSE"] : []), ...user.teams])];
 function access(task, user) {
   const sender = task.senderId === user.id;
-  const recipient = !sender && memberTeams(user).includes(task.toTeam) &&
+  const recipient = (task.assigneeId === user.id && sender) || !sender && memberTeams(user).includes(task.toTeam) &&
     (task.assigneeId == null || task.assigneeId === user.id);
   return { sender, recipient, visible: sender || recipient || user.role === "ADMIN" };
 }
@@ -22,7 +22,7 @@ function transition(task, user, action, message) {
   if (!sender && !recipient) fail("اجازه تغییر این تسک را ندارید.", 403);
   if (task.status === "CLOSED") fail("تسک بسته شده است.", 409);
   if (action === "COMMENT" && message) return task.status;
-  if (recipient && action === "DONE" && task.status === "OPEN") return "REVIEW";
+  if (recipient && action === "DONE" && task.status === "OPEN") return sender ? "CLOSED" : "REVIEW";
   if (sender && task.status === "REVIEW") {
     if (action === "APPROVE") return "CLOSED";
     if (action === "REOPEN" && message) return "OPEN";

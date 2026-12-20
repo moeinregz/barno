@@ -236,6 +236,7 @@ export default function InvoiceDetail() {
           <h2 className="font-bold text-navy mb-4">اطلاعات فرستنده (مشترک این فاکتور)</h2>
           <dl className="space-y-2.5 text-sm">
             <Row label="نام شرکت" value={invoice.companyName} />
+            {invoice.pickupDriver && <Row label="راننده ورودی" value={[invoice.pickupDriver,invoice.pickupPlate,invoice.pickupSite].filter(Boolean).join(" · ")}/>}
             <Row label="نام ثبت‌کننده" value={invoice.senderName} />
             <Row label="تلفن" value={invoice.senderPhone} />
             <Row label="شهر مبدا" value={invoice.senderCity} />

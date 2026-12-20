@@ -39,7 +39,7 @@ function exactAddressOf(addr) {
 }
 
 const rowOf = (p) => ({
-  id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, sender: p.invoice?.senderName || "",
+  id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, sender: p.pickupSender || p.invoice?.senderName || "",
   orderDate: p.invoice?.registeredAt || null, trackingCode: p.trackingCode, receiptNumber: p.receiptNumber || "",
   receiverName: p.receiverName, city: p.receiverCity || "", phone: p.receiverPhone || p.receiverTel || "",
   paymentMethod: p.paymentMethod, isReturnLoad: p.isReturnLoad, returnKind: p.returnKind, returnDetail: p.returnDetail, promisedDeliveryDate: p.promisedDeliveryDate,
@@ -86,7 +86,7 @@ async function detail(req, res) {
     });
     if (!p) return res.status(404).json({ error: "گیرنده پیدا نشد." });
     // توضیحات «اطلاعات پایه»: توضیح فرستنده (مشتریان) و توضیح تخلیه بار (تخلیه بارهای همان شهر مقصد؛ اگر باربری مبدا هم‌نام بود همان‌ها)
-    const sName = String(p.invoice?.senderName || "").trim();
+    const sName = String(p.pickupSender || p.invoice?.senderName || "").trim();
     const city = String(p.receiverCity || "").trim();
     const [cust, unl, cities, warehouses] = await Promise.all([
       sName ? prisma.baseCustomer.findFirst({ where: { name: sName } }) : null,

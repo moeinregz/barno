@@ -302,7 +302,7 @@ export default function Dashboard() {
       {(isAdmin || isEmployee) && <StaffOverview role={user.role} />}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
-          <h1 className="page-title">داشبورد محموله‌ها</h1>
+          <h1 className="page-title">محموله‌ها</h1>
           <p className="text-sm text-ink-soft mt-1 font-medium">
             <span className="tracking-code font-bold text-navy">{total}</span> فاکتور ثبت‌شده
           </p>

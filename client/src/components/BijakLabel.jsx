@@ -9,7 +9,7 @@ export function parcelLabels(parcel) {
 }
 
 export default function BijakLabel({ invoice, parcel, item, index, total, blocked }) {
-  const senderName = invoice.senderName || invoice.companyName;
+  const senderName = parcel.pickupSender || invoice.senderName || invoice.companyName;
   return (
     <div className={`max-w-2xl mx-auto card p-8 mb-6 print:shadow-none print:border print:border-navy print:mb-0 label-page text-sm ${blocked ? "opacity-50 print:hidden" : ""}`}>
       <div className="flex items-start justify-between border-b border-line pb-4 mb-5 gap-4">
