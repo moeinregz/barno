@@ -16,6 +16,7 @@ export default function Tickets() {
   const { user } = useAuth();
   const isCompany = user?.role === "COMPANY";
   const [searchParams, setSearchParams] = useSearchParams();
+  const origin = searchParams.get("origin") === "sender" ? "sender" : undefined;
   const parcelId = searchParams.get("parcelId") || undefined;
 
   const [items, setItems] = useState([]);
@@ -35,7 +36,7 @@ export default function Tickets() {
     setError("");
     try {
       const { data } = await api.get("/tickets", {
-        params: { parcelId, search: search || undefined, status: status || undefined, priority: priority || undefined, page, pageSize: 20 },
+        params: { origin, parcelId, search: search || undefined, status: status || undefined, priority: priority || undefined, page, pageSize: 20 },
       });
       setItems(data.items);
       setTotal(data.total);
@@ -45,7 +46,7 @@ export default function Tickets() {
     } finally {
       setLoading(false);
     }
-  }, [parcelId, search, status, priority, page]);
+  }, [origin, parcelId, search, status, priority, page]);
 
   useEffect(() => {
     load();
@@ -69,7 +70,7 @@ export default function Tickets() {
             <TicketIcon size={20} />
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold text-navy">{isCompany ? "تیکت‌های من" : "تیکت‌های پشتیبانی"}</h1>
+            <h1 className="text-2xl font-extrabold text-navy">{isCompany ? "تیکت‌های من" : origin ? "تیکت‌های فرستندگان" : "تیکت‌های پشتیبانی"}</h1>
             <p className="text-sm text-ink-soft mt-1">
               {total} تیکت {isCompany ? "ثبت‌شده" : "ثبت‌شده از شرکت‌های طرف قرارداد"}
             </p>
@@ -80,6 +81,7 @@ export default function Tickets() {
         </button>
       </div>
 
+      {origin && <Link className="mb-3 inline-block text-sm text-teal" to="/tickets" onClick={()=>setPage(1)}>نمایش همهٔ تیکت‌ها</Link>}
       <div className="card p-4 mb-4 flex flex-wrap gap-3 items-center">
         <div className="relative flex-1 min-w-[220px]">
           <Search size={16} className="absolute top-1/2 -translate-y-1/2 right-3 text-ink-soft" />

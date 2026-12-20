@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
-import {Warehouse,Truck,TriangleAlert,CalendarClock,ListChecks,Bell,ArrowUpLeft,Settings2,PackageOpen} from "lucide-react";
+import {Ticket,Warehouse,Truck,TriangleAlert,CalendarClock,ListChecks,Bell,ArrowUpLeft,Settings2,PackageOpen} from "lucide-react";
 import Layout from "../components/Layout";
 import api from "../api/axios";
 import {useAuth} from "../context/AuthContext";
@@ -27,6 +27,31 @@ function Row({to,title,detail,tag,danger}){
  <div className="min-w-0 flex-1"><p className="truncate font-bold">{title}</p><p className="mt-1 truncate text-xs text-ink-soft">{detail}</p></div>
  <span className={`rounded-lg px-2 py-1 text-[11px] font-bold ${danger?"bg-danger-soft text-danger":"bg-teal-soft text-teal"}`}>{tag}</span><ArrowUpLeft size={14}/></Link>
 }
+function SenderTickets() {
+  const [counts, setCounts] = useState(null);
+  const load = useCallback(async () => {
+    try {
+      const { data } = await api.get("/tickets", { params: { origin: "sender", summary: 1 } });
+      setCounts(data);
+    } catch { setCounts(null); }
+  }, []);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 60000);
+    return () => clearInterval(timer);
+  }, [load]);
+  useLiveRefresh(["tickets"], load);
+  return <Link to="/tickets?origin=sender" className="card col-span-2 flex items-center justify-between gap-2 !rounded-2xl p-4 hover:shadow-lg xl:col-span-1">
+    <div>
+      <p className="text-xs text-ink-soft">تیکت‌های فرستندگان</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <b className="text-2xl tabular-nums">{counts?.total == null ? "—" : n(counts.total)}</b>
+        {counts?.open != null && <span className={`rounded-lg px-2 py-1 text-[11px] font-bold ${counts.open ? "bg-danger-soft text-danger" : "bg-teal-soft text-teal"}`}>{n(counts.open)} باز</span>}
+      </div>
+    </div>
+    <span className="rounded-2xl bg-violet-50 p-3 text-violet-700"><Ticket size={22}/></span>
+  </Link>;
+}
 export default function WorkHome(){
  const {user}=useAuth(),admin=user.role==="ADMIN",wh=user.role==="WAREHOUSE";
  const [params,setParams]=useSearchParams(),team=params.get("team")||"",page=Number(params.get("page"))||1;
@@ -49,8 +74,9 @@ export default function WorkHome(){
  <p className="text-sm text-white/80">{user.name}، {tasks.filter(t=>t.status==="REVIEW"&&t.senderId===user.id).length? n(tasks.filter(t=>t.status==="REVIEW"&&t.senderId===user.id).length)+" تسک منتظر تأیید شماست.":"خوش آمدید"}</p></div>
  <div className="flex flex-wrap gap-2 text-sm font-bold"><Link to="/tasks" className="rounded-xl border border-white/30 bg-white/10 px-4 py-3">کارتابل تسک‌ها</Link><Link to={wh?stock:"/shipments"} className="rounded-xl bg-white px-5 py-3 text-navy">{wh?"ثبت خروج":"محموله‌ها"} ↖</Link></div></div></header>
  {error&&<p role="alert">{error}</p>}
- <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+ <div className={`grid grid-cols-2 gap-3 ${wh ? "xl:grid-cols-4" : "xl:grid-cols-5"}`}>
  {[["در انتظار ارسال",Warehouse,stock,"#235186"],["در مسیر",Truck,wh?stock+"?tab=report":"/arrival-status","#007d78"],["مشکل‌دار",TriangleAlert,"#issues","#b64152"],["موعد پیگیری",CalendarClock,"#due","#a56614"]].map(([label,Icon,to,color],i)=><Link key={label} to={to} className="card flex items-center justify-between gap-2 !rounded-2xl p-4 hover:shadow-lg"><div><p className="text-xs text-ink-soft">{label}</p><b className="mt-2 block text-2xl tabular-nums">{n(counts[i])}</b></div><span className="rounded-2xl p-3" style={{color,background:color+"10"}}><Icon size={22}/></span></Link>)}
+ {!wh && <SenderTickets/>}
  </div>
  <div className="grid gap-4 lg:grid-cols-2">
  {admin&&<section className="card rounded-2xl p-5"><h2 className="mb-1 font-bold">ورودی هفت روز اخیر</h2><p className="text-xs text-ink-soft">{n(trend.reduce((s,t)=>s+t.count,0))} فاکتور تأییدشده · {n(trend.reduce((s,t)=>s+t.parcels,0))} مرسوله</p>

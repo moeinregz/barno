@@ -69,6 +69,18 @@ async function listTickets(req, res) {
   const scopeWhere = ticketScopeWhere(await loadScope(req));
   if (scopeWhere) where.AND.push(scopeWhere);
 
+  // Only the opening message determines who created a ticket.
+  const fromSender = req.query.origin === "sender";
+  if (fromSender) {
+    const ids = await prisma.$queryRaw`
+      SELECT m.ticketId FROM TicketMessage m
+      JOIN (SELECT MIN(id) AS firstId FROM TicketMessage GROUP BY ticketId) firstMessages
+        ON m.id = firstMessages.firstId
+      WHERE m.senderType = 'COMPANY'
+    `;
+    where.AND.push({ id: { in: ids.map(row => row.ticketId) } });
+  }
+
   if (search) {
     where.AND.push({
       OR: [
@@ -83,6 +95,15 @@ async function listTickets(req, res) {
   if (priority) where.AND.push({ priority });
 
   const finalWhere = where.AND.length ? where : {};
+  if (fromSender && req.query.summary === "1") {
+    const groups = await prisma.ticket.groupBy({
+      by: ["status"], where: finalWhere, _count: { _all: true },
+    });
+    return res.json({
+      total: groups.reduce((sum, group) => sum + group._count._all, 0),
+      open: groups.find(group => group.status === "OPEN")?._count._all ?? 0,
+    });
+  }
 
   if (req.query.summaryIds !== undefined) {
     const ids = String(req.query.summaryIds).split(",").map(Number);
