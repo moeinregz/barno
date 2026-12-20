@@ -26,12 +26,13 @@ export default function WarehouseExit() {
   const [params, setParams] = useSearchParams();
   const showRegistered = params.get("tab") === "report";
   const [registeredCount, setRegisteredCount] = useState(null);
-  return <WarehouseExitTab key={String(showRegistered)} showRegistered={showRegistered}
+  const initialSearch = params.get("q") || "";
+  return <WarehouseExitTab key={`${showRegistered}:${initialSearch}`} initialSearch={initialSearch} showRegistered={showRegistered}
     registeredCount={showRegistered ? registeredCount : null}
     onRegistered={(count) => { setRegisteredCount(count); setParams({ tab: "report" }); }} />;
 }
 
-function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
+function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRegistered }) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [items, setItems] = useState([]);
@@ -42,7 +43,7 @@ function WarehouseExitTab({ showRegistered, registeredCount, onRegistered }) {
   const [pageSize, setPageSize] = useState(50);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState("createdAt"); // createdAt | dispatchDate | senderName (مرتب‌سازی سمت سرور)
-  const [search, setSearch] = useState(params.get("q") || "");
+  const [search, setSearch] = useState(initialSearch);
   const [city, setCity] = useState("");
   const [carrierName, setCarrierName] = useState("");
   const [onlyNoHub, setOnlyNoHub] = useState(false);

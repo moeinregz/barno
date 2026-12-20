@@ -19,18 +19,19 @@ const PAGE_SIZES = [50, 100, 150, 200];
 export default function WarehouseStock() {
   const [params] = useSearchParams();
   const problems = params.get("tab") === "problems";
-  return <StockList key={String(problems)} problems={problems} />;
+  const initialSearch = params.get("q") || "";
+  return <StockList key={`${problems}:${initialSearch}`} initialSearch={initialSearch} problems={problems} />;
 }
 
-function StockList({ problems }) {
+function StockList({ initialSearch, problems }) {
   const [data, setData] = useState({ parcels: [], summary: { receivers: 0, totalQty: 0, totalValue: 0, byCity: [] }, truncated: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const request = useRef(null);
   const [crmDraft, setCrmDraft] = useState({});
   const [crmFilters, setCrmFilters] = useState({});
-  const [search, setSearch] = useState(params.get("q") || "");
-  const [q, setQ] = useState("");
+  const [search, setSearch] = useState(initialSearch);
+  const [q, setQ] = useState(initialSearch);
   const [partner, setPartner] = useState("");
   const [partners, setPartners] = useState([]);
   const [city, setCity] = useState("");

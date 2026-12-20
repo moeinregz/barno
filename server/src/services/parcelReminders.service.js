@@ -14,7 +14,10 @@ async function processDueParcelReminders(now = new Date()) {
   for (const reminder of due) {
     const { parcel, ...schedule } = reminder;
     const notification = await prisma.$transaction(async (db) => {
-      const claimed = await db.parcelReminder.updateMany({
+      // Zero denotes a single alarm. Claim it atomically with notification creation.
+      const claimed = schedule.intervalMinutes === 0
+        ? await db.parcelReminder.deleteMany({ where: schedule })
+        : await db.parcelReminder.updateMany({
         where: schedule,
         data: { nextAt: minutesLater(now, schedule.intervalMinutes) },
       });

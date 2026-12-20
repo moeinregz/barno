@@ -14,11 +14,11 @@ async function get(req, res) {
 async function save(req, res) {
   const key = keyOf(req);
   const intervalMinutes = req.body?.intervalMinutes;
-  if (!validId(key.parcelId) || !validId(intervalMinutes)) {
-    return res.status(400).json({ error: "فاصلهٔ یادآوری را به دقیقه و به‌صورت عدد صحیح وارد کنید." });
+  if (!validId(key.parcelId) || (intervalMinutes !== 0 && !validId(intervalMinutes))) {
+    return res.status(400).json({ error: "اطلاعات یادآوری معتبر نیست." });
   }
-  const nextAt = req.body.startAt ? new Date(req.body.startAt) : minutesLater(new Date(), intervalMinutes);
-  if (!(nextAt > new Date()) || intervalMinutes>525600) return res.status(400).json({error:"زمان آینده و فاصله حداکثر یک سال انتخاب کنید."});
+  const nextAt = req.body?.startAt ? new Date(req.body.startAt) : minutesLater(new Date(), intervalMinutes);
+  if (!(nextAt > new Date()) || intervalMinutes>525600) return res.status(400).json({error:"زمان یادآوری باید در آینده باشد."});
   try {
     const reminder = await prisma.parcelReminder.upsert({
       where: { userId_parcelId: key },
