@@ -71,6 +71,10 @@ async function listTickets(req, res) {
 
   // Only the opening message determines who created a ticket.
   const fromSender = req.query.origin === "sender";
+  const urgentStatuses = ["OPEN", "IN_PROGRESS"];
+  if (fromSender && req.query.followup === "urgent") {
+    where.AND.push({ priority: "HIGH", status: { in: urgentStatuses } });
+  }
   if (fromSender) {
     const ids = await prisma.$queryRaw`
       SELECT m.ticketId FROM TicketMessage m
@@ -97,11 +101,13 @@ async function listTickets(req, res) {
   const finalWhere = where.AND.length ? where : {};
   if (fromSender && req.query.summary === "1") {
     const groups = await prisma.ticket.groupBy({
-      by: ["status"], where: finalWhere, _count: { _all: true },
+      by: ["status", "priority"], where: finalWhere, _count: { _all: true },
     });
     return res.json({
       total: groups.reduce((sum, group) => sum + group._count._all, 0),
-      open: groups.find(group => group.status === "OPEN")?._count._all ?? 0,
+      open: groups.filter(group => group.status === "OPEN").reduce((n, group) => n + group._count._all, 0),
+      urgent: groups.filter(group => group.priority === "HIGH" && urgentStatuses.includes(group.status))
+        .reduce((n, group) => n + group._count._all, 0),
     });
   }
 

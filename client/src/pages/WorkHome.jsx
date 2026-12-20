@@ -41,7 +41,8 @@ function SenderTickets() {
     return () => clearInterval(timer);
   }, [load]);
   useLiveRefresh(["tickets"], load);
-  return <Link to="/tickets?origin=sender" className="card col-span-2 flex items-center justify-between gap-2 !rounded-2xl p-4 hover:shadow-lg xl:col-span-1">
+  return <>
+  <Link to="/tickets?origin=sender" className="card flex items-center justify-between gap-2 !rounded-2xl p-4 hover:shadow-lg xl:col-span-1">
     <div>
       <p className="text-xs text-ink-soft">تیکت‌های فرستندگان</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -50,7 +51,15 @@ function SenderTickets() {
       </div>
     </div>
     <span className="rounded-2xl bg-violet-50 p-3 text-violet-700"><Ticket size={22}/></span>
-  </Link>;
+  </Link>
+  <Link to="/tickets?origin=sender&followup=urgent" className="card flex items-center justify-between gap-1 !rounded-2xl border-rose-200 !bg-rose-50 p-4 hover:shadow-lg">
+    <div>
+      <p className="text-xs font-bold text-rose-800">پیگیری‌های بسیار مهم</p>
+      <b className="mt-2 block text-2xl tabular-nums text-rose-700">{counts?.urgent == null ? "—" : n(counts.urgent)}</b>
+    </div>
+    <span className="hidden rounded-2xl bg-rose-100 p-3 text-rose-700 sm:block"><TriangleAlert size={22}/></span>
+  </Link>
+  </>;
 }
 export default function WorkHome(){
  const {user}=useAuth(),admin=user.role==="ADMIN",wh=user.role==="WAREHOUSE";
@@ -74,7 +83,7 @@ export default function WorkHome(){
  <p className="text-sm text-white/80">{user.name}، {tasks.filter(t=>t.status==="REVIEW"&&t.senderId===user.id).length? n(tasks.filter(t=>t.status==="REVIEW"&&t.senderId===user.id).length)+" تسک منتظر تأیید شماست.":"خوش آمدید"}</p></div>
  <div className="flex flex-wrap gap-2 text-sm font-bold"><Link to="/tasks" className="rounded-xl border border-white/30 bg-white/10 px-4 py-3">کارتابل تسک‌ها</Link><Link to={wh?stock:"/shipments"} className="rounded-xl bg-white px-5 py-3 text-navy">{wh?"ثبت خروج":"محموله‌ها"} ↖</Link></div></div></header>
  {error&&<p role="alert">{error}</p>}
- <div className={`grid grid-cols-2 gap-3 ${wh ? "xl:grid-cols-4" : "xl:grid-cols-5"}`}>
+ <div className={`grid grid-cols-2 gap-3 ${wh ? "xl:grid-cols-4" : "md:grid-cols-3 2xl:grid-cols-6"}`}>
  {[["در انتظار ارسال",Warehouse,stock,"#235186"],["در مسیر",Truck,wh?stock+"?tab=report":"/arrival-status","#007d78"],["مشکل‌دار",TriangleAlert,"#issues","#b64152"],["موعد پیگیری",CalendarClock,"#due","#a56614"]].map(([label,Icon,to,color],i)=><Link key={label} to={to} className="card flex items-center justify-between gap-2 !rounded-2xl p-4 hover:shadow-lg"><div><p className="text-xs text-ink-soft">{label}</p><b className="mt-2 block text-2xl tabular-nums">{n(counts[i])}</b></div><span className="rounded-2xl p-3" style={{color,background:color+"10"}}><Icon size={22}/></span></Link>)}
  {!wh && <SenderTickets/>}
  </div>

@@ -17,6 +17,7 @@ export default function Tickets() {
   const isCompany = user?.role === "COMPANY";
   const [searchParams, setSearchParams] = useSearchParams();
   const origin = searchParams.get("origin") === "sender" ? "sender" : undefined;
+  const urgent = origin && searchParams.get("followup") === "urgent";
   const parcelId = searchParams.get("parcelId") || undefined;
 
   const [items, setItems] = useState([]);
@@ -36,7 +37,7 @@ export default function Tickets() {
     setError("");
     try {
       const { data } = await api.get("/tickets", {
-        params: { origin, parcelId, search: search || undefined, status: status || undefined, priority: priority || undefined, page, pageSize: 20 },
+        params: { origin, followup: urgent ? "urgent" : undefined, parcelId, search: search || undefined, status: status || undefined, priority: priority || undefined, page, pageSize: 20 },
       });
       setItems(data.items);
       setTotal(data.total);
@@ -46,7 +47,7 @@ export default function Tickets() {
     } finally {
       setLoading(false);
     }
-  }, [origin, parcelId, search, status, priority, page]);
+  }, [urgent, origin, parcelId, search, status, priority, page]);
 
   useEffect(() => {
     load();
@@ -70,7 +71,7 @@ export default function Tickets() {
             <TicketIcon size={20} />
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold text-navy">{isCompany ? "تیکت‌های من" : origin ? "تیکت‌های فرستندگان" : "تیکت‌های پشتیبانی"}</h1>
+            <h1 className="text-2xl font-extrabold text-navy">{isCompany ? "تیکت‌های من" : urgent ? "پیگیری‌های بسیار مهم" : origin ? "تیکت‌های فرستندگان" : "تیکت‌های پشتیبانی"}</h1>
             <p className="text-sm text-ink-soft mt-1">
               {total} تیکت {isCompany ? "ثبت‌شده" : "ثبت‌شده از شرکت‌های طرف قرارداد"}
             </p>
@@ -81,7 +82,8 @@ export default function Tickets() {
         </button>
       </div>
 
-      {origin && <Link className="mb-3 inline-block text-sm text-teal" to="/tickets" onClick={()=>setPage(1)}>نمایش همهٔ تیکت‌ها</Link>}
+      {urgent && <p className="mb-2 text-sm text-danger">تیکت‌های فرستندگان با اولویت بالا · باز یا در حال بررسی</p>}
+      {origin && <Link className="mb-3 inline-block text-sm text-teal" to="/tickets" onClick={()=>{setPage(1); setStatus(""); setPriority(""); setSearch("");}}>نمایش همهٔ تیکت‌ها</Link>}
       <div className="card p-4 mb-4 flex flex-wrap gap-3 items-center">
         <div className="relative flex-1 min-w-[220px]">
           <Search size={16} className="absolute top-1/2 -translate-y-1/2 right-3 text-ink-soft" />
@@ -94,11 +96,11 @@ export default function Tickets() {
         </div>
         <select className="input w-auto" value={status} onChange={(e) => resetPage(setStatus)(e.target.value)}>
           <option value="">همه وضعیت‌ها</option>
-          {TICKET_STATUSES.map((s) => (
+          {TICKET_STATUSES.filter(s => !urgent || ["OPEN","IN_PROGRESS"].includes(s.value)).map((s) => (
             <option key={s.value} value={s.value}>{s.label}</option>
           ))}
         </select>
-        <select className="input w-auto" value={priority} onChange={(e) => resetPage(setPriority)(e.target.value)}>
+        <select className="input w-auto" disabled={!!urgent} value={urgent ? "HIGH" : priority} onChange={(e) => resetPage(setPriority)(e.target.value)}>
           <option value="">همه اولویت‌ها</option>
           {TICKET_PRIORITIES.map((p) => (
             <option key={p.value} value={p.value}>{p.label}</option>
