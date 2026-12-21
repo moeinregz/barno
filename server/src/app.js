@@ -66,6 +66,7 @@ app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/invoices", invoiceRoutes);
+app.use("/api/accounting",require("./routes/accounting.routes"));
 app.use("/api/work", require("./routes/work.routes"));
 app.use("/api/tasks", require("./routes/teamTasks.routes"));
 app.use("/api/operations", require("./routes/operations.routes"));

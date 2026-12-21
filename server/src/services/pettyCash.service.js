@@ -18,7 +18,7 @@ async function post(db, accountId, amount, details) {
 }
 
 // Call inside the same transaction as the parcel write. A parcel lock serializes retries and edits.
-async function updateExpenses(db, parcelId, data, accountId, userId, include, { required = false, trackUnloadFee = false } = {}) {
+async function updateExpenses(db, parcelId, data, accountId, userId, include, { required = false, quoted=false, trackUnloadFee = false } = {}) {
   await db.$queryRaw`SELECT id FROM Parcel WHERE id = ${parcelId} FOR UPDATE`;
   const parcel = await db.parcel.findUnique({ where: { id: parcelId } });
   if (!parcel) throw problem("مرسوله پیدا نشد.");
@@ -34,6 +34,7 @@ async function updateExpenses(db, parcelId, data, accountId, userId, include, { 
   const paidFields = { ...fields, ...(trackUnloadFee ? { unloadFee: "هزینه تخلیه بار" } : {}) };
   const unloadFee = (percent) => Math.round((percent ?? 0) * (parcel.freightCost ?? 0) / 100);
   for (const [field, label] of Object.entries(paidFields)) {
+    if(quoted&&field==="carrierFreightCost")continue;
     const derived = field === "unloadFee";
     const next = derived && data.unloadPercent !== undefined ? unloadFee(data.unloadPercent) : data[field];
     const previous = derived ? unloadFee(parcel.unloadPercent) : Number(parcel[field]) || 0;

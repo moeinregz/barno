@@ -1,7 +1,7 @@
 import { Schedule, Settlement } from "../components/Settlement";
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
-import Layout from "../components/Layout";
+import {AccountLayout as Layout} from "../components/Accounts";
 import api from "../api/axios";
 import { formatIsoDate } from "../stages";
 import { toLatinDigits } from "../utils/digits";
@@ -29,7 +29,7 @@ export default function ReceiverFund() {
     .some(value => normalize(value).includes(term)));
   const total = filtered.reduce((sum, r) => sum + r.amount, 0);
   const pages = Math.max(1, Math.ceil(filtered.length / 50));
-  return <Layout wide>
+  return <Layout wide><Link className="btn-primary" to="/postpaid">پیگیری وصول پس‌کرایه ↖</Link>
     <div className="mb-4 flex flex-wrap items-center gap-3">
       <h1 className="text-xl font-extrabold text-navy">صندوق مالی گیرنده‌ها</h1>
       <span className="rounded-lg bg-accent-soft px-3 py-2 text-sm font-bold text-navy">خالص پرداخت اضافی‌ · {money(total)} ریال</span>

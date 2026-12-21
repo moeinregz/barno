@@ -4,7 +4,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import {
   Wallet, ArrowRight, Truck, Warehouse, Play, Search, Trash2, Loader2, CheckSquare, Square, Inbox, TrendingUp, TrendingDown,
 } from "lucide-react";
-import Layout from "../components/Layout";
+import {AccountLayout as Layout} from "../components/Accounts";
 import JalaliDateInput from "../components/JalaliDateInput";
 import MoneyInput from "../components/MoneyInput";
 import api from "../api/axios";
@@ -223,18 +223,6 @@ function FinanceFunds({ kind: curKind }) {
             <p className="text-sm opacity-85">برای دیدن تراکنش‌ها و ثبت واریزی یا پرداخت، صندوق طرف حساب را باز کنید.</p>
           </div>
         </div>
-      </div>
-
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Link to="/fund" className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2 text-sm font-bold text-navy"><Wallet size={16} /> مشتریان</Link>
-        {Object.entries(KINDS).map(([k, c]) => {
-          const I = c.icon;
-          return (
-            <Link key={k} to={`/finance/${k}`} className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition ${k === curKind ? "border-navy bg-navy text-white shadow-bold-navy" : "border-line bg-white text-navy hover:bg-accent-soft"}`}>
-              <I size={16} /> {c.short}
-            </Link>
-          );
-        })}
       </div>
 
       {error && <div className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{error}</div>}

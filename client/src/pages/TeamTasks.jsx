@@ -45,6 +45,8 @@ export default function TeamTasks() {
   const [draft, setDraft] = useState(null);
   const [message, setMessage] = useState("");
   const [tab, setTab] = useState("in");
+  const [transfer, setTransfer]=useState(null);
+  useEffect(()=>{if(params.get("inbox")){setTab("in");setDraft(null);setQuery("")}},[params]);
   const [query, setQuery] = useState("");
   const load = useCallback(async () => {
     try { setData((await api.get("/tasks")).data); }
@@ -79,9 +81,10 @@ export default function TeamTasks() {
   const choices = draft ? users.filter(u => u.id !== me.id && u.teams.includes(draft.toTeam)) : [];
   return <Layout wide>
     <header className="mb-4 flex flex-wrap items-center gap-2">
-      <ClipboardList className="text-teal"/><h1 className="me-auto text-xl font-extrabold text-navy">تسک‌ها</h1>
+      <ClipboardList className="text-teal"/><h1 className="me-auto text-xl font-extrabold text-navy">{params.get("inbox")?"کارتابل من":"تسک‌ها"}</h1>
+      {!!me.teams.length && <button className="btn-ghost" onClick={()=>{go();setTransfer({from:"اهواز",to:"تهران",mode:"نیسان"});setDraft({toTeam:"WAREHOUSE",assigneeId:""})}}>اعلام بار بین شعب</button>}
       {me.role === "ADMIN" && <button className="btn-ghost" onClick={() => { go(); setTab("members"); }}><Users size={16}/> مدیریت تیم‌ها</button>}
-      <button className="btn-primary" disabled={!!draft} onClick={() => { go(); setDraft({ personal:!me.teams.length,toTeam: "", assigneeId: "" }); }}><Plus size={16}/> تسک جدید</button>
+      <button className="btn-primary" disabled={!!draft} onClick={() => { go(); setTransfer(null);setDraft({ personal:!me.teams.length,toTeam: "", assigneeId: "" }); }}><Plus size={16}/> تسک جدید</button>
     </header>
     <div className="mb-4 flex flex-wrap gap-2">
       {tabs.map(([key,title,filter]) => <button key={key} className={`rounded-lg px-3 py-2 text-sm font-bold ${tab === key && !item && !draft ? "bg-navy text-white" : "bg-white text-navy"}`}
@@ -93,9 +96,11 @@ export default function TeamTasks() {
       e.preventDefault();
       const payload = new FormData();
       for (const [key,value] of Object.entries(draft)) if (!["invalidFile","time"].includes(key) && value) payload.append(key,value);
+      if(transfer) payload.set("title",("بار ورودی "+transfer.from+" ← "+transfer.to+" · "+transfer.mode+" · "+draft.title));
       run(async () => { const { data } = await api.post("/tasks", payload); setTab("sent"); go(data.id); });
     }}>
-      <h2 className="col-span-full font-bold">ارسال تسک</h2>
+      <h2 className="col-span-full font-bold">{transfer?"اعلام بار ورودی به تیم مقصد":"ارسال تسک"}</h2>
+      {transfer&&<div className="col-span-full grid gap-2 sm:grid-cols-3">{Object.entries({from:"شعبه مبدا",to:"شعبه مقصد",mode:"روش حمل"}).map(([k,l])=><label key={k}>{l}<input className="input" required list={k==="mode"?"modes":undefined} value={transfer[k]} onChange={e=>setTransfer({...transfer,[k]:e.target.value})}/></label>)}<datalist id="modes">{["پست","قطار","نیسان","دربستی","تعاونی"].map(m=><option key={m}>{m}</option>)}</datalist><small className="col-span-full">شماره بارنامه را در عنوان بنویسید و تیم یا متصدی مقصد را انتخاب کنید. با دریافت بار، متصدی «انجام شد» را می‌زند.</small></div>}
       <label className="col-span-full flex items-center gap-2 text-sm"><input type="checkbox" disabled={!me.teams.length} checked={!!draft.personal} onChange={e=>setDraft({...draft,personal:e.target.checked,assigneeId:"",toTeam:""})}/>تسک شخصی برای خودم</label>
       {!draft.personal && <><label className="label">به تیم<select required className="input w-full" value={draft.toTeam} onChange={e => setDraft({...draft,toTeam:e.target.value,assigneeId:""})}>
         <option value="">انتخاب تیم</option>{Object.entries(teams).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select></label>

@@ -20,6 +20,16 @@ async function createLead(req, res) {
     },
   });
 
+  const { BALE_BOT_TOKEN, BALE_CHAT_ID } = process.env;
+  if (BALE_BOT_TOKEN && BALE_CHAT_ID) {
+    try {
+      const response = await fetch("https://tapi.bale.ai/bot"+BALE_BOT_TOKEN+"/sendMessage", {
+        method:"POST",signal:AbortSignal.timeout(5000),headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({chat_id:BALE_CHAT_ID,text:["درخواست همکاری "+lead.id,lead.companyName,lead.phone,lead.origin,lead.destination].filter(Boolean).join("\n").slice(0,3000)})
+      });
+      if (!response.ok || !(await response.json()).ok) throw new Error();
+    } catch { console.warn("Bale delivery failed for lead",lead.id); }
+  }
   res.status(201).json({ lead: { id: lead.id } });
 }
 

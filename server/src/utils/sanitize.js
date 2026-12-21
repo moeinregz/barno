@@ -19,7 +19,13 @@ function stripKeys(value, keys) {
 
 function hideExpectedCodeFromStaff(req, res, next) {
   const original = res.json.bind(res);
-  res.json = (body) => (req.user?.role === "EMPLOYEE" ? original(stripKeys(body, ["expectedDeliveryCode"])) : original(body));
+  res.json = body => {
+    const role=req.user?.role;
+    if (!role||role==="ADMIN") return original(body);
+    const hidden=["financeTerms","postReceivedAmount","postReceivedBy","receiptUserId"];
+    if(role==="EMPLOYEE")hidden.push("expectedDeliveryCode");
+    return original(stripKeys(body,hidden));
+  };
   next();
 }
 

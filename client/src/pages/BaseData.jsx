@@ -1,3 +1,4 @@
+import CustomerRoutes from "../components/CustomerRoutes";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -140,7 +141,7 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                       <div key={f.key} className={`rounded-xl bg-bg/70 px-3 py-2 ${f.type === "longtext" ? "sm:col-span-2" : ""}`}>
                         <dt className="text-[11px] font-bold text-ink-soft">{f.label}</dt>
                         <dd className="mt-0.5 text-sm font-bold text-navy whitespace-pre-wrap break-words">
-                          {empty(row[f.key]) ? <span className="text-ink-soft/50">—</span> : f.type === "longtext" ? row[f.key] : <Cell field={f} row={{ ...row, cityOperators: undefined }} people={people} />}
+                          {empty(row[f.key]) ? <span className="text-ink-soft/50">—</span> : f.key==="routingRules"?<CustomerRoutes readOnly value={row[f.key]}/>:f.type === "longtext" ? row[f.key] : <Cell field={f} row={{ ...row, cityOperators: undefined }} people={people} />}
                         </dd>
                       </div>
                     ))}
@@ -204,7 +205,7 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                           </select>
                         ) : f.type === "date" ? (
                           <JalaliDateInput value={form[f.key]} onChange={(v) => set(f.key, v)} />
-                        ) : f.type === "longtext" ? (
+                        ) : f.key==="routingRules"?<CustomerRoutes value={form[f.key]} onChange={v=>set(f.key,v)}/>:f.type === "longtext" ? (
                           <textarea className="input" rows={3} value={form[f.key]} onChange={(e) => set(f.key, e.target.value)} />
                         ) : f.money ? (
                           <MoneyInput className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)} />
@@ -241,6 +242,21 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
   );
 }
 
+function PersonRise({people,loadRows}){
+  const [dates,set]=useState({}),[msg,status]=useState("");
+  return <details className="p-4 text-sm"><summary className="cursor-pointer font-bold text-teal">افزایش گروهی شهرهای یک شخص</summary>
+    <p className="my-2">از روی قراردادهای پایهٔ بدون تاریخ این شخص، برای تمام شهرها و کالاها نرخ مدت‌دار بسازید. مبلغ اولیه دست‌نخورده می‌ماند.</p>
+    <form className="flex flex-wrap items-end gap-2" onSubmit={async e=>{
+      e.preventDefault();const data=new FormData(e.target);
+      if(!confirm("نرخ جدید برای همه شهرهای این شخص ثبت شود؟"))return;
+      try{const r=await api.post("/accounting/raise",{...dates,rise:Number(data.get("rise")),personId:Number(data.get("person"))});status(r.data.count+" نرخ ثبت شد");loadRows()}catch(e){status(e.response?.data?.error||"ثبت انجام نشد")}
+    }}>
+    <select required name="person" className="input !w-auto"><option value="">شخص</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+    <label>از<JalaliDateInput value={dates.starts||""} onChange={starts=>set({...dates,starts})}/></label>
+    <label>تا<JalaliDateInput value={dates.ends||""} onChange={ends=>set({...dates,ends})}/></label>
+    <input className="input !w-32" required min="0" max="1000" step=".01" type="number" name="rise" placeholder="درصد افزایش"/>
+    <button className="btn-primary" disabled={!dates.starts||!dates.ends}>ثبت نرخ‌ها</button>{msg}</form></details>
+}
 export default function BaseData({ fixedTable = null }) {
   const params = useParams();
   const tableKey = fixedTable || params.table;
@@ -394,6 +410,7 @@ export default function BaseData({ fixedTable = null }) {
       {/* لیست ردیف‌ها */}
       {table && (
         <div className="overflow-hidden rounded-xl2 border border-line bg-white shadow-card">
+          {table.key==="carrierContracts"&&<PersonRise people={people} loadRows={loadRows}/>}
           <div className="flex flex-wrap items-center gap-3 border-b border-line bg-bg/60 p-3 sm:p-4">
             <div className="relative flex-1 min-w-[200px] max-w-sm">
               <Search size={16} className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3 text-ink-soft" />

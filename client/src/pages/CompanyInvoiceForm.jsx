@@ -33,7 +33,8 @@ export default function CompanyInvoiceForm() {
   function updateParcel(index, field) {
     return (e) => {
       const value = e.target.value;
-      setParcels((list) => list.map((p, i) => (i === index ? { ...p, [field]: value } : p)));
+      setParcels((list) => list.map((p, i) => (i === index ? { ...p, [field]: value, ...(field==="destinationHub"?{_auto:false}:{}),...(["receiverCity","deliveryMethod"].includes(field)&&p._auto?{destinationHub:""}:{}) } : p)));
+      if(field==="deliveryMethod")suggestHubForRow(index,parcels[index].receiverAddress,null,value);
     };
   }
 
@@ -41,15 +42,15 @@ export default function CompanyInvoiceForm() {
     setParcels((list) => list.map((p, i) => (i === index ? { ...p, items } : p)));
   }
 
-  async function suggestHubForRow(index, address, point) {
-    if (!point && !address) return;
+  async function suggestHubForRow(index, address, point,method=parcels[index]?.deliveryMethod) {
+    if (!point && !address && !parcels[index]?.receiverCity) return;
     setHubLoading((m) => ({ ...m, [index]: true }));
-    const result = await suggestNearestWarehouse(address, parcels[index]?.receiverCity, point);
+    const result = await suggestNearestWarehouse(address, parcels[index]?.receiverCity, point,undefined,method);
     setHubLoading((m) => ({ ...m, [index]: false }));
     setHubSuggestions((m) => ({ ...m, [index]: result }));
     if (result) {
       setParcels((list) =>
-        list.map((p, i) => (i === index && !p.destinationHub ? { ...p, destinationHub: result.label } : p))
+        list.map((p, i) => (i === index && p.deliveryMethod===method && p.receiverCity===parcels[index]?.receiverCity && (!p.destinationHub||p._auto) ? { ...p, destinationHub: result.label,_auto:true } : p))
       );
     }
   }
@@ -205,7 +206,7 @@ export default function CompanyInvoiceForm() {
                       {hubLoading[i] && <p className="text-xs text-ink-soft mt-1">در حال یافتن نزدیک‌ترین انبار...</p>}
                       {!hubLoading[i] && hubSuggestions[i] && (
                         <p className="text-xs text-teal mt-1">
-                          پیشنهاد: {hubSuggestions[i].label} (~{hubSuggestions[i].distanceKm} کیلومتر)
+                          پیشنهاد: {hubSuggestions[i].label} {hubSuggestions[i].distanceKm!=null && `(~${hubSuggestions[i].distanceKm} کیلومتر)`}
                         </p>
                       )}
                       {!hubLoading[i] && hubSuggestions[i] === null && p.receiverAddress && (

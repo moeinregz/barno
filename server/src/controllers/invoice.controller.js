@@ -8,6 +8,7 @@ const { generateTrackingCode } = require("../utils/trackingCode");
 const { stageLabel, normalizedStage } = require("../utils/stages");
 const { stringifyItems, withParsedItems } = require("../utils/parcelItems");
 const { computeMainPrice } = require("../utils/pricing");
+const tariffs=require("../services/tariffs");
 const { invoiceTotals, invoiceAmount } = require("../utils/invoiceTotals");
 const { computeAutoStage, autoStageNote } = require("../utils/autoStage");
 const { resolveNearestWarehouse } = require("./warehouse.controller");
@@ -102,7 +103,7 @@ function redactFinancialsForEmployee(decorated) {
   };
 }
 
-const invoicePriceFields = {
+const invoicePriceFields = { paymentMethod:true,foxproRowId:true,
   agreedFreightCost: true, freightCost: true, extraFreightCost: true, outOfCityExtraFreightCost: true,
   vatCost: true, loadingCost: true, agreedCityCost: true, declaredCityCost: true,
   insuranceCost: true, discount: true, otherCosts: true, goodsValue: true,
@@ -313,11 +314,13 @@ async function createInvoiceInternal({ body, partnerCompanyId, approvalStatus, c
   const existing = await prisma.invoice.findUnique({ where: { invoiceNumber: finalInvoiceNumber } });
   if (existing) throw httpError(409, "این شماره فاکتور قبلاً استفاده شده است.");
 
+  const terms=await tariffs.setup(prisma,partner?.name||resolvedCompanyName);
   const parcelsData = [];
   const takenCodes = new Set(); // کدهای رهگیری انتخاب‌شده در همین فاکتور (قبل از ذخیره)
   for (const p of parcels) {
     const trackingCode = await generateTrackingCode();
-    const data = await buildParcelCreateData(p, trackingCode);
+    const data = await buildParcelCreateData(p, trackingCode,partner?.name||resolvedCompanyName);
+    await tariffs.apply(prisma,data,terms,createdByUserId);
     // شماره حواله (و در صورت تنظیم شرکت، کد رهگیری = شماره حواله)
     await applyHavaleOnCreate(data, partner, finalInvoiceNumber, takenCodes);
     fillItemTrackingNos(data, data.trackingCode);
@@ -391,7 +394,7 @@ async function createOwnInvoice(req, res) {
   delete body.pickup;
   if (Array.isArray(body.parcels)) {
     body.parcels = body.parcels.map((p) => {
-      const { freightCost, ...rest } = p;
+      const rest={...p}; for(const k of FINANCIAL_FIELDS) delete rest[k]; delete rest.postCollector;
       return rest;
     });
   }
@@ -445,7 +448,7 @@ async function updateInvoice(req, res) {
 
 // ---- ویرایش فاکتور موجود از صفحه‌ی «ثبت فاکتور» (ادمین/کارمند) ----
 // فقط فیلدهای غیرمالی؛ هزینه‌ها از بخش «مالی» ثبت می‌شوند.
-const ENTRY_PARCEL_FIELDS = [ "pickupSender",
+const ENTRY_PARCEL_FIELDS = [ "postCollector", "pickupSender",
   "receiverName", "receiverPhone", "receiverTel", "receiverCity", "receiverAddress", "destinationHub", "customerCode",
   "paymentMethod", "deliveryMethod", "insuranceType", "isReturnLoad", "returnKind", "returnDetail", "receivedFromReceiver", "outOfCity", "promisedDeliveryDate", "promisedDeliveryNote",
   "items", "content", "goodsQuantity", "goodsValue", "carrierName", "bijakNumber", "vehicleType", "vehiclePlate", "checkinTime", "checkoutTime", "notes", "carrierReceiptUrl",
@@ -509,6 +512,10 @@ async function updateInvoiceEntry(req, res) {
     if (existing) {
       keptIds.add(existing.id);
       const input = pick(p);
+      if(existing.postReceivedAt){
+        delete input.postCollector;
+        if(input.paymentMethod&&input.paymentMethod!==existing.paymentMethod) throw httpError(409,"روش پرداخت این بار پس از وصول قابل تغییر نیست.");
+      }
       // مرسوله‌ی فاکس‌پرو: مبلغ بیمه از فاکس‌پرو می‌آید و با فرمول بازنویسی نمی‌شود.
       if (existing.foxproRowId != null) input.foxproRowId = existing.foxproRowId;
       const data = await buildParcelUpdateData(input, existing);
@@ -520,7 +527,8 @@ async function updateInvoiceEntry(req, res) {
       await prisma.parcel.update({ where: { id: existing.id }, data });
     } else {
       const trackingCode = await generateTrackingCode();
-      const data = await buildParcelCreateData(pick(p), trackingCode);
+      const data = await buildParcelCreateData(pick(p), trackingCode,partner?.name||invoice.companyName);
+      await tariffs.apply(prisma,data,await tariffs.setup(prisma,partner?.name||invoice.companyName),req.user.id);
       await applyHavaleOnCreate(data, partner, head.invoiceNumber || invoice.invoiceNumber, takenCodes);
       fillItemTrackingNos(data, data.trackingCode);
       created.push(await prisma.parcel.create({ data: { ...data, invoiceId: id } }));
@@ -838,7 +846,7 @@ const NUMBER_FIELDS = [
   "carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "declaredCarrierFreightCost", "declaredCarrierOtherCosts", "declaredCarrierCityCost",
 ];
 
-async function buildParcelCreateData(p, trackingCode) {
+async function buildParcelCreateData(p, trackingCode,company) {
   const data = { trackingCode };
   Object.assign(data, normalizeParcelFields(p));
   // foxproRowId فیلد معمولی مرسوله نیست (توی normalizeParcelFields لیست
@@ -859,7 +867,7 @@ async function buildParcelCreateData(p, trackingCode) {
   if (routeAllowed && !data.destinationHub && (data.receiverAddress || data.receiverCity)) {
     try {
       const result = await resolveNearestWarehouse({
-        address: data.receiverAddress,
+        company,method:data.deliveryMethod||"AT_TERMINAL",address: data.receiverAddress,
         city: data.receiverCity,
       });
       if (result.warehouse) {
@@ -905,7 +913,7 @@ async function buildParcelUpdateData(p, existing) {
     if (routeAllowed && !merged.destinationHub && (merged.receiverAddress || merged.receiverCity)) {
       try {
         const result = await resolveNearestWarehouse({
-          address: merged.receiverAddress,
+          company:existing.invoice?.companyName||(existing.invoiceId?(await prisma.invoice.findUnique({where:{id:existing.invoiceId},select:{companyName:true}}))?.companyName:undefined),method:merged.deliveryMethod, address: merged.receiverAddress,
           city: merged.receiverCity,
         });
         if (result.warehouse) {
@@ -1028,6 +1036,7 @@ function normalizeParcelFields(p) {
     if (p.agreedCityCost === undefined) data.agreedCityCost = null;
   }
 
+  if(p.postCollector!==undefined)data.postCollector=["OFFICE","CARRIER"].includes(p.postCollector)?p.postCollector:null;
   Object.assign(data, returnFields(p));
   return data;
 }

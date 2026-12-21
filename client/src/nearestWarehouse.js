@@ -15,17 +15,18 @@ import api from "./api/axios";
 // این شهر برای محدود کردن جستجو به همان استان و برای اعتبارسنجی نتیجه
 // استفاده می‌کند - بدون آن، برای آدرس‌های با عبارت‌های رایج (مثل «بلوار
 // امام خمینی») ممکن است شهر/استان کاملاً اشتباهی برگردد.
-export async function suggestNearestWarehouse(address, city, point) {
-  if (!point && (!address || address.trim().length < 3)) return null;
+export async function suggestNearestWarehouse(address, city, point,companyId,method) {
+  if (!city && !point && (!address || address.trim().length < 3)) return null;
   try {
     const params = point
       ? { lat: point.lat, lng: point.lng }
       : { address, city: city || undefined };
+    Object.assign(params,{city,companyId,method});
     const { data } = await api.get("/warehouses/nearest", { params });
     if (!data.warehouse) return null;
     const w = data.warehouse;
     return {
-      label: `${w.province} - ${w.city}`,
+      matchType:data.matchType, matchedProvince:data.matchedProvince, label: `${w.province} - ${w.city}`,
       distanceKm: data.distanceKm,
       warehouse: w,
     };

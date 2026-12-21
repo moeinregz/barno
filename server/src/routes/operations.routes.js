@@ -90,15 +90,18 @@ router.put("/warehouse-exits/:id/carrier", warehouse, run(async (req, res) => {
   const { officialCarrier } = require("../services/partyDirectory.service");
   const carrier = await prisma.baseCarrier.findFirst({ where: { ...officialCarrier, name }, select: { name: true } });
   if (!carrier) throw problem("باربری در اطلاعات پایه پیدا نشد.");
+  const parcel=await prisma.parcel.findUnique({where:{id}});
+  if(!parcel)throw problem("گیرنده پیدا نشد.");
+  const cost=parcel.carrierFreightCost==null?await require("../services/tariffs").carrier(prisma,{...parcel,carrierName:name}):null;
   const changed = await prisma.parcel.updateMany({
-    where: { id, warehouseExitAt: null, isSend: false, dispatchDate: null, invoice: readyInvoice,
+    where: { id,updatedAt:parcel.updatedAt, warehouseExitAt: null, isSend: false, dispatchDate: null, invoice: readyInvoice,
       AND: [
         { OR: [{ warehouseExitDriver: null }, { warehouseExitDriver: "" }] },
         { OR: [{ warehouseExitMode: null }, { warehouseExitMode: "" }] },
         { OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { lte: 2 } }] },
       ],
     },
-    data: { carrierName: carrier.name },
+    data: { carrierName: carrier.name,...(cost==null?{}:{carrierFreightCost:cost}) },
   });
   if (!changed.count) throw problem("باربری فقط پیش از ثبت خروج قابل تغییر است.");
   res.json({ carrierName: carrier.name });
@@ -181,7 +184,7 @@ router.put("/exit-reports/:id", warehouse, run(async (req,res) => {
     if (print && rows[0]?.warehouseExitMode !== "DIRECT") throw problem("رسید بدون قیمت مخصوص بار دربستی است.");
     const updates = exitReports.prepare(rows,req.body,print);
     await syncDirectFreight(db, rows[0], updates[0].report, req.user.id);
-    for (const u of updates) await db.parcel.update({where:{id:u.id},data:u.data});
+    for (const u of updates) await db.parcel.update({where:{id:u.id},data:{...u.data,...(print&&!rows.find(r=>r.id===u.id)?.receiptNumber?{receiptUserId:req.user.id}:{})}});
     return { rows:updates.map(u => ({id:u.id,...u.report})), receipts:print ? rows.map(exitReports.receipt) : [] };
   }, { isolationLevel:"Serializable", timeout:30000 });
   emitTopics(["parcels","invoices"]);

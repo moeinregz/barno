@@ -185,13 +185,13 @@ function RecipientTracking({ focusId }) {
                 const locked = r.fromFoxpro && !(unlock && isAdmin);
                 const open = openId === r.id;
                 return [
-                  <tr key={r.id} onClick={() => rowClick(r.id)} onDoubleClick={() => rowDouble(r.id)} title="یک کلیک: اطلاعات • دو کلیک: تماس‌ها"
+                  <tr data-post={r.paymentMethod==="POSTPAID"} data-unloader={!!r.settleByUnloader} key={r.id} onClick={() => rowClick(r.id)} onDoubleClick={() => rowDouble(r.id)} title="یک کلیک: اطلاعات • دو کلیک: تماس‌ها"
                     className={`cursor-pointer border-t border-line-strong ${open ? "bg-gold-soft" : "hover:bg-accent-soft/60"}`}>
                     <td className={td}>{(page - 1) * data.pageSize + i + 1}</td>
                     <td className={`${td} max-w-[120px] truncate`} title={r.sender}>{r.sender}</td>
                     <td className={td} dir="ltr">{r.invoiceNumber}</td>
                     <td className={td} dir="ltr">{r.trackingCode}</td>
-                    <td className={`${td} max-w-[150px] truncate font-semibold`} title={r.receiverName}>{r.receiverName}{r.isReturnLoad ? " · " + returnLabel(r) : ""}</td>
+                    <td className={`${td} max-w-[150px] truncate font-semibold`} title={r.receiverName}>{r.receiverName}<span className="block">{r.paymentMethod==="POSTPAID"&&<small className="me-1 rounded bg-orange-100 px-1 text-orange-900">پس‌کرایه</small>}{r.settleByUnloader&&<small className="me-1 rounded bg-cyan-100 px-1 text-cyan-900">تسویه تخلیه</small>}</span>{r.isReturnLoad ? " · " + returnLabel(r) : ""}</td>
                     <td className={`${td} max-w-[220px] whitespace-normal`}>
                       <div className="font-semibold">{r.city}</div>
                     </td>

@@ -1,3 +1,4 @@
+import ReturnType,{returnError} from "../components/ReturnType";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -54,7 +55,7 @@ const fromServerParcel = (x) => {
   }));
   const sum = items.reduce((a, it) => a + num(it.goodsValue), 0);
   return {
-    ...emptyParcel(), pickupSender:x.pickupSender, id: x.id,
+    ...emptyParcel(),postCollector:x.postCollector, pickupSender:x.pickupSender, id: x.id,
     customerCode: str(x.customerCode), receiverName: str(x.receiverName), receiverPhone: str(x.receiverPhone), receiverTel: str(x.receiverTel),
     receiverCity: str(x.receiverCity), receiverAddress: str(x.receiverAddress), destinationHub: str(x.destinationHub),
     paymentMethod: x.paymentMethod || "PREPAID", deliveryMethod: x.deliveryMethod || "AT_TERMINAL", insuranceType: x.insuranceType || "NORMAL",
@@ -120,6 +121,15 @@ export default function InvoiceEntry() {
   const [pickup,setPickup]=useState(draft?.pickup || {});
   const [contracts,setContracts]=useState([]);
   useEffect(()=>{api.get("/work/contracts").then(r=>setContracts(r.data)).catch(()=>setError("قراردادهای رانندگان خوانده نشد."));},[]);
+  const matchesDriver=contracts.filter(c=>c.driver===pickup.driver?.trim());
+  function driverChange(driver,plate,byPlate=false){
+    const all=contracts.filter(c=>c.driver===driver?.trim());
+    const choices=all.length===1&&!byPlate?all:all.filter(c=>c.plate&&c.plate===plate);
+    const c=choices.length===1?choices[0]:null;
+    const next=c?.plate||plate||"";
+    setPickup({driver,plate:next,contractId:c?.id||null,site:c?.site||(!pickup.contractId?pickup.site:"")});
+    setVehicle({vehiclePlate:next});
+  }
   const contract=contracts.find(c=>String(c.id)===String(pickup.contractId));
   const [senderName, setSenderName] = useState(draft?.senderName ?? "");
   const [sel, setSel] = useState(draft?.sel ?? 0);              // گیرنده‌ی در حال ویرایش
@@ -134,6 +144,7 @@ export default function InvoiceEntry() {
   const [matches, setMatches] = useState([]);        // فاکتورهای موجود با شماره‌ی مشابه
   const [loadingInv, setLoadingInv] = useState(false);
   const [hub, setHub] = useState({});               // index -> { busy, text }
+  const routingSeq=useRef({});
   const phoneTimers = useRef({});
   const formRef = useRef(null);
 
@@ -194,7 +205,13 @@ export default function InvoiceEntry() {
     insuranceType: customerDefaults?.defInsurance === "GOLD" ? "GOLDEN" : customerDefaults?.defInsurance,
   });
 
-  function pickPartner(id) { setPartnerCompanyId(id); }
+  function pickPartner(id) {
+    routingSeq.current={};setPartnerCompanyId(id);
+    const name=lk.partners.find(p=>String(p.id)===String(id))?.name||"";
+    setSenderName(name);
+    const defaults=lk.customers.find(x=>x.name===name);
+    setParcels(list=>list.map(p=>({...p,...(!p.receiverName&&!p.id&&defaults?{paymentMethod:defaults.defFreight||p.paymentMethod,deliveryMethod:defaults.defDelivery||p.deliveryMethod}:{}),...(p._hubAuto?{destinationHub:"",_hubAuto:false}:{})})));
+  }
   function pickSender(name) {
     setSenderName(name);
     const c = lk.customers.find((x) => x.name === name.trim());
@@ -213,6 +230,14 @@ export default function InvoiceEntry() {
   const addParcel = () => { setParcels((l) => [...l, {...emptyParcel({ ...defaultsFor(), ...vehicleOf(l[0]) }),pickupSender:l[i]?.pickupSender}]); setSel(parcels.length); };
   const cloneParcel = (i) => { setParcels((l) => { const p = l[i]; return [...l, { ...p, _k: newKey(), id: undefined, receiverName: "", receiverPhone: "", receiverTel: "", carrierReceiptUrl: null, bijakNumber: "", items: p.items.map((it) => ({ ...it })) }]; }); setSel(parcels.length); };
   // «بار برگشتی»: همه‌ی اطلاعات این گیرنده کپی می‌شود و به‌عنوان گیرنده‌ی بعدی، با نشان «بار برگشتی» ثبت می‌شود.
+  const addReturnLoad = (i) => {
+    setParcels((l) => {
+      const p = l[i];
+      const copy = { ...p, ...Object.fromEntries(COST_KEYS.map(k=>[k,""])), _k: newKey(), id: undefined, isReturnLoad: true, returnKind: "", returnDetail: "", receivedFromReceiver: false, carrierReceiptUrl: null, bijakNumber: "", items: p.items.map(it => ({ ...it, trackingNo: "", receiptNumber: "" })) };
+      return [...l.slice(0, i + 1), copy, ...l.slice(i + 1)];
+    });
+    setSel(i + 1);
+  };
   const removeParcel = (i) => { setParcels((l) => (l.length > 1 ? l.filter((_, k) => k !== i) : l)); setSel((c) => Math.max(0, Math.min(c > i ? c - 1 : c, parcels.length - 2))); };
 
   // ---- اقلام ----
@@ -240,24 +265,39 @@ export default function InvoiceEntry() {
     }, 300);
   }
 
-  async function suggestHub(pi, address, point) {
-    if (!point && !address?.trim()) {
+  async function suggestHub(pi, address, point,method=parcels[pi]?.deliveryMethod) {
+    if (!point && !address?.trim() && !parcels[pi]?.receiverCity) {
       if (parcels[pi]?._hubAuto) setP(pi, { destinationHub: "", _hubAuto: false });
       return;
     }
     const hk = parcels[pi]?._k;
+    const seq=routingSeq.current[hk]=(routingSeq.current[hk]||0)+1;
     setHub((m) => ({ ...m, [hk]: { busy: true, text: "" } }));
-    const r = await suggestNearestWarehouse(address, parcels[pi]?.receiverCity, point);
-    setHub((m) => ({ ...m, [hk]: { busy: false, text: r ? `پیشنهاد: ${r.label} (~${r.distanceKm} کیلومتر)` : "انباری پیدا نشد - دستی وارد کنید." } }));
-    setParcels((list) => list.map((p) => (p._k === hk && p.receiverAddress === address && (!p.destinationHub || p._hubAuto) ? { ...p, destinationHub: r?.label || "", _hubAuto: Boolean(r) } : p)));
+    const r = await suggestNearestWarehouse(address, parcels[pi]?.receiverCity, point,partnerCompanyId,method);
+    if(routingSeq.current[hk]!==seq)return;
+    setHub((m) => ({ ...m, [hk]: { busy: false, text: r?.distanceKm==null&&r ? r.label : r ? `پیشنهاد: ${r.label} (~${r.distanceKm} کیلومتر)` : "انباری پیدا نشد - دستی وارد کنید." } }));
+    setParcels((list) => list.map((p) => (p._k === hk && p.receiverCity===parcels[pi]?.receiverCity && p.receiverAddress === address && (!p.destinationHub || p._hubAuto) ? { ...p, destinationHub: r?.label || "", _hubAuto: Boolean(r) } : p)));
   }
 
+  const [prices,setPrices]=useState([]);
+  const quoteBody=JSON.stringify({companyId:Number(partnerCompanyId),parcels:parcels.map(p=>({
+    items:p.items.filter(i=>i.title.trim()).map(i=>({title:i.title,quantity:i.quantity||null})),
+    receiverCity:p.receiverCity,freightCost:p.freightCost,vatCost:p.vatCost,isReturnLoad:p.isReturnLoad,paymentMethod:p.paymentMethod
+  }))});
+  useEffect(()=>{
+    setPrices([]);
+    if(!isAdmin||!partnerCompanyId)return;
+    const c=new AbortController();
+    const timer=setTimeout(()=>api.post("/accounting/quote",JSON.parse(quoteBody),{signal:c.signal}).then(r=>{if(!c.signal.aborted&&Array.isArray(r.data))setPrices(r.data)}).catch(()=>{}),350);
+    return()=>{clearTimeout(timer);c.abort()};
+  },[quoteBody,partnerCompanyId,isAdmin]);
+  const priced=(p,i)=>p.id||!prices[i]?p:{...p,...prices[i]};
   const totals = useMemo(() => ({
     receivers: parcels.length,
     items: parcels.reduce((s, x) => s + itemCount(x), 0),
     goods: parcels.reduce((s, x) => s + goodsValueOf(x), 0),
-    due: parcels.reduce((s, x) => s + totalDueOf(x), 0),
-  }), [parcels]);
+    due: parcels.reduce((s, x,j) => s + totalDueOf(priced(x,j)), 0),
+  }), [parcels,prices]);
 
   function buildPayload() {
     const out = (v) => (v === "" ? undefined : v);
@@ -269,7 +309,8 @@ export default function InvoiceEntry() {
         goodsValue: it.goodsValue === "" ? null : Number(it.goodsValue),
       }));
       return {
-        id: x.id, pickupSender:x.pickupSender?.trim() || null,
+        id: x.id, ...(!x.id||x.returnChanged?{isReturnLoad:x.isReturnLoad,returnKind:x.returnKind,returnDetail:x.returnDetail}:{}),
+        postCollector:x.paymentMethod==="POSTPAID"?x.postCollector||null:null, pickupSender:x.pickupSender?.trim() || null,
         customerCode: out(x.customerCode),
         receiverName: x.receiverName.trim(), receiverPhone: out(x.receiverPhone), receiverTel: out(x.receiverTel), receiverCity: out(x.receiverCity),
         receiverAddress: out(x.receiverAddress), destinationHub: out(x.destinationHub),
@@ -294,6 +335,7 @@ export default function InvoiceEntry() {
   async function submit(e) {
     e?.preventDefault();
     if (receiptUploading) return;
+    for(const [index,row] of parcels.entries()){const msg=returnError(row);if(msg){setSel(index);setError(msg);return;}}
     setError("");
     if (!partnerCompanyId) { setError("شرکت (طرف قرارداد) را انتخاب کنید تا فاکتور برای همان شرکت هم قابل مشاهده باشد."); return; }
 
@@ -383,6 +425,21 @@ export default function InvoiceEntry() {
   return (
     <Layout wide>
       <form ref={formRef} onSubmit={submit} onKeyDown={onFormKeyDown} className="compact flex flex-col gap-2 lg:h-[calc(100vh-5.5rem)]">
+        <details className="card px-3 py-2" data-no-enter-nav>
+          <summary className="cursor-pointer text-sm font-bold text-navy">اسکن و پیوست رسید</summary>
+          <fieldset className="mt-2 space-y-2" disabled={receiptUploading || saving}>
+            <Seg name="نوع پیوست رسید" value={receiptMode} onChange={setReceiptMode}
+              options={[["shared", "یک رسید برای همهٔ گیرنده‌ها"], ["separate", "یک رسید برای هر گیرنده"]]} />
+            {receiptMode === "shared" ? (
+              <FileUploadField key="shared-receipt" label="فایل اسکن فاکتور" value={sharedReceipt}
+                onChange={setSharedReceipt} onBusyChange={setReceiptUploading} />
+            ) : (
+              <FileUploadField key={p._k} label={`فایل اسکن ${p.receiverName || "گیرندهٔ فعلی"}`} value={p.carrierReceiptUrl}
+                onChange={(url) => setParcels((rows) => rows.map((row) => row._k === p._k ? { ...row, carrierReceiptUrl: url } : row))}
+                onBusyChange={setReceiptUploading} />
+            )}
+          </fieldset>
+        </details>
         {/* سربرگ: عنوان + هشدارها */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent-soft text-navy"><FilePlus2 size={17} /></div>
@@ -424,26 +481,19 @@ export default function InvoiceEntry() {
                 {[["NISSAN", "نیسان"], ["KHAVAR", "خاور"], ["TAK", "تک"], ["TEN_WHEEL", "ده‌چرخ"], ["TRAILER", "تریلی"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </Field>
-            <Field label="پلاک ماشین"><input className="input" dir="ltr" placeholder="67ع661-55" value={pickup.plate ?? parcels[0]?.vehiclePlate ?? ""} onChange={(e) => {setPickup({...pickup,plate:e.target.value});if(!editId)setVehicle({vehiclePlate:e.target.value});}} /></Field>
-            <Field label="نام راننده"><input className="input" placeholder="راننده ورودی" value={pickup.driver||""} onChange={e=>setPickup({...pickup,driver:e.target.value,contractId:null})}/></Field>
+            <Field label="پلاک ماشین"><input className="input" dir="ltr" placeholder="67ع661-55" value={pickup.plate ?? parcels[0]?.vehiclePlate ?? ""} onChange={e=>driverChange(pickup.driver,e.target.value,true)} /></Field>
+            <Field label="نام راننده"><input className="input" placeholder="راننده ورودی" value={pickup.driver||""} list="drivers" onChange={e=>driverChange(e.target.value,pickup.plate)}/></Field>
             <Field label="ساعت خروج"><input className="input" dir="ltr" placeholder="15:10" value={parcels[0]?.checkoutTime || ""} onChange={(e) => setVehicle({ checkoutTime: e.target.value })} /></Field>
           </div>
         </div>
 
-        <details className="card px-3 py-2 text-xs" data-no-enter-nav>
-          <summary className="cursor-pointer font-bold text-navy">بار پاساژ و قرارداد راننده · {pickup.site||"اختیاری"} {contract && " · قرارداد "+contract.id}</summary>
-          <div className="grid gap-3 py-2 md:grid-cols-3">
-            <Field label="قرارداد راننده"><select className="input" value={pickup.contractId||""} onChange={e=>{
-              const c=contracts.find(x=>x.id===Number(e.target.value));
-              if(!c)return setPickup({...pickup,contractId:null});
-              setPickup({...pickup,contractId:c.id,driver:c.driver,plate:c.plate||pickup.plate,site:c.site||pickup.site});
-              if(c.plate&&!editId)setVehicle({vehiclePlate:c.plate});
-            }}><option value="">بدون قرارداد</option>{contracts.map(c=><option key={c.id} value={c.id}>{c.driver} · {c.site} · {c.plate} · {c.id}</option>)}</select></Field>
-            <Field label="نام پاساژ / محل بارگیری"><input className="input" value={pickup.site||""} onChange={e=>setPickup({...pickup,site:e.target.value})}/></Field>
-            <div className="self-end pb-2">{isAdmin && <Link className="text-teal" to="/pickup-contracts" target="_blank">قراردادها و گزارش دستمزد ↗</Link>}<button type="button" className="ms-2" onClick={()=>api.get("/work/contracts").then(r=>setContracts(r.data)).catch(()=>setError("خطای دریافت قرارداد"))}>تازه‌سازی</button></div>
-          </div>
+        <datalist id="drivers">{contracts.map(c=><option key={c.id} value={c.driver}>{c.site} · {c.plate}</option>)}</datalist>
+        {pickup.driver&&<div className="flex flex-wrap items-center gap-2 text-xs text-teal">
+          {contract ? <>{contract.site} · {contract.plate} · {contract.invoiceCount||0} فاکتور · {contract.receivers||0} گیرنده {isAdmin && <Link to="/pickup-contracts" target="_blank">ریز دستمزد ↗</Link>}</> : matchesDriver.length>1?"چند قرارداد با این نام وجود دارد، پلاک را وارد کنید.":"بدون قرارداد منطبق"}
+          <input aria-label="محل بارگیری" className="input !w-44" placeholder="پاساژ / محل بارگیری" value={pickup.site||""} onChange={e=>setPickup({...pickup,site:e.target.value})}/>
+        </div>}
           <div className="flex flex-wrap gap-2 pb-2">{[...new Set(parcels.map(x=>x.pickupSender?.trim()).filter(Boolean))].map(name=><button type="button" className="rounded-lg bg-accent-soft p-2" key={name} onClick={()=>setSel(parcels.findIndex(x=>x.pickupSender?.trim()===name))}>{name} · {parcels.filter(x=>x.pickupSender?.trim()===name).length} گیرنده</button>)}</div>
-        </details>
+
         {/* گیرنده‌ها: نوار تب‌مانند فشرده */}
         <div className="flex items-center gap-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5">
@@ -457,25 +507,12 @@ export default function InvoiceEntry() {
           </div>
           <button type="button" className="btn-ghost shrink-0 text-xs" onClick={()=>{addParcel();setParcels(l=>l.map((x,j)=>j===l.length-1?{...x,pickupSender:""}:x))}}>+ فرستنده جدید</button>
           <button type="button" onClick={addParcel} className="btn-accent h-8 shrink-0 px-2.5 text-xs"><Plus size={14} /> گیرنده</button>
+          <button type="button" onClick={() => addReturnLoad(i)} className="btn-ghost h-8 shrink-0 border border-gold px-2 text-xs font-bold text-gold-dark" title="همه‌ی اطلاعات این گیرنده برای گیرنده‌ی بعدی کپی می‌شود و به‌عنوان بار برگشتی ثبت می‌شود"><Undo2 size={13} /> بار برگشتی</button>
           <button type="button" onClick={() => cloneParcel(i)} className="btn-ghost h-8 shrink-0 border border-line-strong px-2 text-xs" title="کپی گیرنده‌ی فعلی"><Copy size={13} /></button>
           {parcels.length > 1 && <button type="button" onClick={() => removeParcel(i)} className="btn-ghost h-8 shrink-0 border border-line-strong px-2 text-xs text-danger" title="حذف گیرنده‌ی فعلی"><Trash2 size={13} /></button>}
         </div>
 
-        <details className="card px-3 py-2" data-no-enter-nav>
-          <summary className="cursor-pointer text-sm font-bold text-navy">اسکن و پیوست رسید</summary>
-          <fieldset className="mt-2 space-y-2" disabled={receiptUploading || saving}>
-            <Seg name="نوع پیوست رسید" value={receiptMode} onChange={setReceiptMode}
-              options={[["shared", "یک رسید برای همهٔ گیرنده‌ها"], ["separate", "یک رسید برای هر گیرنده"]]} />
-            {receiptMode === "shared" ? (
-              <FileUploadField key="shared-receipt" label="فایل اسکن فاکتور" value={sharedReceipt}
-                onChange={setSharedReceipt} onBusyChange={setReceiptUploading} />
-            ) : (
-              <FileUploadField key={p._k} label={`فایل اسکن ${p.receiverName || "گیرندهٔ فعلی"}`} value={p.carrierReceiptUrl}
-                onChange={(url) => setParcels((rows) => rows.map((row) => row._k === p._k ? { ...row, carrierReceiptUrl: url } : row))}
-                onBusyChange={setReceiptUploading} />
-            )}
-          </fieldset>
-        </details>
+
 
         {/* ناحیه‌ی اصلی: مشخصات گیرنده (راست) + اقلام (چپ) - بدون اسکرول صفحه */}
         <div className="grid min-h-0 flex-1 gap-2 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
@@ -487,15 +524,17 @@ export default function InvoiceEntry() {
               <Field label="نام گیرنده *"><input className="input" value={p.receiverName} onChange={upd(i, "receiverName")} /></Field>
               <Field label="کد مشتری"><input className="input" dir="ltr" value={p.customerCode} onChange={upd(i, "customerCode")} /></Field>
               <Field label="تلفن"><input className="input" dir="ltr" value={p.receiverTel} inputMode="numeric" onChange={(e) => setP(i, { receiverTel: digitsOnly(e.target.value) })} /></Field>
-              <Field label="شهر مقصد گیرنده" className="xl:col-span-2"><input className="input" list="inv-cities" value={p.receiverCity} onChange={upd(i, "receiverCity")} /></Field>
+              <Field label="شهر مقصد گیرنده" className="xl:col-span-2"><input className="input" list="inv-cities" value={p.receiverCity} onBlur={()=>suggestHub(i,p.receiverAddress)} onChange={upd(i, "receiverCity")} /></Field>
               <div className="col-span-full">
                 <label className="label">آدرس گیرنده <span className="font-normal text-ink-soft">(اول استان، بعد شهر و خیابان)</span></label>
                 <textarea rows={2} className="input" value={p.receiverAddress} onChange={upd(i, "receiverAddress")} onBlur={() => suggestHub(i, p.receiverAddress)} />
                 <div data-no-enter-nav><AddressMapPicker onPick={(pt) => suggestHub(i, p.receiverAddress, pt)} /></div>
               </div>
               <Field label="تخلیه بار" hint={hub[p._k]?.busy ? "در حال یافتن نزدیک‌ترین تخلیه بار…" : hub[p._k]?.text}><input className="input" value={p.destinationHub} onChange={(e) => setP(i, { destinationHub: e.target.value, _hubAuto: false })} /></Field>
+              <ReturnType parcel={p} onChange={patch=>setP(i,{...patch,returnChanged:true})}/>
+              {p.paymentMethod==="POSTPAID"&&<Field label="وصول پس‌کرایه"><select className="input" value={p.postCollector||""} onChange={upd(i,"postCollector")}><option value="">تعیین نشده</option><option value="OFFICE">مستقیم از گیرنده</option><option value="CARRIER">توسط باربری</option></select></Field>}
               <Field label="نوع کرایه"><Seg name="نوع کرایه" value={p.paymentMethod} onChange={(v) => setP(i, { paymentMethod: v })} options={[["PREPAID", "پیش‌کرایه"], ["POSTPAID", "پس‌کرایه"]]} /></Field>
-              <Field label="محل تحویل"><Seg name="محل تحویل" value={p.deliveryMethod} onChange={(v) => setP(i, { deliveryMethod: v })} options={[["AT_TERMINAL", "در باربری"], ["AT_ADDRESS", "در محل"]]} /></Field>
+              <Field label="محل تحویل"><Seg name="محل تحویل" value={p.deliveryMethod} onChange={(v) => {setP(i, { deliveryMethod: v });suggestHub(i,p.receiverAddress,null,v)}} options={[["AT_TERMINAL", "در باربری"], ["AT_ADDRESS", "در محل"]]} /></Field>
               <Field label="نوع بیمه"><Seg name="بیمه" value={p.insuranceType} onChange={(v) => setP(i, { insuranceType: v })} options={[["NORMAL", "عادی"], ["GOLDEN", "طلایی"]]} /></Field>
 
               <Field label="تاریخ تحویل"><JalaliDateInput value={p.promisedDeliveryDate} onChange={(v) => setP(i, { promisedDeliveryDate: v })} /></Field>
@@ -509,7 +548,7 @@ export default function InvoiceEntry() {
                     {!showCosts && <span className="font-normal text-ink-soft">(برای دیدن یا تغییر، تیک بزنید)</span>}
                   </label>
                   {showCosts && <><div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5 xl:grid-cols-4">
-                    <Field label="کرایه · ریال"><MoneyInput className="input" value={p.freightCost} onChange={upd(i, "freightCost")} /></Field>
+                    <Field label="کرایه · ریال" hint={!p.id&&prices[i]?.freightCost!=null?(prices[i].contract?"قراردادی ":"پس از افزایش ")+fmt(prices[i].freightCost):""}><MoneyInput className="input" disabled={!p.id&&prices[i]?.contract} value={!p.id&&prices[i]?.contract?prices[i].freightCost:p.freightCost} onChange={upd(i, "freightCost")} /></Field>
                     <Field label="اضافه کرایه (+) · ریال"><MoneyInput className="input" value={p.extraFreightCost} onChange={upd(i, "extraFreightCost")} /></Field>
                     <Field label="تخفیفات (−) · ریال"><MoneyInput className="input" value={p.discount} onChange={upd(i, "discount")} /></Field>
                     <Field label="ارزش افزوده (+) · ریال"><MoneyInput className="input" value={p.vatCost} onChange={upd(i, "vatCost")} /></Field>
@@ -520,7 +559,7 @@ export default function InvoiceEntry() {
                   </div>
                   <div className="mt-2 flex items-center justify-between rounded-xl bg-navy px-3 py-2 text-white">
                     <span className="text-xs font-bold">جمع طلب این رسید</span>
-                    <b className="tabular-nums" dir="ltr">{fmt(totalDueOf(p))}</b>
+                    <b className="tabular-nums" dir="ltr">{fmt(totalDueOf(priced(p,i)))}</b>
                   </div></>}
                 </div>
               )}
@@ -545,7 +584,7 @@ export default function InvoiceEntry() {
                     <tr key={k} data-item-row={k} className="border-t border-line-strong">
                       <td className="px-1 py-1"><button type="button" onClick={() => removeItem(i, k)} className="rounded-md p-1 text-danger hover:bg-danger-soft"><Trash2 size={13} /></button></td>
                       <td className="min-w-[150px] px-1 py-1"><input className="input" list="inv-goods" value={it.title} onChange={(e) => setItem(i, k, { title: e.target.value })} />
-                      {!!contract?.categories.length && <select aria-label="گروه دستمزد" className="input" value={it.pickupCategory||""} onChange={e=>setItem(i,k,{pickupCategory:e.target.value})}><option value="">نام کالا یا نرخ پایه</option>{contract.categories.map(n=><option key={n}>{n}</option>)}</select>}</td>
+                      </td>
                       <td className="w-24 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" placeholder="10101" value={it.productCode} onChange={(e) => setItem(i, k, { productCode: digitsOnly(e.target.value) })} /></td>
                       <td className="px-1 py-1"><input className="input" dir="ltr" value={it.receiptNumber} onChange={(e) => setItem(i, k, { receiptNumber: e.target.value })} /></td>
                       <td className="w-16 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" value={it.quantity} onChange={(e) => setItem(i, k, { quantity: digitsOnly(e.target.value) })} /></td>

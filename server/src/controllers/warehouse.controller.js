@@ -149,7 +149,7 @@ function provinceFallbackResult(provinceName, provinceWarehouses) {
   };
 }
 
-async function resolveNearestWarehouse({ address, city, lat, lng }) {
+async function resolveNearestWarehouse({ address, city, lat, lng, company, method }) {
   const queryLat = lat !== undefined && lat !== null ? Number(lat) : null;
   const queryLng = lng !== undefined && lng !== null ? Number(lng) : null;
   const hasDirectPoint =
@@ -160,6 +160,8 @@ async function resolveNearestWarehouse({ address, city, lat, lng }) {
 
   if (!address && !city && !hasDirectPoint) return { warehouse: null };
 
+  const exact=await require("../services/tariffs").exactRoute(prisma,city,method,company,address);
+  if(exact)return {warehouse:exact,distanceKm:null,matchType:"CITY_OR_COMPANY"};
   const allWarehouses = await prisma.unloadingWarehouse.findMany({
     where: { lat: { not: null }, lng: { not: null } },
   });
@@ -280,7 +282,10 @@ async function resolveNearestWarehouse({ address, city, lat, lng }) {
 
 // روتِ نازک HTTP - فقط query را می‌گیرد، به تابع خالص بالا تحویل می‌دهد.
 async function findNearestWarehouseRoute(req, res) {
+  const id=Number(req.user.role==="COMPANY"?req.user.partnerCompanyId:req.query.companyId);
+  const company=Number.isSafeInteger(id)&&id>0?await prisma.partnerCompany.findUnique({where:{id},select:{name:true}}):null;
   const result = await resolveNearestWarehouse({
+    company:company?.name,method:req.query.method,
     address: req.query.address,
     city: req.query.city,
     lat: req.query.lat,

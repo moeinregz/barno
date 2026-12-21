@@ -42,7 +42,7 @@ const rowOf = (p) => ({
   id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, sender: p.pickupSender || p.invoice?.senderName || "",
   orderDate: p.invoice?.registeredAt || null, trackingCode: p.trackingCode, receiptNumber: p.receiptNumber || "",
   receiverName: p.receiverName, city: p.receiverCity || "", phone: p.receiverPhone || p.receiverTel || "",
-  paymentMethod: p.paymentMethod, isReturnLoad: p.isReturnLoad, returnKind: p.returnKind, returnDetail: p.returnDetail, promisedDeliveryDate: p.promisedDeliveryDate,
+  settleByUnloader:p.settleByUnloader, paymentMethod: p.paymentMethod, isReturnLoad: p.isReturnLoad, returnKind: p.returnKind, returnDetail: p.returnDetail, promisedDeliveryDate: p.promisedDeliveryDate,
   isSend: p.isSend, dispatchDate: p.dispatchDate, arrivedAtDestination: p.arrivedAtDestination, arrivedDate: p.arrivedDate,
   isTahvil: p.isTahvil, actualDeliveryDate: p.actualDeliveryDate, receivedFromReceiver: p.receivedFromReceiver,
   stage: p.stage, stageLabel: stageLabel(p.stage, p.isReturnLoad), fromFoxpro: p.foxproRowId != null, hasIssue: p.hasIssue, crmResponse: p.crmResponse,
@@ -241,9 +241,11 @@ async function setInfo(req, res) {
     if (input.paymentMethod !== undefined && !["PREPAID", "POSTPAID"].includes(input.paymentMethod)) return res.status(400).json({ error: "نوع کرایه نامعتبر است." });
     if (input.deliveryMethod !== undefined && !["AT_TERMINAL", "AT_ADDRESS"].includes(input.deliveryMethod)) return res.status(400).json({ error: "محل تحویل نامعتبر است." });
     // اگر نوع کرایه عوض نشده، نفرستیمش تا کرایه‌ی شهری (پس‌کرایه) به‌خاطر منطق پیش‌کرایه پاک نشود.
+    if(existing.postReceivedAt && input.paymentMethod && input.paymentMethod!==existing.paymentMethod)return res.status(409).json({error:"این پس‌کرایه قبلاً وصول شده است."});
     if (input.paymentMethod === existing.paymentMethod) delete input.paymentMethod;
     if (existing.foxproRowId != null) input.foxproRowId = existing.foxproRowId; // بیمه‌ی فاکس‌پرو دوباره محاسبه نشود
     const data = await buildParcelUpdateData(input, existing);
+    if(data.receiptNumber&&!existing.receiptNumber)data.receiptUserId=req.user.id;
     delete data.foxproRowId;
     if (b.waitingCost !== undefined) {
       const raw = String(b.waitingCost ?? "").trim().replace(/,/g, "");

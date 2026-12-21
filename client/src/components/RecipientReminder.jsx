@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import {todayIso} from "../utils/jalali";
 import AlarmTime from "./AlarmTime";
 import api from "../api/axios";
 
@@ -35,7 +36,7 @@ export default function RecipientReminder({ parcelId }) {
   }
 
   return <div className="space-y-1">
-    <AlarmTime value={start} change={setStart}/>
+    <AlarmTime value={{date:todayIso(),...start}} change={setStart}/>
     <div className="recipient-inline">
       <button type="button" className="btn-primary h-7 px-2 text-[10px]" disabled={busy || !start.iso}
         onClick={() => save()}>{reminder ? "تغییر زمان" : "فعال کردن"}</button>

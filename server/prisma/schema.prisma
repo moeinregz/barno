@@ -352,6 +352,12 @@ model Invoice {
 // همه فیلدهای مالی، وضعیت ۵ مرحله‌ای، فایل‌ها و بیجک روی همین مدل هستند
 // چون هرکدام مستقل برای هر گیرنده تعریف می‌شوند.
 model Parcel {
+  receiptUserId Int?
+  postCollector String?
+  postReceivedAt DateTime?
+  postReceivedBy Int?
+  postReceivedAmount Float?
+  financeTerms String? @db.Text
   pickupSender String?
   arrivalAmbassadorName String?
   arrivalAmbassadorNote String? @db.Text
@@ -718,6 +724,11 @@ model BaseCarrier {
 }
 
 model BaseCustomer {
+  freightRise Float?
+  clearancePercent Float?
+  taxPercent Float?
+  perReceiverCost Float?
+  routingRules String? @db.Text
   arrivalShowOutOfCity Boolean @default(true)
   arrivalShowWaiting   Boolean @default(true)
   arrivalShowPickupTrip Boolean @default(false)
@@ -795,6 +806,7 @@ model BaseUnloading {
 }
 
 model BaseFreightRate {
+  returnFreight Float?
   id            Int      @id @default(autoincrement())
   fromDate      String? // YYYY-MM-DD میلادی (در پنل شمسی نمایش داده می‌شود)
   toDate        String?
@@ -813,6 +825,10 @@ model BaseFreightRate {
 
 // قرارداد حمل کالا از طرف بارنو با باربری‌ها
 model BaseCarrierContract {
+  personId Int?
+  fromDate String?
+  toDate String?
+  risePercent Float?
   id        Int      @id @default(autoincrement())
   carrier   String // باربری
   destCity  String // شهر مقصد
@@ -1056,4 +1072,27 @@ model FundSettlement {
   updatedAt DateTime @updatedAt
   @@id([kind, partyKey])
   @@index([scheduledAt])
+}
+
+model StaffReward {
+  id Int @id @default(autoincrement())
+  userId Int
+  duty String
+  province String
+  starts String
+  ends String
+  unit Float
+  terminal Float
+  address Float
+  threshold Float
+  bonus Float
+  fixedCost Float
+}
+model ProviderReading {
+  id Int @id @default(autoincrement())
+  provider String
+  balance Float
+  charge Float
+  unit Float
+  createdAt DateTime @default(now())
 }

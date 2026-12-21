@@ -37,6 +37,22 @@ async function notify(db, people, task, title) {
     userId: u.id, title, body: task.title, link: "/tasks?id=" + task.id,
   })) });
 }
+router.get("/unanswered", handle(async (req,me)=>{
+  const tasks=await prisma.teamTask.findMany({where:{status:"OPEN",OR:[
+    {assigneeId:me.id},{toTeam:{in:me.teams},assigneeId:null,senderId:{not:me.id}}
+  ]},select:{id:true,title:true,toTeam:true,senderId:true,assigneeId:true,
+    events:{where:{action:{in:["REOPEN","COMMENT"]}},orderBy:{id:"desc"},select:{authorId:true,action:true}}},
+    orderBy:{updatedAt:"desc"}});
+  return {tasks:tasks.filter(t=>{
+    if(!access(t,me).recipient)return false;
+    for(const e of t.events){
+      if(e.action==="REOPEN")break;
+      if(e.authorId===me.id)return false;
+    }
+    return true;
+  })
+    .map(({id,title})=>({id,title}))};
+}));
 router.get("/", handle(async (req, me, users) => {
   const where = me.role === "ADMIN" ? {} : { OR: [
     { senderId: me.id },

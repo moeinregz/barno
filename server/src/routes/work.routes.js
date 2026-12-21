@@ -15,9 +15,12 @@ router.put("/rules",admin,run(async req=>{
   const data={days,clock,minutes,enabled,nextAt:new Date()};
   return db.deadlineRule.upsert({where:{team},create:{team,...data},update:data});
 }));
+router.get("/companies",requireRole("ADMIN","EMPLOYEE"),run(()=>db.partnerCompany.findMany({select:{id:true,name:true},orderBy:{name:"asc"}})));
 router.get("/contracts",requireRole("ADMIN","EMPLOYEE"),run(async req=>{
   const rows=await db.pickupContract.findMany({orderBy:{id:"desc"}});
-  return rows.map(({rates,unit,...row})=>({...row,categories:JSON.parse(rates).map(r=>r.name),...(req.user.role==="ADMIN"?{unit,rates:JSON.parse(rates)}:{})}));
+  const stats=await db.invoice.groupBy({by:["pickupContractId"],where:{...approved,pickupContractId:{not:null}},_count:{_all:true}});
+  const receivers=await db.$queryRaw`SELECT i.pickupContractId AS id, COUNT(*) AS qty FROM Parcel p JOIN Invoice i ON p.invoiceId=i.id WHERE i.pickupContractId IS NOT NULL AND i.approvalStatus='APPROVED' AND i.pendingFoxproEntry=0 GROUP BY i.pickupContractId`;
+  return rows.map(({rates,unit,...row})=>({...row,invoiceCount:stats.find(s=>s.pickupContractId===row.id)?._count._all||0,receivers:Number(receivers.find(s=>s.id===row.id)?.qty||0),categories:JSON.parse(rates).map(r=>r.name),...(req.user.role==="ADMIN"?{unit,rates:JSON.parse(rates)}:{})}));
 }));
 router.post("/contracts",admin,run(async req=>{
   const {driver,plate,site,unit,rates}=req.body;
@@ -56,6 +59,7 @@ router.get("/",run(async req=>{
     warehouse?[]:db.ticketReminder.findMany({where:{userId:id,sent:false,ticket:{status:{notIn:["CLOSED","PENDING_CLOSE"]}}},select:{id:true,ticketId:true,remindAt:true},orderBy:{remindAt:"asc"}})
   ]);
   const trend=Array.from({length:7},(_,i)=>{const date=day(now,i-6);const rows=week.filter(w=>day(w.registeredAt)===date);return {date,count:rows.length,parcels:rows.reduce((n,r)=>n+r._count.parcels,0)};});
-  return {tickets,teams,mine,settings:manager?settings:[],active,tasks,reminders,problems,dueRows,counts,trend};
+  const postPending=manager?await db.parcel.count({where:{invoice:approved,paymentMethod:"POSTPAID",postReceivedAt:null,financeTerms:{not:null}}}):0;
+  return {postPending,tickets,teams,mine,settings:manager?settings:[],active,tasks,reminders,problems,dueRows,counts,trend};
 }));
 module.exports=router;

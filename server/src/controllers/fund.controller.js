@@ -20,7 +20,7 @@ async function getCompanyDebt(partnerCompanyId) {
     orderBy: { registeredAt: "asc" },
   });
   const total = invoices.reduce((sum, inv) => sum + invoiceTotals(inv.parcels).totalAmount, 0);
-  return { unpaidInvoices: invoices, debtTotal: total };
+  return { unpaidInvoices: invoices.filter(i=>i.parcels.some(p=>p.paymentMethod!=="POSTPAID")), debtTotal: total };
 }
 
 // هسته‌ی اصلی صندوق مالی: با مانده‌ی فعلی شرکت، فاکتورهای پرداخت‌نشده‌ش را

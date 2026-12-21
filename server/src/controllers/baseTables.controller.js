@@ -61,6 +61,13 @@ function coerce(t, body) {
     }
     if (data.cityName === null || (!("id" in body) && !("cityName" in data))) data.cityName = "";
   }
+  if(data.fromDate&&data.toDate&&data.fromDate>data.toDate)throw Object.assign(new Error("پایان بازه قبل از شروع است."),{status:400});
+  if(data.routingRules){
+    try{
+      const rules=JSON.parse(data.routingRules);
+      if(!Array.isArray(rules)||rules.some(r=>!r.city.trim()||!Number.isInteger(r.id)||!["","AT_ADDRESS","AT_TERMINAL"].includes(r.method))||new Set(rules.map(r=>r.city.trim()+":"+r.method)).size!==rules.length)throw Error();
+    }catch{throw Object.assign(new Error("شهر، نوع تحویل و انبار هر مسیر را بدون تکرار مشخص کنید."),{status:400});}
+  }
   return data;
 }
 
@@ -83,6 +90,7 @@ async function meta(req, res) {
     const options = carriers.map(c => ({value:c.code,label:c.name + " · " + c.code}));
     const out = [];
     for (const [key, t] of Object.entries(TABLES)) {
+      if(key==="unloadings") continue;
       let count = null;
       try { count = await prisma[t.model].count(t.where ? { where: t.where } : undefined); } catch { /* جدول هنوز ساخته نشده */ }
       out.push({ key, title: t.title, icon: t.icon, hidden: !!t.hidden, existingRowsOnly: !!t.existingRowsOnly, list: t.list, fields: t.fields.map(f => f.carrierRef ? {...f,type:"enum",options} : f), filters: t.filters || null, count });

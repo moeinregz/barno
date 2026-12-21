@@ -13,9 +13,10 @@ function parcelQuantityOf(p) {
 }
 
 function invoiceAmount(parcels) {
-  const total = (parcels || []).reduce((sum, p) => sum + computeParcelTotal(p), 0);
+  const chargeable=(parcels||[]).filter(p=>p.paymentMethod!=="POSTPAID");
+  const total = chargeable.reduce((sum, p) => sum + computeParcelTotal(p), 0);
   // داده‌های قدیمی فاکس‌پرو گاهی فقط ارزش کالا را دارند.
-  return total > 0 ? total : (parcels || []).reduce((sum, p) => sum + (p.goodsValue || 0), 0);
+  return total > 0 ? total : chargeable.filter(p=>p.foxproRowId!=null).reduce((sum, p) => sum + (p.goodsValue || 0), 0);
 }
 
 function invoiceTotals(parcels) {

@@ -406,7 +406,7 @@ export default function ArrivalStatus() {
                 const open = openId === r.id;
                 const d = details[r.id];
                 return [
-                  <tr key={r.id} onClick={() => rowClick(r)} onDoubleClick={() => rowDouble(r.id)} title="یک کلیک: اطلاعات • دو کلیک: تماس‌ها"
+                  <tr data-post={r.paymentMethod==="POSTPAID"} data-unloader={!!r.settleByUnloader} key={r.id} onClick={() => rowClick(r)} onDoubleClick={() => rowDouble(r.id)} title="یک کلیک: اطلاعات • دو کلیک: تماس‌ها"
                     className={`group cursor-pointer transition-colors [&>td]:border-b [&>td]:border-line ${open ? "bg-teal-soft" : i % 2 ? "bg-bg/60 hover:bg-accent-soft" : "bg-white hover:bg-accent-soft"}`}>
                     <td className={td} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" className="h-4 w-4 accent-teal" aria-label={`انتخاب ${r.receiverName}`} checked={sel.has(r.id)} onChange={() => toggleOne(r.id)} />
@@ -417,7 +417,7 @@ export default function ArrivalStatus() {
                       <div className="mt-1 max-w-[120px] truncate text-[11px] text-ink-soft" title={r.sender}>{r.sender || "—"}</div>
                     </td>
                     <td className={td}>
-                      <div className="max-w-[13rem] truncate font-extrabold text-navy" title={r.receiverName}>{r.receiverName}</div>
+                      <div className="max-w-[13rem] truncate font-extrabold text-navy" title={r.receiverName}>{r.receiverName}<span className="block">{r.paymentMethod==="POSTPAID"&&<small className="me-1 rounded bg-orange-100 px-1 text-orange-900">پس‌کرایه</small>}{r.settleByUnloader&&<small className="me-1 rounded bg-cyan-100 px-1 text-cyan-900">تسویه تخلیه</small>}</span></div>
                       {r.isReturnLoad && <span className="mt-1 inline-block rounded-md bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold text-gold-dark">{returnLabel(r)}</span>}
                     </td>
                     <td className={`${td} tabular-nums`}><span dir="ltr">{r.phone || "—"}</span></td>

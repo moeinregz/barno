@@ -83,6 +83,9 @@ const TABLES = {
     icon: "Users", model: "baseCustomer", title: "مشتریان", orderBy: [{ code: "asc" }],
     list: ["code", "name"], search: ["code", "name", "mobile", "phone", "nationalId"],
     fields: [
+      ...[["freightRise","افزایش کرایه (%)"],["clearancePercent","مفاصاحساب (%)"],["taxPercent","مالیات بر کرایه (%)"]].map(([key,label])=>f(key,label,"float",{min:0,max:key==="freightRise"?1000:100,group:"کرایه و کسورات فاکتورهای جدید"})),
+      f("perReceiverCost","هزینه هر گیرنده (ریال)","float",{min:0,money:true,group:"کرایه و کسورات فاکتورهای جدید"}),
+      f("routingRules","مسیرهای اختصاصی شرکت","longtext",{group:"مسیریابی"}),
       f("arrivalShowOutOfCity", "نمایش خارج شهر در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),
       f("arrivalShowWaiting", "نمایش معطلی در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),
       f("arrivalShowPickupTrip", "نمایش رفت و برگشت نیسان در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),
@@ -111,7 +114,7 @@ const TABLES = {
       f("otherContactName", "نام خانوادگی توضیحات سایر", "text", { group: "توضیحات سایر" }),
       f("otherContactRole", "سمت توضیحات سایر", "text", { group: "توضیحات سایر" }),
       f("notes", "توضیحات", "longtext", { group: "توضیحات سایر" }),
-      f("vatPercent", "ارزش افزوده (درصد)", "float", { group: "مالی و بیمه" }),
+      f("vatPercent", "ارزش افزوده (درصد)", "float", {min:0,max:100, group: "مالی و بیمه" }),
       f("extraPerReceiver", "مبلغ اضافی دریافتی بابت هر گیرنده (ریال)", "float", { group: "مالی و بیمه", money: true }),
       f("insuranceNormal", "نرخ بیمه عادی به ازای هر ۱۰ میلیون ریال", "float", { group: "مالی و بیمه" }),
       f("insuranceGold", "نرخ بیمه طلایی به ازای هر ۱۰ میلیون ریال", "float", { group: "مالی و بیمه" }),
@@ -151,7 +154,7 @@ const TABLES = {
   },
   rates: {
     icon: "BadgeDollarSign", model: "baseFreightRate", title: "کرایه‌ها", orderBy: [{ id: "desc" }],
-    list: ["fromDate", "toDate", "sender", "destCity", "goodsName", "goodsCategory", "freight", "postFreight"],
+    list: ["fromDate", "toDate", "sender", "destCity", "goodsName", "goodsCategory", "freight", "postFreight","returnFreight"],
     search: ["sender", "destCity", "goodsName"],
     filters: [{ key: "sender", label: "جستجو بر اساس فرستنده" }, { key: "destCity", label: "جستجو بر اساس شهر" }],
     fields: [
@@ -162,14 +165,19 @@ const TABLES = {
       f("goodsName", "نام کالا", "text", { required: true , group: "اطلاعات کرایه" }),
       f("goodsCategory", "دسته کالا", undefined, { group: "اطلاعات کرایه" }),
       f("freight", "مبلغ کرایه", "float", { group: "اطلاعات کرایه", money: true }),
+      f("returnFreight","کرایه برگشتی (ریال)","float",{min:0,money:true,group:"اطلاعات کرایه"}),
       f("postFreight", "مبلغ پس کرایه", "float", { group: "اطلاعات کرایه", money: true }),
     ],
   },
   carrierContracts: {
     icon: "Truck", model: "baseCarrierContract", title: "قرارداد حمل کالا با باربری‌ها", orderBy: [{ id: "desc" }],
-    list: ["carrier", "destCity", "goodsName", "freight"], search: ["carrier", "destCity", "goodsName"],
+    list: ["carrier","personId", "destCity", "goodsName", "freight","fromDate","toDate","risePercent"], search: ["carrier", "destCity", "goodsName"],
     filters: [{ key: "carrier", label: "جستجو بر اساس باربری" }, { key: "destCity", label: "جستجو بر اساس شهر" }],
     fields: [
+      f("personId","شخص قرارداد","int",{personRef:true,group:"اطلاعات قرارداد"}),
+      f("fromDate","از تاریخ","date",{group:"اطلاعات قرارداد"}),
+      f("toDate","تا تاریخ","date",{group:"اطلاعات قرارداد"}),
+      f("risePercent","افزایش (%)","float",{min:0,max:1000,group:"اطلاعات قرارداد"}),
       f("carrier", "باربری", "text", { required: true, group: "اطلاعات قرارداد" }),
       f("destCity", "شهر مقصد", "text", { required: true, cityRef: true, group: "اطلاعات قرارداد" }),
       f("goodsName", "نام کالا", "text", { required: true, group: "اطلاعات قرارداد" }),

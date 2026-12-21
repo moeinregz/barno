@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Play, Printer, Loader2, Inbox } from "lucide-react";
-import Layout from "../components/Layout";
+import {AccountLayout as Layout} from "../components/Accounts";
 import JalaliDateInput from "../components/JalaliDateInput";
 import MoneyInput from "../components/MoneyInput";
 import api from "../api/axios";

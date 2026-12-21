@@ -310,7 +310,7 @@ export default function Home() {
           </Reveal>
 
           <Reveal delay={100} as="h1" className="text-center text-4xl sm:text-6xl font-black text-white leading-[1.35] mt-7 max-w-4xl mx-auto">
-            حمل بار شرکتی، <span className="brn-text-gradient">با سطحی از اعتماد و لوکس بودن</span>
+            حمل بار شرکتی <span className="brn-text-gradient">با سطحی از اعتماد و راحت بودن</span>
           </Reveal>
 
           <Reveal delay={180} as="p" className="text-center text-white/60 mt-5 text-base sm:text-lg leading-8 max-w-2xl mx-auto">

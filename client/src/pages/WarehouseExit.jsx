@@ -36,6 +36,7 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [items, setItems] = useState([]);
+  const [stats,setStats]=useState(null),[byDriver,setByDriver]=useState(""),[byMode,setByMode]=useState("");
   const [receipts, setReceipts] = useState([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -99,7 +100,7 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
             page,
             pageSize,
             sort: showRegistered ? "warehouseExitAt" : sortBy,
-            grouped: showRegistered ? "1" : undefined,
+            driver:byDriver||undefined,mode:byMode||undefined,grouped: showRegistered ? "1" : undefined,
             search: search || undefined,
             city: city || undefined,
             carrierName: carrierName || undefined,
@@ -107,7 +108,7 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
           },
         });
         if (sequence !== loadSequence.current) return;
-        if (showRegistered) setReceipts(data.receipts);
+        if (showRegistered) {setStats(data.stats);setReceipts(data.receipts);}
         else setItems(data.items.filter((item) => !(item.warehouseExitAt || item.warehouseExitDriver || item.warehouseExitMode)));
         setTotal(data.total);
         setTotalPages(data.totalPages || 1);
@@ -117,13 +118,13 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
         if (sequence === loadSequence.current) setLoading(false);
       }
     },
-    [page, pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered]
+    [page, pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered,byMode,byDriver]
   );
 
   // با عوض‌شدن فیلترها به صفحه‌ی اول برگرد.
   useEffect(() => {
     setPage(1);
-  }, [pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered]);
+  }, [pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered,byMode,byDriver]);
 
   useEffect(() => {
     load();
@@ -233,6 +234,9 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
       </nav>
       <div className="card p-4 mb-4 flex flex-wrap gap-3 items-center print:hidden">
         <input className="input w-auto min-w-[220px]" placeholder={showRegistered ? "جستجو: راننده یا گیرنده" : "جستجو: کد رهگیری، نام یا شماره گیرنده"} value={search} onChange={(e) => setSearch(e.target.value)} />
+        {showRegistered&&<>
+        <select className="input !w-auto" aria-label="راننده" value={byDriver} onChange={e=>setByDriver(e.target.value)}><option value="">همه راننده‌ها</option>{stats?.drivers.map(d=><option key={d}>{d}</option>)}</select>
+        <select className="input !w-auto" aria-label="سرویس" value={byMode} onChange={e=>setByMode(e.target.value)}><option value="">همه سرویس‌ها</option><option value="DIRECT">دربستی</option><option value="CARRIER">تا باربری</option></select></>}
         {!showRegistered && <select className="input w-auto" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
           <option value="createdAt">مرتب‌سازی: جدیدترین ثبت</option>
           <option value="dispatchDate">مرتب‌سازی: تاریخ ارسال</option>
@@ -283,6 +287,10 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
         {exitMessage && <p className="text-sm" role="status">{exitMessage}</p>}
       </div>
 
+      {showRegistered&&stats&&<section className="card mb-4 p-4">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">{[["سرویس",total],["شهر مقصد",stats.cities],["کالا",stats.qty],["باربری",stats.carriers.length],["دربستی",stats.direct]].map(([title,n])=><div className="rounded-xl bg-accent-soft p-3 text-sm" key={title}>{title}<strong className="ms-2 text-lg">{n.toLocaleString("fa-IR")}</strong></div>)}</div>
+        <div className="mt-2 flex flex-wrap gap-2">{stats.carriers.map(c=><button className="btn-ghost text-xs" key={c.name} onClick={()=>setCarrierName(carrierName===c.name?"":c.name)}>{c.name} · {c.arrived} از {c.count} گیرنده به مقصد رسیده</button>)}</div>
+      </section>}
       {loadError && <p className="mb-3 text-danger" role="alert">{loadError}</p>}
       <div className="card p-6 overflow-x-auto print:shadow-none print:border-0">
         <h2 className="font-bold text-navy mb-1 hidden print:block">رسید خروج از انبار</h2>

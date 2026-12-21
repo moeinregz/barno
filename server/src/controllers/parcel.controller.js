@@ -56,7 +56,9 @@ async function addParcel(req, res) {
   if (!req.body.receiverName) return res.status(400).json({ error: "نام گیرنده الزامی است." });
 
   const trackingCode = await generateTrackingCode();
-  const data = await buildParcelCreateData(req.body, trackingCode);
+  const data = await buildParcelCreateData(req.body, trackingCode, invoice.companyName);
+  const tariffs=require("../services/tariffs");
+  await tariffs.apply(prisma,data,await tariffs.setup(prisma,invoice.companyName),req.user.id);
 
   let parcel;
   try {
@@ -132,6 +134,7 @@ async function updateParcel(req, res) {
   if (!existing) return res.status(404).json({ error: "مرسوله پیدا نشد." });
 
   const body = { ...req.body };
+  if(existing.postReceivedAt&&body.paymentMethod&&body.paymentMethod!==existing.paymentMethod)return res.status(409).json({error:"این پس‌کرایه قبلاً وصول شده است."});
   // اگر نوع بیمه عوض شده (یا ارزش کالا تغییر کرده) و insuranceCost صریحاً
   // نیامده، دوباره طبق فرمول ثابت محاسبه‌اش می‌کنیم.
   // مرسوله‌ی فاکس‌پرو: مبلغ بیمه از FactorsPool.Bimeh می‌آید و با ویرایش دستی
@@ -154,6 +157,9 @@ async function updateParcel(req, res) {
     if (field === "items") value = stringifyItems(value);
     data[field] = value;
   }
+  if(data.receiptNumber && !existing.receiptNumber)data.receiptUserId=req.user.id;
+  const quoted=data.carrierName && data.carrierName!==existing.carrierName && existing.carrierFreightCost==null && data.carrierFreightCost==null
+    ? await require("../services/tariffs").carrier(prisma,{...existing,...data}):null;
   Object.assign(data, returnFields(body));
   // همان باگ «صفر/مقدار واقعی با پیش‌کرایه پاک می‌شد» که در
   // normalizeParcelFields (invoice.controller.js) رفع شد، اینجا هم بود:
@@ -201,8 +207,10 @@ async function updateParcel(req, res) {
   const include = { invoice: { select: { partnerCompanyId: true } } };
   let parcel;
   try {
-    parcel = Object.keys(pettyCash.fields).some((field) => data[field] !== undefined)
-      ? await prisma.$transaction((db) => pettyCash.updateExpenses(db, id, data, body.pettyCashAccountId, req.user?.id, include, { required: req.requirePettyCash }))
+    const paidEdit=Object.keys(pettyCash.fields).some(field=>data[field]!==undefined);
+    if(quoted!=null)data.carrierFreightCost=quoted;
+    parcel = paidEdit
+      ? await prisma.$transaction((db) => pettyCash.updateExpenses(db, id, data, body.pettyCashAccountId, req.user?.id, include, { required: req.requirePettyCash, quoted:quoted!=null }))
       : await prisma.parcel.update({ where: { id }, data, include });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ error: error.message });
@@ -438,6 +446,8 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
       OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { lte: 2 } }],
     });
   } else if (req.user.role !== "COMPANY" && exitFilter === "registered") {
+    if(req.query.driver)where.AND.push({warehouseExitDriver:String(req.query.driver)});
+    if(["DIRECT","CARRIER"].includes(req.query.mode))where.AND.push({warehouseExitMode:req.query.mode});
     where.AND.push(warehouseExitRecorded, {exitReportHidden:false});
   }
   if (search) {
@@ -501,6 +511,20 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
       prisma.parcel.findMany({ where: { AND: [finalWhere, { warehouseExitAt: null }] }, select: { id: true }, orderBy: { id: "desc" } }),
     ]);
     const groups = [...dated, ...undated];
+    const [metrics,drivers]=await Promise.all([
+      prisma.parcel.findMany({where:finalWhere,select:{carrierName:true,goodsQuantity:true,receiverCity:true,arrivedAtDestination:true,isTahvil:true,warehouseExitMode:true}}),
+      prisma.parcel.findMany({where:{exitReportHidden:false,warehouseExitDriver:{not:null}},distinct:["warehouseExitDriver"],select:{warehouseExitDriver:true},orderBy:{warehouseExitDriver:"asc"}})
+    ]);
+    const carriers=new Map();
+    for(const p of metrics){
+      if(!p.carrierName||p.warehouseExitMode==="DIRECT")continue;
+      const row=carriers.get(p.carrierName)||{name:p.carrierName,count:0,arrived:0};
+      row.count++;if(p.arrivedAtDestination||p.isTahvil)row.arrived++;
+      carriers.set(p.carrierName,row);
+    }
+    const stats={drivers:drivers.map(d=>d.warehouseExitDriver).filter(Boolean),cities:new Set(metrics.map(m=>m.receiverCity).filter(Boolean)).size,
+      qty:metrics.reduce((sum,m)=>sum+(m.goodsQuantity??1),0),direct:dated.filter(g=>g.warehouseExitMode==="DIRECT").length+
+      (undated.length?await prisma.parcel.count({where:{AND:[finalWhere,{warehouseExitAt:null,warehouseExitMode:"DIRECT"}]}}):0),carriers:[...carriers.values()]};
     const visible = groups.slice((page - 1) * pageSize, page * pageSize);
     const groupFilter = ({ id, warehouseExitBatch, warehouseExitAt, warehouseExitDriver, warehouseExitMode }) =>
       id ? { id } : warehouseExitBatch ? { warehouseExitBatch } : { warehouseExitBatch: null, warehouseExitAt, warehouseExitDriver, warehouseExitMode };
@@ -523,7 +547,7 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
         })),
       };
     });
-    return res.json({ receipts, total: groups.length, page, pageSize, totalPages: Math.ceil(groups.length / pageSize) });
+    return res.json({ stats, receipts, total: groups.length, page, pageSize, totalPages: Math.ceil(groups.length / pageSize) });
   }
   const [parcels, total] = await Promise.all([
     prisma.parcel.findMany({
@@ -580,14 +604,14 @@ async function autoFillWarehouses(req, res) {
     where,
     orderBy: { createdAt: "desc" },
     take: limit,
-    select: { id: true, receiverAddress: true, receiverCity: true },
+    select: { id: true, receiverAddress: true, receiverCity: true, deliveryMethod:true, invoice:{select:{companyName:true}} },
   });
 
   let filled = 0;
   let failed = 0;
   for (const p of parcels) {
     try {
-      const result = await resolveNearestWarehouse({ address: p.receiverAddress, city: p.receiverCity });
+      const result = await resolveNearestWarehouse({ address: p.receiverAddress, city: p.receiverCity,method:p.deliveryMethod,company:p.invoice.companyName });
       if (result.warehouse) {
         await prisma.parcel.update({ where: { id: p.id }, data: { destinationHub: `${result.warehouse.province} - ${result.warehouse.city}` } });
         filled += 1;

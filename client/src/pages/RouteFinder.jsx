@@ -1,4 +1,5 @@
-import { useState } from "react";
+import api from "../api/axios";
+import { useEffect,useState } from "react";
 import { MapPinned, Search, Warehouse } from "lucide-react";
 import Layout from "../components/Layout";
 import AddressMapPicker from "../components/AddressMapPicker";
@@ -6,6 +7,8 @@ import { suggestNearestWarehouse } from "../nearestWarehouse";
 
 export default function RouteFinder() {
   const [address, setAddress] = useState("");
+  const [company,setCompany]=useState(""),[companies,setCompanies]=useState([]),[method,setMethod]=useState("AT_ADDRESS");
+  useEffect(()=>{api.get("/work/companies").then(r=>setCompanies(r.data)).catch(()=>{})},[]);
   const [city, setCity] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -15,7 +18,7 @@ export default function RouteFinder() {
     setLoading(true);
     setSearched(true);
     try {
-      const r = await suggestNearestWarehouse(address, city, point);
+      const r = await suggestNearestWarehouse(address, city, point,company,method);
       setResult(r);
     } finally {
       setLoading(false);
@@ -36,6 +39,8 @@ export default function RouteFinder() {
         </div>
 
         <div className="card p-5 space-y-3">
+          <select className="input" value={company} onChange={e=>setCompany(e.target.value)}><option value="">مسیر عمومی</option>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
+          <select className="input" value={method} onChange={e=>setMethod(e.target.value)}><option value="AT_ADDRESS">تحویل در محل</option><option value="AT_TERMINAL">تحویل در باربری</option></select>
           <div>
             <label className="label">شهر مقصد (اختیاری - دقت نتیجه را بیشتر می‌کند)</label>
             <input className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="مثال: ری (شهری از استان تهران)" />
@@ -55,7 +60,7 @@ export default function RouteFinder() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => runSearch(undefined)}
-              disabled={loading || address.trim().length < 3}
+              disabled={loading || (!city.trim() && address.trim().length < 3)}
               className="btn-primary"
             >
               <Search size={16} /> {loading ? "در حال جستجو..." : "پیدا کردن نزدیک‌ترین انبار"}
@@ -74,7 +79,7 @@ export default function RouteFinder() {
                 <div>
                   <p className="font-bold text-navy">{result.label}</p>
                   <p className="text-xs text-ink-soft mt-0.5">
-                    {result.matchType === "EXACT_CITY"
+                    {result.matchType==="CITY_OR_COMPANY"?"تطبیق شهر یا مسیر اختصاصی شرکت":result.matchType === "EXACT_CITY"
                       ? "شهر مقصد دقیقاً همین انبار است"
                       : result.matchType === "PROVINCE_FALLBACK" || result.distanceKm == null
                         ? "آدرس دقیق پیدا نشد؛ انبار مرکزی همان استان پیشنهاد شد"

@@ -47,6 +47,7 @@ import SmsPanel from "./pages/SmsPanel";
 import PakshomaTest from "./pages/PakshomaTest";
 import PakshomaLoadPrint from "./pages/PakshomaLoadPrint";
 import BaseData from "./pages/BaseData";
+import Accounts from "./components/Accounts";
 import FinanceLedger from "./pages/FinanceLedger";
 import FinanceEntry from "./pages/FinanceEntry";
 import FinanceInvoiceCosts from "./pages/FinanceInvoiceCosts";
@@ -310,6 +311,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      {Object.entries({"/finance/cities":"city","/profit":"company","/rewards":"staff","/postpaid":"post"}).map(([path,view])=><Route key={path} path={path} element={<ProtectedRoute roles={["ADMIN"]}><Accounts key={path} view={view}/></ProtectedRoute>}/>)}
       <Route path="/finance/ambassadors" element={<ProtectedRoute roles={["ADMIN"]}><AmbassadorFund /></ProtectedRoute>} />
       <Route path="/finance/receivers" element={<ProtectedRoute roles={["ADMIN"]}><ReceiverFund /></ProtectedRoute>} />
       <Route

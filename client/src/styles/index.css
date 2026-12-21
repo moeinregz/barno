@@ -272,3 +272,13 @@
 .crm-panel .recipient-column:first-child .recipient-field:first-child {background:#e5f4f3;border-color:#aedbd6}
 .crm-panel .recipient-column:nth-child(4) hr {background:linear-gradient(90deg,#659cee,#1451b0,#659cee);margin:7px 0}
 .crm-panel .recipient-value {white-space:pre-line}
+tr[data-post=true]>td{background-color:#fff4df!important}
+tr[data-unloader=true]>td{background-color:#e0f7fa!important}
+tr[data-post=true][data-unloader=true]>td{background-color:#f1e9ff!important}
+tr[data-post=true]:hover>td,tr[data-unloader=true]:hover>td{filter:brightness(.96)}
+.public-track{background:radial-gradient(ellipse at 75% 0%,#157c82,transparent 45%),linear-gradient(#0d2340 0 18rem,#eef4f8 18rem)}
+.public-track .card,.finance-view .card{border-radius:1.25rem;box-shadow:0 9px 32px #102f5010;border:1px solid #dde7ef}
+.finance-view table th{background:#e7f0f7;color:#214367;white-space:nowrap}
+.finance-view table td{padding-block:.75rem;font-variant-numeric:tabular-nums}
+.finance-view tbody tr:hover{background:#f0faf9}
+.finance-view h1{letter-spacing:-.03em}

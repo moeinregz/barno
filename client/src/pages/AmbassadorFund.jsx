@@ -1,7 +1,7 @@
 import { Schedule, Settlement } from "../components/Settlement";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
-import Layout from "../components/Layout";
+import {AccountLayout as Layout} from "../components/Accounts";
 import api from "../api/axios";
 import { formatDate } from "../stages";
 import { toLatinDigits } from "../utils/digits";

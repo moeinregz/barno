@@ -5,6 +5,7 @@ const tri = (v) => (v === "1" || v === "true" ? true : v === "0" || v === "false
 
 function shipmentFilters(q) {
   const AND = [];
+  if (tri(q.settleByUnloader)!==null) AND.push({settleByUnloader:tri(q.settleByUnloader)});
   const inv = {};
   if (ISO.test(q.from || "")) inv.registeredAt = { ...(inv.registeredAt || {}), gte: new Date(`${q.from}T00:00:00+03:30`) };
   if (ISO.test(q.to || "")) inv.registeredAt = { ...(inv.registeredAt || {}), lte: new Date(`${q.to}T23:59:59+03:30`) };

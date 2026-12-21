@@ -178,7 +178,7 @@ function StockList({ initialSearch, problems }) {
               {loading && <tr><td colSpan={columns} className="p-8 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>}
               {!loading && shown.length === 0 && <tr><td colSpan={columns} className="p-8 text-center text-sm text-ink-soft">گیرنده‌ای پیدا نشد.</td></tr>}
               {!loading && shown.map(({ key, p, it }) => [
-                <tr key={key} onClick={() => setOpenKey((cur) => (cur === key ? null : key))} title="کلیک: اطلاعات انبار (باربری، رسید، تاریخ ارسال، بدهی‌ها)"
+                <tr data-post={p.paymentMethod==="POSTPAID"} data-unloader={!!p.settleByUnloader} key={key} onClick={() => setOpenKey((cur) => (cur === key ? null : key))} title="کلیک: اطلاعات انبار (باربری، رسید، تاریخ ارسال، بدهی‌ها)"
                   className={`cursor-pointer border-t border-line-strong ${openKey === key ? "bg-gold-soft" : "hover:bg-accent-soft/50"} ${p.isSend && lingering.has(p.id) ? "opacity-60 transition-opacity" : ""}`}>
                   {view === "items" ? (
                     <>
@@ -189,7 +189,7 @@ function StockList({ initialSearch, problems }) {
                   ) : (
                     <td className={td}>{itemsText(p)}</td>
                   )}
-                  <td className={td}>{p.receiverName}{p.warehouseIssue && <span className="ms-1 rounded bg-danger-soft px-1 text-[10px] font-bold text-danger">مشکل‌دار</span>}{p.isReturnLoad && <span className="ms-1 rounded bg-gold-soft px-1 text-[10px] font-bold text-gold-dark">{returnLabel(p)}</span>}</td>
+                  <td className={td}>{p.receiverName}<span className="block">{p.paymentMethod==="POSTPAID"&&<small className="me-1 rounded bg-orange-100 px-1 text-orange-900">پس‌کرایه</small>}{p.settleByUnloader&&<small className="me-1 rounded bg-cyan-100 px-1 text-cyan-900">تسویه تخلیه</small>}</span>{p.warehouseIssue && <span className="ms-1 rounded bg-danger-soft px-1 text-[10px] font-bold text-danger">مشکل‌دار</span>}{p.isReturnLoad && <span className="ms-1 rounded bg-gold-soft px-1 text-[10px] font-bold text-gold-dark">{returnLabel(p)}</span>}</td>
                   <td className={td}>{p.receiverCity || "—"}</td>
                   <td className={td}>{p.destinationHub || "—"}</td>
                   <td className={td}>{p.carrierName || "—"}{p.warehouseExitMode === "DIRECT" && p.carrierName !== "دربستی" && <div className="text-xs font-bold text-teal">دربستی</div>}</td>

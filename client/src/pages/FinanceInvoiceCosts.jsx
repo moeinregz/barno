@@ -2,7 +2,7 @@ import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Wallet, Search, Save, Loader2, ChevronDown, ChevronUp, Package, CheckCircle2, AlertTriangle, FileText } from "lucide-react";
-import Layout from "../components/Layout";
+import {AccountLayout as Layout} from "../components/Accounts";
 import MoneyInput from "../components/MoneyInput";
 import JalaliDateInput from "../components/JalaliDateInput";
 import api from "../api/axios";
@@ -19,7 +19,7 @@ const MONEY_KEYS = ["freightCost", "extraFreightCost", "discount", "vatCost", "i
 const SETTLE_KEYS = ["carrierSettleDate", "carrierSettleBy", "unloadSettleDate", "unloadSettleBy"];
 
 const toForm = (x) => {
-  const f = { id: x.id, receiverName: x.receiverName, receiverCity: x.receiverCity, insuranceType: x.insuranceType, goodsValue: x.goodsValue, foxpro: x.foxproRowId != null,
+  const f = {paymentMethod:x.paymentMethod,collector:x.postCollector,carrierFreightCost:x.carrierFreightCost, id: x.id, receiverName: x.receiverName, receiverCity: x.receiverCity, insuranceType: x.insuranceType, goodsValue: x.goodsValue, foxpro: x.foxproRowId != null,
     carrierSettled: Boolean(x.carrierSettled), unloadSettled: Boolean(x.unloadSettled) };
   MONEY_KEYS.forEach((k) => { f[k] = str(x[k]); });
   SETTLE_KEYS.forEach((k) => { f[k] = k.endsWith("Date") && x[k] ? String(x[k]).slice(0, 10) : str(x[k]); });
@@ -27,7 +27,7 @@ const toForm = (x) => {
 };
 const insuranceOf = (p) => (p.insuranceCost !== "" ? num(p.insuranceCost) : Math.round((num(p.goodsValue) / 1e6) * (INSURANCE_RATE[p.insuranceType] || 0)));
 const totalOf = (p) => num(p.freightCost) + num(p.extraFreightCost) + num(p.outOfCityExtraFreightCost) + num(p.vatCost) + num(p.loadingCost) + num(p.declaredCityCost) + insuranceOf(p) - num(p.discount) + num(p.otherCosts);
-const postTotalOf = (p) => num(p.postInsuranceCost) + num(p.postFreightCost) + num(p.otherCosts);
+const postTotalOf = p => p.paymentMethod==="POSTPAID"?num(p.freightCost||p.postFreightCost):0;
 const unloadDebtOf = (p) => (num(p.unloadPercent) / 100) * num(p.freightCost) + num(p.unloadCarryToSite) + num(p.unloadCarryToTrip) + num(p.unloadOutOfCityExtra);
 const snapshot = (p) => JSON.stringify([...MONEY_KEYS, ...SETTLE_KEYS, "carrierSettled", "unloadSettled"].map((k) => p[k]));
 
@@ -207,7 +207,8 @@ export default function FinanceInvoiceCosts() {
                           <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-gold-dark"><Wallet size={15} /> پس‌کرایه</h3>
                           <div className="grid gap-2 sm:grid-cols-2">
                             <Field label="بیمه پس‌کرایه"><MoneyInput className="input" value={f.postInsuranceCost} onChange={upd(f.id, "postInsuranceCost")} /></Field>
-                            <Field label="پس‌کرایه"><MoneyInput className="input" value={f.postFreightCost} onChange={upd(f.id, "postFreightCost")} /></Field>
+                            {f.paymentMethod==="POSTPAID"&&<p className="col-span-full rounded-xl bg-orange-50 p-2 text-orange-900">پس‌کرایه · {f.collector==="CARRIER"?(f.carrierFreightCost==null?"کرایه حمل نامشخص":"خرج شهری قابل وصول از باربری "+fmt(postTotalOf(f)-f.carrierFreightCost)+" ریال"):f.collector==="OFFICE"?"وصول مستقیم از گیرنده":"روش وصول تعیین نشده"} · <Link to="/postpaid">پیگیری وصول</Link></p>}
+                    <Field label="پس‌کرایه"><MoneyInput className="input" value={f.postFreightCost} onChange={upd(f.id, "postFreightCost")} /></Field>
                           </div>
                           <p className="mt-1 text-[11px] text-ink-soft">«سایر هزینه» در جمع پس‌کرایه هم حساب می‌شود.</p>
                           <div className="mt-3 flex items-center justify-between rounded-xl bg-gold-soft px-3 py-2 text-gold-dark"><span className="text-xs font-bold">جمع کل پس‌کرایه</span><b className="tabular-nums" dir="ltr">{fmt(postTotalOf(f))}</b></div>

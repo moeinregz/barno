@@ -1,3 +1,4 @@
+import TaskAlert from "./TaskAlert";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -235,10 +236,10 @@ export default function Layout({ children, wide }) {
       key: "finance", label: "مالی", icon: Wallet,
       items: [
         { to: "/fund", icon: Wallet, label: "صندوق مالی مشتریان", show: isAdmin || isCompany },
-        { to: "/finance/ambassadors", icon: Wallet, label: "صندوق مالی سفیرها", show: isAdmin },
-        { to: "/finance/receivers", icon: Wallet, label: "صندوق مالی گیرنده‌ها", show: isAdmin },
-        { to: "/finance/carriers", icon: Truck, label: "صندوق مالی باربری‌ها", show: isAdmin },
-        { to: "/finance/unloadings", icon: Warehouse, label: "صندوق مالی تخلیه بارها", show: isAdmin },
+        { to: "/finance/carriers", icon: Wallet, label: "صندوق مالی", show: isAdmin },
+        { to: "/profit", icon: BookOpen, label: "سود و زیان شرکت‌ها", show: isAdmin },
+        { to: "/rewards", icon: HandCoins, label: "کارکرد و پاداش", show: isAdmin },
+
         { to: "/petty-cash", icon: HandCoins, label: "تنخواه", show: isAdmin },
         { to: "/finance-invoice", icon: Wallet, label: "هزینه‌های فاکتور (به تفکیک گیرنده)", show: isAdmin },
         { to: "/finance-entry", icon: HandCoins, label: "امور مالی (دریافت / پرداخت)", show: isAdmin },
@@ -257,6 +258,7 @@ export default function Layout({ children, wide }) {
     {
       key: "support", label: "ارتباطات و پشتیبانی", icon: MessageSquare,
       items: [
+        { to: "/tasks?inbox=1", icon: ClipboardList, label: "کارتابل من", show: isStaff || user?.role === "WAREHOUSE" },
         { to: "/tasks", icon: ClipboardList, label: "تسک‌ها", show: isStaff || user?.role === "WAREHOUSE" },
         { to: "/notifications", icon: Bell, label: "یادآوری‌ها", badge: unreadNotifCount },
         { to: "/tickets", icon: Ticket, label: ticketLabel },
@@ -548,7 +550,7 @@ export default function Layout({ children, wide }) {
             خروج
           </button>
         </header>
-        <main className="w-full max-w-none p-3 md:px-5 md:py-4">{parcelReminder && <aside className="fixed bottom-4 end-4 z-[70] m-2 max-w-sm rounded-xl border border-accent bg-white p-3 text-navy shadow-card" role="status">
+        <main className="w-full max-w-none p-3 md:px-5 md:py-4">{(isStaff||user?.role==="WAREHOUSE")&&<TaskAlert userId={user.id}/>}{parcelReminder && <aside className="fixed bottom-4 end-4 z-[70] m-2 max-w-sm rounded-xl border border-accent bg-white p-3 text-navy shadow-card" role="status">
           <div className="flex gap-2">
             <button type="button" className="flex-1 text-start" onClick={() => { navigate(parcelReminder.link); setParcelReminder(null); }}>
               <span className="block text-sm font-bold">{parcelReminder.title}</span>

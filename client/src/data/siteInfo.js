@@ -5,7 +5,7 @@ export const BRAND_NAME = "باربری بارنو";
 export const BRAND_SHORT = "بارنو";
 export const PHONE_DISPLAY = "02153504";
 export const PHONE_TEL = "02153504";
-export const ADDRESS = "تهران، باغ آذری، خ شوش، خ بخارایی";
+export const ADDRESS = "تهران، خیابان شوش، نبش میدان هرندی";
 
 // آیتم‌های هدر - دو نوعن:
 //  - type: "section"  => لنگر (anchor) داخل صفحه‌ی اصلی (فقط با اسکرول کار می‌کند)

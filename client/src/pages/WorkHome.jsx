@@ -1,3 +1,4 @@
+import ProviderBalances from "../components/ProviderBalances";
 import {useCallback,useEffect,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
 import {Ticket,Warehouse,Truck,TriangleAlert,CalendarClock,ListChecks,Bell,ArrowUpLeft,Settings2,PackageOpen} from "lucide-react";
@@ -82,6 +83,7 @@ export default function WorkHome(){
  <h1 className="my-3 text-2xl font-black md:text-3xl">{admin?"داشبورد مدیریت": "داشبورد تیم "+(mine.map(t=>teams[t]).join(" و ")||"عملیات")}</h1>
  <p className="text-sm text-white/80">{user.name}، {tasks.filter(t=>t.status==="REVIEW"&&t.senderId===user.id).length? n(tasks.filter(t=>t.status==="REVIEW"&&t.senderId===user.id).length)+" تسک منتظر تأیید شماست.":"خوش آمدید"}</p></div>
  <div className="flex flex-wrap gap-2 text-sm font-bold"><Link to="/tasks" className="rounded-xl border border-white/30 bg-white/10 px-4 py-3">کارتابل تسک‌ها</Link><Link to={wh?stock:"/shipments"} className="rounded-xl bg-white px-5 py-3 text-navy">{wh?"ثبت خروج":"محموله‌ها"} ↖</Link></div></div></header>
+ {admin&&d.postPending>0&&<Link to="/postpaid?pending=1" className="block rounded-xl bg-orange-100 p-3 text-sm font-bold text-orange-950">نیاز به پیگیری · {n(d.postPending)} پس‌کرایه وصول‌نشده در همهٔ دوره‌ها ↖</Link>}
  {error&&<p role="alert">{error}</p>}
  <div className={`grid grid-cols-2 gap-3 ${wh ? "xl:grid-cols-4" : "md:grid-cols-3 2xl:grid-cols-6"}`}>
  {[["در انتظار ارسال",Warehouse,stock,"#235186"],["در مسیر",Truck,wh?stock+"?tab=report":"/arrival-status","#007d78"],["مشکل‌دار",TriangleAlert,"#issues","#b64152"],["موعد پیگیری",CalendarClock,"#due","#a56614"]].map(([label,Icon,to,color],i)=><Link key={label} to={to} className="card flex items-center justify-between gap-2 !rounded-2xl p-4 hover:shadow-lg"><div><p className="text-xs text-ink-soft">{label}</p><b className="mt-2 block text-2xl tabular-nums">{n(counts[i])}</b></div><span className="rounded-2xl p-3" style={{color,background:color+"10"}}><Icon size={22}/></span></Link>)}
@@ -102,6 +104,7 @@ export default function WorkHome(){
  {reminders.map(r=><Row key={r.parcelId} title={r.parcel.receiverName} detail={r.parcel.trackingCode} tag={dt(r.nextAt,true)} to={"/crm?recipient="+r.parcelId}/>)}
  {tasks.filter(t=>t.nextAlarm).map(t=><Row key={"task"+t.id} title={t.title} detail={teams[t.toTeam]} tag={dt(t.nextAlarm,true)} to={"/tasks?id="+t.id}/>)}</Panel>
  </div>
+ {admin&&<ProviderBalances/>}
  {admin&&<details className="card rounded-2xl p-5" id="rules"><summary className="cursor-pointer font-bold"><Settings2 className="me-2 inline" size={18}/>تنظیم هشدارهای موعود تیم‌ها</summary>
  <p className="my-4 text-sm">صفر یعنی روز موعود. هشدار انبار تا ارسال و هشدار ثبت و پشتیبانی تا تحویل، هر روز از ساعت انتخابی تا نیمه‌شب به‌صورت گروهی ارسال می‌شود.</p>
  {settings.map(r=><Rule key={r.team} label={teams[r.team]} rule={r} reload={load}/>)}</details>}

@@ -2,9 +2,9 @@ import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Truck, Search, AlertTriangle } from "lucide-react";
 import SeoHead from "../components/SeoHead";
-import RouteStepper from "../components/RouteStepper";
+
 import api from "../api/axios";
-import { formatDate } from "../stages";
+import { STAGES as DEFAULT_STAGES, formatDate } from "../stages";
 import { fileUrl } from "../constants";
 
 export default function TrackPublic() {
@@ -47,20 +47,20 @@ export default function TrackPublic() {
   });
 
   return (
-    <div className="min-h-screen bg-bg px-4 py-10">
+    <div className="public-track min-h-screen px-4 py-10">
       <SeoHead path="/track" noindex={searchParams.has("code")} />
       <div className="max-w-xl mx-auto">
         <div className="flex flex-col items-center text-center mb-8">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-navy text-accent mb-3">
             <Truck size={24} />
           </div>
-          <h1 className="text-2xl font-extrabold text-navy">رهگیری محموله</h1>
-          <p className="text-sm text-ink-soft mt-1">کد رهگیری خود را وارد کنید</p>
+          <h1 className="text-3xl font-black text-white">رهگیری محموله</h1>
+          <p className="text-sm text-slate-200 mt-1">کد رهگیری خود را وارد کنید</p>
         </div>
 
         <form onSubmit={handleSearch} className="card p-3 flex items-center gap-2 mb-6">
           <input
-            className="input flex-1 tracking-code"
+            className="input min-w-0 flex-1 tracking-code"
             placeholder="CRG-XXXXXXXX"
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -94,7 +94,11 @@ export default function TrackPublic() {
             {result.isReturnLoad && (
               <p className="inline-block badge bg-accent-soft text-navy mb-3">بار برگشتی</p>
             )}
-            <RouteStepper currentStage={result.stage} timestamps={timestamps} stages={result.stages} />
+            <div className="mb-4 flex items-center justify-between"><h2 className="font-black text-navy">مسیر مرسوله</h2><b className="rounded-xl bg-accent-soft px-3 py-1 text-sm" dir="ltr">{result.trackingCode}</b></div>
+            <ol aria-label="مراحل حمل">{(result.stages?.length?result.stages:DEFAULT_STAGES).map(({stage,label})=><li key={stage} className="flex items-center gap-3 py-2" aria-current={stage===result.stage?"step":undefined}>
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full font-black ${stage<result.stage?"bg-teal text-white":stage===result.stage?"bg-navy text-white ring-4 ring-teal/20":"bg-slate-100 text-slate-500"}`}>{stage<result.stage?"✓":stage.toLocaleString("fa-IR")}</span>
+              <div className={`flex min-w-0 flex-1 flex-wrap items-center justify-between gap-1 rounded-xl p-3 text-sm ${stage===result.stage?"bg-navy font-bold text-white":stage<result.stage?"bg-teal-soft text-teal":"text-slate-500"}`}><span>{label}</span><small>{timestamps[stage] || (stage===result.stage?"مرحله فعلی":stage>result.stage?"در انتظار":"")}</small></div>
+            </li>)}</ol>
 
             <div className="grid grid-cols-2 gap-4 mt-8 pt-6 border-t border-line text-sm">
               <div>

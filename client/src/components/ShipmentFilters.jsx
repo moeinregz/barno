@@ -22,6 +22,9 @@ export default function ShipmentFilters({ value, onChange, omit = [], transportO
         <option value="">همه نوع کرایه</option><option value="PREPAID">پیش‌کرایه</option><option value="POSTPAID">پس‌کرایه</option>
       </select>}
     </>}
+    <select className="input w-auto" aria-label="تسویه توسط تخلیه بار" value={field("settleByUnloader")} onChange={e=>onChange("settleByUnloader",e.target.value)}>
+      <option value="">تسویه تخلیه بار · همه</option><option value="1">تسویه توسط تخلیه بار</option><option value="0">بدون تسویه تخلیه بار</option>
+    </select>
     <select className="input w-auto" aria-label="شامل برگشتی هست" value={field("includeReturns")} onChange={(e) => onChange("includeReturns", e.target.value)}>
       <option value="">همهٔ بارها</option><option value="1">شامل برگشتی هست</option><option value="0">بدون برگشتی</option>
     </select>
