@@ -552,7 +552,7 @@ export default function InvoiceEntry() {
                     {!showCosts && <span className="font-normal text-ink-soft">(برای دیدن یا تغییر، تیک بزنید)</span>}
                   </label>
                   {showCosts && <><div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5 xl:grid-cols-4">
-                    <Field label="کرایه · ریال" hint={!p.id&&prices[i]?.freightCost!=null?(prices[i].contract?"قراردادی ":"پس از افزایش ")+fmt(prices[i].freightCost):""}><MoneyInput className="input" disabled={!p.id&&prices[i]?.contract} value={!p.id&&prices[i]?.contract?prices[i].freightCost:p.freightCost} onChange={upd(i, "freightCost")} /></Field>
+                    <Field label="کرایه · ریال" hint={!p.id&&prices[i]?.freightCost!=null?(prices[i].contract?"قراردادی ":"")+(prices[i].increase?"با افزایش "+prices[i].increase+"٪ ":"")+fmt(prices[i].freightCost):""}><MoneyInput className="input" disabled={!p.id&&prices[i]?.contract} value={!p.id&&prices[i]?.contract?prices[i].freightCost:p.freightCost} onChange={upd(i, "freightCost")} /></Field>
                     <Field label="اضافه کرایه (+) · ریال"><MoneyInput className="input" value={p.extraFreightCost} onChange={upd(i, "extraFreightCost")} /></Field>
                     <Field label="تخفیفات (−) · ریال"><MoneyInput className="input" value={p.discount} onChange={upd(i, "discount")} /></Field>
                     <Field label="ارزش افزوده (+) · ریال"><MoneyInput className="input" value={p.vatCost} onChange={upd(i, "vatCost")} /></Field>

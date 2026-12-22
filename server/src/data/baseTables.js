@@ -83,7 +83,7 @@ const TABLES = {
     icon: "Users", model: "baseCustomer", title: "مشتریان", orderBy: [{ code: "asc" }],
     list: ["code", "name"], search: ["code", "name", "mobile", "phone", "nationalId"],
     fields: [
-      ...[["freightRise","افزایش کرایه (%)"],["clearancePercent","مفاصاحساب (%)"],["taxPercent","مالیات بر کرایه (%)"]].map(([key,label])=>f(key,label,"float",{min:0,max:key==="freightRise"?1000:100,group:"کرایه و کسورات فاکتورهای جدید"})),
+      ...[["clearancePercent","مفاصاحساب (%)"],["taxPercent","مالیات بر کرایه (%)"]].map(([key,label])=>f(key,label,"float",{min:0,max:100,group:"کرایه و کسورات فاکتورهای جدید"})),
       f("perReceiverCost","هزینه هر گیرنده (ریال)","float",{min:0,money:true,group:"کرایه و کسورات فاکتورهای جدید"}),
       f("routingRules","مسیرهای اختصاصی شرکت","longtext",{group:"مسیریابی"}),
       f("arrivalShowOutOfCity", "نمایش خارج شهر در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),

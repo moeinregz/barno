@@ -113,6 +113,24 @@ async function list(req, res) {
     }
     if (and.length) where.AND = and;
     let rows = await prisma[t.model].findMany({ where, orderBy: t.orderBy, take: 2000 });
+    if (req.params.table === "rates" && rows.length) {
+      const {today,active,amount}=require("../services/freightIncreases");
+      const day=today();
+      const [periods,legacy]=await Promise.all([
+        prisma.freightIncrease.findMany({where:{fromDate:{lte:day},toDate:{gte:day}}}),
+        prisma.baseCustomer.findMany({where:{freightRise:{gt:0}},select:{name:true,freightRise:true}})
+      ]);
+      const rises=new Map(legacy.map(c=>[c.name,c.freightRise]));
+      for(const period of periods) rises.set(period.sender,period.percent);
+      for(const row of rows){
+        const percent=rises.get(row.sender);
+        if(!percent || !active(row,day))continue;
+        row.effective={percent};
+        for(const k of ["freight","postFreight","returnFreight"]){
+          if(row[k]!=null)row.effective[k]=amount(row[k],percent);
+        }
+      }
+    }
     if (req.params.table === "carriers" && rows.length) {
       const byCode = new Map(rows.map((row) => [row.code, []]));
       const local = await prisma.baseCarrier.findMany({

@@ -1,3 +1,4 @@
+import FreightIncreases from "../components/FreightIncreases";
 import CustomerRoutes from "../components/CustomerRoutes";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -59,6 +60,10 @@ function Cell({ field, row, people = [] }) {
     return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${KIND_STYLE[v] || "bg-accent-soft text-navy"}`}>{o?.label || v}</span>;
   }
   if (field.type === "date") return <span className="tabular-nums">{formatIsoDate(v)}</span>;
+  if (field.money && row.effective?.[field.key]!=null) return <span className="inline-flex flex-col items-start gap-0.5 whitespace-nowrap">
+    <strong className="money-amount text-teal" dir="ltr">{fmtNum(row.effective[field.key])}</strong>
+    <small className="text-ink-soft">پایه {fmtNum(v)} · افزایش {row.effective.percent}٪</small>
+  </span>;
   if (field.money) return <span className="money-amount text-navy tabular-nums" dir="ltr">{fmtNum(v)}</span>;
   if (isNum(field)) return <span className="tabular-nums" dir="ltr">{fmtNum(v)}</span>;
   return <span className="block max-w-[260px] truncate" title={String(v)}>{String(v)}</span>;
@@ -410,6 +415,7 @@ export default function BaseData({ fixedTable = null }) {
       {/* لیست ردیف‌ها */}
       {table && (
         <div className="overflow-hidden rounded-xl2 border border-line bg-white shadow-card">
+          {table.key==="rates"&&<FreightIncreases key={table.count} reload={loadRows}/>}
           {table.key==="carrierContracts"&&<PersonRise people={people} loadRows={loadRows}/>}
           <div className="flex flex-wrap items-center gap-3 border-b border-line bg-bg/60 p-3 sm:p-4">
             <div className="relative flex-1 min-w-[200px] max-w-sm">

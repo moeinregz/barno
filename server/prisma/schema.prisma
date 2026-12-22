@@ -1096,3 +1096,15 @@ model ProviderReading {
   unit Float
   createdAt DateTime @default(now())
 }
+
+model FreightIncrease {
+  id Int @id @default(autoincrement())
+  sender String
+  fromDate String @db.VarChar(10)
+  toDate String @db.VarChar(10)
+  percent Float
+  createdBy Int?
+  createdAt DateTime @default(now())
+
+  @@unique([sender, fromDate])
+}

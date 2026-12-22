@@ -1,8 +1,7 @@
 const {parseItems}=require("../utils/parcelItems");
 const norm=v=>String(v??"").replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/[\s‌]/g,"");
 const city=v=>norm(String(v||"").split(/\s*[-–]\s*/).shift());
-const today=()=>new Date(Date.now()+210*60000).toISOString().slice(0,10);
-const active=(r,date)=> (!r.fromDate||r.fromDate<=date)&&(!r.toDate||r.toDate>=date);
+const {today,active,amount}=require("./freightIncreases");
 function quote(p,rates,field,rise=0,date=today()){
   const items=parseItems(p.items);
   const lines=items?.length?items:[{title:p.content,quantity:p.goodsQuantity}];
@@ -14,7 +13,7 @@ function quote(p,rates,field,rise=0,date=today()){
     const r=matches[0],qty=Number(item.quantity);
     if(!r||r[field]==null||r[field]<0||!Number.isInteger(qty)||qty<1)return null;
     if(matches.some(m=>m.fromDate===r.fromDate&&m.personId!==r.personId))return null;
-    total+=Math.round(qty*r[field]*(1+Number(r.risePercent??rise)/100));
+    total+=r.risePercent!=null ? Math.round(qty*r[field]*(1+Number(r.risePercent)/100)) : rise ? qty*amount(r[field],rise) : Math.round(qty*r[field]);
   }
   return Number.isSafeInteger(total)?total:null;
 }
@@ -49,23 +48,28 @@ async function carrier(db,p){
   const rows=await db.baseCarrierContract.findMany({where:{carrier:p.carrierName}});
   return quote(p,rows,"freight");
 }
-async function setup(db,name){
+async function setup(db,name,day=today()){
   if(!name)return {};
-  const [customers,rates]=await Promise.all([db.baseCustomer.findMany({where:{name},take:2}),db.baseFreightRate.findMany({where:{sender:name}})]);
-  return {customer:customers.length===1?customers[0]:{},rates};
+  const [customers,rates,window]=await Promise.all([
+    db.baseCustomer.findMany({where:{name},take:2}),
+    db.baseFreightRate.findMany({where:{sender:name}}),
+    db.freightIncrease.findFirst({where:{sender:name,fromDate:{lte:day},toDate:{gte:day}}})
+  ]);
+  return {customer:customers.length===1?customers[0]:{},rates,day,increase:window?.percent||0};
 }
-function price(p,{customer:c={},rates=[]}){
+function price(p,{customer:c={},rates=[],day=today(),increase=0}){
   const field=p.isReturnLoad?"returnFreight":p.paymentMethod==="POSTPAID"?"postFreight":"freight";
-  const rate=quote(p,rates,field,c.freightRise||0);
+  const rate=quote(p,rates,field,increase||c.freightRise||0,day);
   const base=p.freightCost==null||p.freightCost===""?null:Number(p.freightCost);
   const freightCost=rate??(base==null?null:Math.round(base*(1+(c.freightRise||0)/100)));
   const basis=p.agreedFreightCost??freightCost;
   const vatCost=c.vatPercent!=null&&basis!=null&&(p.vatCost==null||p.vatCost==="")?Math.round(basis*c.vatPercent/100):p.vatCost;
-  return {freightCost,vatCost,contract:rate!=null};
+  return {freightCost,vatCost,contract:rate!=null,increase:rate!=null?increase||c.freightRise||0:c.freightRise||0};
 }
-async function apply(db,p,{customer:c={},rates=[]},userId){
+async function apply(db,p,config,userId){
+  const c=config.customer||{};
   if(p.foxproRowId!=null)return;
-  const {freightCost,vatCost}=price(p,{customer:c,rates});
+  const {freightCost,vatCost}=price(p,config);
   if(freightCost!=null)p.freightCost=freightCost;
   if(vatCost!=null)p.vatCost=vatCost;
   p.financeTerms=JSON.stringify({tax:c.taxPercent||0,clearance:c.clearancePercent||0,per:c.perReceiverCost||0});

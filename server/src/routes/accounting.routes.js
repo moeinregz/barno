@@ -35,6 +35,31 @@ router.post("/quote",run(async({body:b})=>{
   const config=await tariffs.setup(db,company.name);
   return b.parcels.map(p=>tariffs.price(p,config));
 }));
+const {today,saveIncrease}=require("../services/freightIncreases");
+router.get("/freight-increases",run(async()=>{
+ const [companies,periods,legacy]=await Promise.all([
+   db.baseFreightRate.findMany({select:{sender:true},distinct:["sender"],orderBy:{sender:"asc"}}),
+   db.freightIncrease.findMany({orderBy:[{fromDate:"desc"},{id:"desc"}]}),
+   db.baseCustomer.findMany({where:{freightRise:{gt:0}},select:{id:true,name:true,freightRise:true}})
+ ]);
+ return {companies:companies.map(c=>c.sender),periods,legacy,today:today()};
+}));
+router.post("/freight-increases",run(req=>saveIncrease(db,req.body,req.user.id)));
+router.put("/freight-increases/:id",run(req=>{
+ const id=Number(req.params.id);
+ check(money(id)&&id>0);
+ return saveIncrease(db,req.body,req.user.id,id);
+}));
+router.delete("/freight-increases/:id",run(async req=>{
+ const id=Number(req.params.id);
+ check(money(id)&&id>0);
+ return db.freightIncrease.deleteMany({where:{id}});
+}));
+router.delete("/legacy-freight/:id",run(async req=>{
+ const id=Number(req.params.id);
+ check(money(id)&&id>0);
+ return db.baseCustomer.updateMany({where:{id},data:{freightRise:null}});
+}));
 router.post("/raise",run(async req=>{
  const {personId,starts,ends,rise}=req.body;
  check(money(personId)&&personId>0&&date(starts)<=date(ends)&&Number.isFinite(rise)&&rise>=0&&rise<=1000);
