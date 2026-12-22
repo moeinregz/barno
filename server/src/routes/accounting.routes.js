@@ -1,3 +1,4 @@
+const { lockParcel } = require("../utils/sqlDialect");
 const router=require("express").Router();
 const db=require("../config/prisma");
 const {verifyToken,requireRole}=require("../middleware/auth");
@@ -90,7 +91,7 @@ router.delete("/plans/:id",run(req=>db.staffReward.delete({where:{id:Number(req.
 router.post("/collect/:id",run(req=>db.$transaction(async tx=>{
   const id=Number(req.params.id),collector=req.body.collector;
   check(money(id)&&["OFFICE","CARRIER"].includes(collector));
-  await tx.$queryRaw`SELECT id FROM Parcel WHERE id = ${id} FOR UPDATE`;
+  await lockParcel(tx, id);
   const p=await tx.parcel.findFirst({where:{id,invoice:approved,paymentMethod:"POSTPAID",postReceivedAt:null}});
   check(p,"قبلاً وصول شده یا وضعیت بار تغییر کرده است.");
   const data={postCollector:collector};

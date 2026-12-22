@@ -1,3 +1,4 @@
+const { lockParcel } = require("../utils/sqlDialect");
 const { cityDefault } = require("./ambassadorFund");
 const fields = {
   ambassadorCost: "هزینه سفیر",
@@ -19,7 +20,7 @@ async function post(db, accountId, amount, details) {
 
 // Call inside the same transaction as the parcel write. A parcel lock serializes retries and edits.
 async function updateExpenses(db, parcelId, data, accountId, userId, include, { required = false, quoted=false, trackUnloadFee = false } = {}) {
-  await db.$queryRaw`SELECT id FROM Parcel WHERE id = ${parcelId} FOR UPDATE`;
+  await lockParcel(db, parcelId);
   const parcel = await db.parcel.findUnique({ where: { id: parcelId } });
   if (!parcel) throw problem("مرسوله پیدا نشد.");
   if (data.ambassadorCost > 0 && parcel.arrivalAmbassadorName == null && parcel.receiverCity) {

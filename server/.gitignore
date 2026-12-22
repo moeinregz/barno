@@ -5,3 +5,4 @@ prisma/dev.db-journal
 uploads/
 
 private-task-files/
+/prisma/windows.prisma

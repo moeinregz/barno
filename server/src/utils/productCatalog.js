@@ -1,3 +1,4 @@
+const { isSqlServer } = require("../utils/sqlDialect");
 // کاتالوگ محصولات پاکشوما (جدول PakshomaProduct) برای تبدیل «کد محصول» به «نام محصول».
 // چون استفاده‌کننده‌ها همگام (sync) هستند، جدول در حافظه نگه داشته می‌شود و حداکثر هر ۶۰ ثانیه از دیتابیس تازه می‌شود
 // (و بعد از هر ویرایش جدول در «اطلاعات پایه» فوراً). اگر جدول خالی بود یا هنوز «prisma db push» نشده بود،
@@ -65,7 +66,7 @@ async function seedIfEmpty() {
       seen.add(k);
       return true;
     });
-    await prisma.pakshomaProduct.createMany({ data, skipDuplicates: true });
+    await prisma.pakshomaProduct.createMany({ data, ...(isSqlServer() ? {} : {skipDuplicates:true}) });
     console.log(`📦 جدول محصولات پاکشوما با ${data.length} ردیف از فایل مرجع پر شد.`);
   } catch (err) {
     // هنوز prisma db push نشده؛ از فایل مرجع استفاده می‌شود.
