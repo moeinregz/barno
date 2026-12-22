@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import Layout from "../components/Layout";
+import {AccountLayout as Layout} from "../components/Accounts";
 import MoneyInput from "../components/MoneyInput";
 import api from "../api/axios";
 import { formatDate } from "../stages";

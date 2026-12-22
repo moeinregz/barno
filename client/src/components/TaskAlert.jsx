@@ -20,7 +20,7 @@ export default function TaskAlert({userId}){
   if(!visible.length)return null;
   return <aside role="status" className="fixed bottom-3 start-3 z-[65] max-w-[90vw] rounded-2xl border border-amber-300 bg-white p-4 shadow-xl print:hidden">
     <Link to={"/tasks?id="+visible[0].id} className="block max-w-xs truncate font-bold text-navy">🔔 {visible.length} تسک بی‌پاسخ · {visible[0].title}</Link>
-    <div className="mt-2 flex justify-between gap-4 text-xs"><Link className="text-teal" to="/tasks?inbox=1">کارتابل من</Link>
+    <div className="mt-2 flex justify-between gap-4 text-xs"><Link className="text-teal" to="/tasks?inbox=1">تسک‌های دریافتی</Link>
     <button onClick={()=>{visible.forEach(t=>localStorage.setItem(key(t),String(Date.now()+300000)));tick(Date.now())}}>۵ دقیقه دیگر</button></div>
   </aside>
 }

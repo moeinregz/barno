@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { Wallet, Check, FileText, Building2 } from "lucide-react";
-import Layout from "../components/Layout";
+import {AccountLayout as Layout} from "../components/Accounts";
 import api from "../api/axios";
 import { formatDate, formatMoney } from "../stages";
 import { useLiveRefresh } from "../hooks/useLiveRefresh";

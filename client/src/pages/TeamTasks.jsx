@@ -81,7 +81,7 @@ export default function TeamTasks() {
   const choices = draft ? users.filter(u => u.id !== me.id && u.teams.includes(draft.toTeam)) : [];
   return <Layout wide>
     <header className="mb-4 flex flex-wrap items-center gap-2">
-      <ClipboardList className="text-teal"/><h1 className="me-auto text-xl font-extrabold text-navy">{params.get("inbox")?"کارتابل من":"تسک‌ها"}</h1>
+      <ClipboardList className="text-teal"/><h1 className="me-auto text-xl font-extrabold text-navy">تسک‌ها</h1>
       {!!me.teams.length && <button className="btn-ghost" onClick={()=>{go();setTransfer({from:"اهواز",to:"تهران",mode:"نیسان"});setDraft({toTeam:"WAREHOUSE",assigneeId:""})}}>اعلام بار بین شعب</button>}
       {me.role === "ADMIN" && <button className="btn-ghost" onClick={() => { go(); setTab("members"); }}><Users size={16}/> مدیریت تیم‌ها</button>}
       <button className="btn-primary" disabled={!!draft} onClick={() => { go(); setTransfer(null);setDraft({ personal:!me.teams.length,toTeam: "", assigneeId: "" }); }}><Plus size={16}/> تسک جدید</button>

@@ -50,3 +50,12 @@ test("operational margin and employee bonus use assignment, delivery and thresho
 test("settlement filter supports both boolean values",()=>{
  for(const flag of [0,1])assert.ok(shipmentFilters({settleByUnloader:String(flag)}).some(c=>c.settleByUnloader===Boolean(flag)));
 });
+test("company city default wins even with a local depot and no map coordinates",async()=>{
+ const rules=[{city:"نور",method:"",id:2},{city:"نور - مازندران",method:"AT_ADDRESS",id:3}];
+ const db={baseCustomer:{findMany:()=>[{routingRules:JSON.stringify(rules)}]},unloadingWarehouse:{
+   findUnique:({where})=>({id:where.id}),findMany:()=>{throw Error("unexpected distance search")}
+ }};
+ assert.equal((await exactRoute(db,"نور - مازندران","AT_TERMINAL","شرکت")).id,2);
+ assert.equal((await exactRoute(db,"نور - مازندران","AT_ADDRESS","شرکت")).id,3);
+ assert.equal((await exactRoute(db,"نور","AT_ADDRESS","شرکت")).id,2);
+});

@@ -3,7 +3,8 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import MoneyInput from "../components/MoneyInput";
 import { Link, useSearchParams } from "react-router-dom";
 import { Wallet, PiggyBank, ArrowDownCircle, ArrowUpCircle, RefreshCw, Building2, ArrowRight, ListChecks, Search, ChevronRight, ChevronLeft } from "lucide-react";
-import Layout from "../components/Layout";
+import PlainLayout from "../components/Layout";
+import {AccountLayout} from "../components/Accounts";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { formatDate, formatMoney } from "../stages";
@@ -16,6 +17,7 @@ const TX_PAGE_SIZE = 20;
 export default function FinancialFund() {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
+  const Layout = isAdmin ? AccountLayout : PlainLayout;
   const [searchParams, setSearchParams] = useSearchParams();
 
   // ادمین اول یک جدول خلاصه از همه‌ی شرکت‌ها می‌بیند. با زدن دکمه‌ی هر

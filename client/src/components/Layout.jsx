@@ -235,16 +235,7 @@ export default function Layout({ children, wide }) {
     {
       key: "finance", label: "مالی", icon: Wallet,
       items: [
-        { to: "/fund", icon: Wallet, label: "صندوق مالی مشتریان", show: isAdmin || isCompany },
-        { to: "/finance/carriers", icon: Wallet, label: "صندوق مالی", show: isAdmin },
-        { to: "/profit", icon: BookOpen, label: "سود و زیان شرکت‌ها", show: isAdmin },
-        { to: "/rewards", icon: HandCoins, label: "کارکرد و پاداش", show: isAdmin },
-
-        { to: "/petty-cash", icon: HandCoins, label: "تنخواه", show: isAdmin },
-        { to: "/finance-invoice", icon: Wallet, label: "هزینه‌های فاکتور (به تفکیک گیرنده)", show: isAdmin },
-        { to: "/finance-entry", icon: HandCoins, label: "امور مالی (دریافت / پرداخت)", show: isAdmin },
-        { to: "/finance-report", icon: BookOpen, label: "گزارشات مالی (دفتر حساب)", show: isAdmin },
-        { to: "/payment-requests", icon: Wallet, label: "تایید پرداخت‌ها", badge: paymentRequestCount, show: isAdmin },
+        { to: "/fund", icon: Wallet, label: isAdmin ? "امور مالی" : "صندوق مالی مشتریان", badge: isAdmin ? paymentRequestCount : 0, show: isAdmin || isCompany },
       ],
     },
     {
@@ -258,7 +249,7 @@ export default function Layout({ children, wide }) {
     {
       key: "support", label: "ارتباطات و پشتیبانی", icon: MessageSquare,
       items: [
-        { to: "/tasks?inbox=1", icon: ClipboardList, label: "کارتابل من", show: isStaff || user?.role === "WAREHOUSE" },
+
         { to: "/tasks", icon: ClipboardList, label: "تسک‌ها", show: isStaff || user?.role === "WAREHOUSE" },
         { to: "/notifications", icon: Bell, label: "یادآوری‌ها", badge: unreadNotifCount },
         { to: "/tickets", icon: Ticket, label: ticketLabel },
@@ -282,7 +273,7 @@ export default function Layout({ children, wide }) {
     .map((g) => ({ ...g, items: g.items.filter((it) => it.show === undefined || it.show) }))
     .filter((g) => g.items.length > 0);
 
-  const matches = (to, path) => path === to || path.startsWith(`${to}/`);
+  const matches = (to, path) => path === to || path.startsWith(`${to}/`) || (to==="/fund" && /^\/(finance(?:[-/]|$)|profit$|rewards$|postpaid$|petty-cash$|payment-requests$)/.test(path));
   const activeGroupKey = (() => {
     let best = null, bestLen = -1;
     for (const g of navGroups) for (const it of g.items) {
@@ -304,6 +295,7 @@ export default function Layout({ children, wide }) {
         const open = openKey === g.key;
         const GIcon = g.icon;
         const total = g.items.reduce((n, it) => n + (Number(it.badge) || 0), 0);
+        if (g.key === "finance") return <NavTab key={g.key} to="/fund" icon={GIcon} badge={total}>{g.items[0].label}</NavTab>;
         return (
           <div key={g.key} className={`rounded-tag border transition ${open ? "border-white/15 bg-white/[0.05]" : "border-transparent"}`}>
             <button
@@ -390,6 +382,13 @@ export default function Layout({ children, wide }) {
           const GIcon = g.icon;
           const total = g.items.reduce((n, it) => n + (Number(it.badge) || 0), 0);
           const active = activeGroupKey === g.key;
+          if (g.key === "finance") return (
+            <NavLink key={g.key} to="/fund" onMouseEnter={()=>setHoverKey(null)}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-tag px-3 py-2 text-[13px] font-extrabold ${active?"bg-white/15 text-white":"text-white/80 hover:bg-white/10"}`}>
+              <GIcon size={16}/>{isCompany?g.items[0].label:g.label}
+              {total>0&&<span className="rounded-full bg-accent px-1.5 text-xs text-navy">{total}</span>}
+            </NavLink>
+          );
           const open = hoverKey === g.key;
           return (
             <div key={g.key} className="relative" onMouseEnter={() => hoverOpen(g.key)} onMouseLeave={hoverClose}>

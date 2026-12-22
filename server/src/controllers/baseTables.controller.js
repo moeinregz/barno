@@ -47,7 +47,7 @@ function coerce(t, body) {
       if (!fd.options.some((o) => o.value === v)) throw Object.assign(new Error(`مقدار «${fd.label}» معتبر نیست.`), { status: 400 });
       data[fd.key] = v;
     } else {
-      data[fd.key] = String(v).slice(0, fd.type === "longtext" ? 5000 : 500);
+      data[fd.key] = fd.key==="routingRules"?String(v):String(v).slice(0, fd.type === "longtext" ? 5000 : 500);
     }
   }
   for (const fd of t.fields) {
@@ -65,7 +65,7 @@ function coerce(t, body) {
   if(data.routingRules){
     try{
       const rules=JSON.parse(data.routingRules);
-      if(!Array.isArray(rules)||rules.some(r=>!r.city.trim()||!Number.isInteger(r.id)||!["","AT_ADDRESS","AT_TERMINAL"].includes(r.method))||new Set(rules.map(r=>r.city.trim()+":"+r.method)).size!==rules.length)throw Error();
+      if(!Array.isArray(rules)||rules.some(r=>!r.city.trim()||!Number.isInteger(r.id)||r.id<=0||!["","AT_ADDRESS","AT_TERMINAL"].includes(r.method))||new Set(rules.map(r=>require("../services/tariffs").norm(r.city)+":"+r.method)).size!==rules.length)throw Error();
     }catch{throw Object.assign(new Error("شهر، نوع تحویل و انبار هر مسیر را بدون تکرار مشخص کنید."),{status:400});}
   }
   return data;

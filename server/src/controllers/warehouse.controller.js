@@ -160,8 +160,11 @@ async function resolveNearestWarehouse({ address, city, lat, lng, company, metho
 
   if (!address && !city && !hasDirectPoint) return { warehouse: null };
 
-  const exact=await require("../services/tariffs").exactRoute(prisma,city,method,company,address);
-  if(exact)return {warehouse:exact,distanceKm:null,matchType:"CITY_OR_COMPANY"};
+  const {companyRoute,exactRoute}=require("../services/tariffs");
+  const preferred=await companyRoute(prisma,city,method,company);
+  if(preferred)return {warehouse:preferred,distanceKm:null,matchType:"COMPANY_RULE"};
+  const exact=await exactRoute(prisma,city,method,null,address);
+  if(exact)return {warehouse:exact,distanceKm:null,matchType:"EXACT_CITY"};
   const allWarehouses = await prisma.unloadingWarehouse.findMany({
     where: { lat: { not: null }, lng: { not: null } },
   });

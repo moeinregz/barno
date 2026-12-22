@@ -14,6 +14,7 @@ export default function RouteFinder() {
   const [result, setResult] = useState(null);
   const [searched, setSearched] = useState(false);
 
+  useEffect(()=>{setSearched(false);setResult(null)},[city,address,company,method]);
   async function runSearch(point) {
     setLoading(true);
     setSearched(true);
@@ -34,7 +35,7 @@ export default function RouteFinder() {
           </div>
           <div>
             <h1 className="text-lg font-bold text-navy">مسیریاب</h1>
-            <p className="text-xs text-ink-soft mt-0.5">آدرس گیرنده را بزنید تا نزدیک‌ترین انبار تخلیه بار نشان داده شود</p>
+            <p className="text-xs text-ink-soft mt-0.5">مسیر اختصاصی شرکت، سپس انبار هم‌شهر و در آخر نزدیک‌ترین انبار بررسی می‌شود.</p>
           </div>
         </div>
 
@@ -54,7 +55,7 @@ export default function RouteFinder() {
               placeholder="مثال: تهران، ری، خیابان شهید رجایی، کوچه ۱۲، پلاک ۴"
             />
             <p className="text-[11px] text-ink-soft mt-1 leading-5">
-              اول نام <b>استان</b> (مثلاً تهران)، بعد <b>شهر</b> (مثلاً ری)، بعد خیابان و پلاک را بنویسید. استانی که اول آدرس باشد برای پیدا کردن نزدیک‌ترین انبار از همان استان شروع می‌شود.
+              اول نام <b>استان</b> (مثلاً تهران)، بعد <b>شهر</b> (مثلاً ری)، بعد خیابان و پلاک را بنویسید. استانی که اول آدرس باشد برای یافتن تخلیه بار از همان استان شروع می‌شود.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -63,7 +64,7 @@ export default function RouteFinder() {
               disabled={loading || (!city.trim() && address.trim().length < 3)}
               className="btn-primary"
             >
-              <Search size={16} /> {loading ? "در حال جستجو..." : "پیدا کردن نزدیک‌ترین انبار"}
+              <Search size={16} /> {loading ? "در حال جستجو..." : "یافتن تخلیه بار"}
             </button>
             <AddressMapPicker onPick={(point) => runSearch(point)} />
           </div>
@@ -79,7 +80,7 @@ export default function RouteFinder() {
                 <div>
                   <p className="font-bold text-navy">{result.label}</p>
                   <p className="text-xs text-ink-soft mt-0.5">
-                    {result.matchType==="CITY_OR_COMPANY"?"تطبیق شهر یا مسیر اختصاصی شرکت":result.matchType === "EXACT_CITY"
+                    {result.matchType==="COMPANY_RULE"?"تخلیه بار پیش‌فرض این شرکت برای شهر گیرنده":result.matchType === "EXACT_CITY"
                       ? "شهر مقصد دقیقاً همین انبار است"
                       : result.matchType === "PROVINCE_FALLBACK" || result.distanceKm == null
                         ? "آدرس دقیق پیدا نشد؛ انبار مرکزی همان استان پیشنهاد شد"

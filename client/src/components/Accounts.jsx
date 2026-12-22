@@ -13,11 +13,12 @@ const books=[["/finance-entry","دریافت و پرداخت"],["/finance-report
 const fmt=v=>v==null?"—":Number(v).toLocaleString("fa-IR",{maximumFractionDigits:2});
 export function AccountLayout({children,wide=true}){
  const path=useLocation().pathname;
- const funds=path.startsWith("/finance/");
+ const tabs=[["/fund","مشتریان"], ...cash, ...books, ["/petty-cash","تنخواه"], ["/payment-requests","تأیید پرداخت‌ها"]];
  return <Layout wide={wide}><div className="finance-view space-y-4 text-navy">
-  <div className="rounded-3xl bg-gradient-to-l from-[#102749] to-[#116968] p-5 text-white shadow-lg print:hidden">
-    <div className="mb-4 flex justify-between"><h1 className="text-2xl font-black">{funds?"صندوق مالی":"حسابداری بارنو"}</h1><Link to={funds?"/profit":"/finance/carriers"} className="text-sm">{funds?"گزارش‌های مالی":"صندوق مالی"} ↖</Link></div>
-    <nav className="flex flex-wrap gap-2">{(funds?cash:books).map(([url,label])=><Link key={url} to={url} aria-current={path===url?"page":undefined} className={`rounded-xl px-4 py-2 text-sm font-bold ${path===url?"bg-white text-navy":"bg-white/10 hover:bg-white/20"}`}>{label}</Link>)}</nav>
+  <div className="rounded-2xl bg-navy p-3 text-white print:hidden">
+   <nav aria-label="امور مالی" className="flex flex-wrap gap-1.5">
+    {tabs.map(([url,label])=><Link key={url} to={url} aria-current={path===url?"page":undefined} className={`grow rounded-lg px-3 py-2 text-center text-xs font-bold transition ${path===url?"bg-white text-navy":"bg-white/10 hover:bg-white/20"}`}>{label}</Link>)}
+   </nav>
   </div>{children}
  </div></Layout>
 }

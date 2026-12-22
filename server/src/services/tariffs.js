@@ -18,17 +18,27 @@ function quote(p,rates,field,rise=0,date=today()){
   }
   return Number.isSafeInteger(total)?total:null;
 }
+async function companyRoute(db,raw,method,name){
+  if (!raw || !name) return null;
+  const rows=await db.baseCustomer.findMany({where:{name},select:{routingRules:true},take:2});
+  if(rows.length!==1 || !rows[0].routingRules)return null;
+  const rules=JSON.parse(rows[0].routingRules);
+  const [town,province]=raw.split(/\s*[-–]\s*/).map(norm);
+  const rank=r=>{
+    const [city,region]=r.city.split(/\s*[-–]\s*/).map(norm);
+    if(city!==town || (province && region && region!==province) || (r.method && r.method!==method))return -1;
+    return (region===province?4:!region?2:0)+(r.method?1:0);
+  };
+  const top=Math.max(-1,...rules.map(rank));
+  const matches=rules.filter(r=>rank(r)===top);
+  if(top<0 || new Set(matches.map(r=>r.id)).size!==1)return null;
+  return db.unloadingWarehouse.findUnique({where:{id:matches[0].id}});
+}
 async function exactRoute(db,raw,method,name,address=""){
   if(!raw)return null;
+  const override=await companyRoute(db,raw,method,name);
+  if(override)return override;
   const [town,province]=raw.split(/\s*[-–]\s*/);
-  if(name){
-    const rows=await db.baseCustomer.findMany({where:{name},select:{routingRules:true},take:2});
-    if(rows.length===1&&rows[0].routingRules){
-      const rules=JSON.parse(rows[0].routingRules).filter(r=>norm(r.city)===norm(raw)||norm(r.city)===norm(town));
-      const rule=rules.find(r=>r.method===method&&norm(r.city)===norm(raw))||rules.find(r=>r.method===method)||rules.find(r=>!r.method);
-      if(rule)return db.unloadingWarehouse.findUnique({where:{id:rule.id}});
-    }
-  }
   const list=await db.unloadingWarehouse.findMany({select:{id:true,province:true,city:true}});
   const same=list.filter(w=>norm(w.city)===norm(town)&&(!province||norm(w.province)===norm(province)));
   const candidates=same.length>1?same.filter(w=>norm(address).startsWith(norm(w.province))):same;
@@ -63,4 +73,4 @@ async function apply(db,p,{customer:c={},rates=[]},userId){
   const cost=await carrier(db,p);
   if(cost!=null)p.carrierFreightCost=cost;
 }
-module.exports={price,exactRoute,apply,setup,carrier,quote,city,norm};
+module.exports={companyRoute,price,exactRoute,apply,setup,carrier,quote,city,norm};
