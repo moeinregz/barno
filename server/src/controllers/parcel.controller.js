@@ -1,7 +1,7 @@
 const { returnFields } = require("../utils/returnType");
 const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
 const pettyCash = require("../services/pettyCash.service");
-const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
+const proof = require("../services/deliveryProof");
 const prisma = require("../config/prisma");
 const { generateTrackingCode } = require("../utils/trackingCode");
 const { stageLabel, isValidStage, stageCountFor, shouldNotifyStageChange } = require("../utils/stages");
@@ -50,13 +50,15 @@ function decorateParcel(parcel, partnerCompanyId = parcel.invoice?.partnerCompan
 // Adds one more receiver/parcel to an existing invoice.
 async function addParcel(req, res) {
   const invoiceId = Number(req.params.invoiceId);
-  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId } });
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId },include:{partnerCompany:{select:{name:true}}} });
   if (!invoice) return res.status(404).json({ error: "فاکتور پیدا نشد." });
 
   if (!req.body.receiverName) return res.status(400).json({ error: "نام گیرنده الزامی است." });
 
   const trackingCode = await generateTrackingCode();
-  const data = await buildParcelCreateData(req.body, trackingCode, invoice.companyName);
+  if ((req.body.isTahvil || req.body.actualDeliveryDate) && !(await proof.policy(prisma,invoice)).allowed.includes("MANUAL"))
+    return res.status(409).json({error:"تحویل این شرکت را در CRM یا وضعیت رسیدن به مقصد ثبت کنید."});
+  const data = await buildParcelCreateData(req.body, trackingCode, invoice.partnerCompany?.name||invoice.companyName);
   const tariffs=require("../services/tariffs");
   await tariffs.apply(prisma,data,await tariffs.setup(prisma,invoice.companyName),req.user.id);
 
@@ -130,7 +132,7 @@ const INSURANCE_RATE = { NORMAL: 1000, GOLDEN: 1500 };
 
 async function updateParcel(req, res) {
   const id = Number(req.params.id);
-  const existing = await prisma.parcel.findUnique({ where: { id } });
+  const existing = await prisma.parcel.findUnique({ where: { id },include:{invoice:{select:{partnerCompanyId:true,companyName:true,senderName:true,partnerCompany:{select:{name:true}}}}} });
   if (!existing) return res.status(404).json({ error: "مرسوله پیدا نشد." });
 
   const body = { ...req.body };
@@ -198,6 +200,10 @@ async function updateParcel(req, res) {
     }
   } else {
     autoStage = computeAutoStage(merged);
+  }
+  if(!existing.isTahvil && (data.isTahvil || (data.actualDeliveryDate && !existing.actualDeliveryDate)) &&
+     !(await proof.policy(prisma,existing.invoice)).allowed.includes("MANUAL")) {
+    return res.status(409).json({error:"تحویل این شرکت را در CRM یا وضعیت رسیدن به مقصد ثبت کنید."});
   }
   if (autoStage !== existing.stage) {
     data.stage = autoStage;
@@ -356,8 +362,8 @@ async function updateParcelStatus(req, res) {
     if (stageNum < sentAt) data.dispatchDate = null;
   }
 
-  if (stageNum === stageCountFor(existing.isReturnLoad) && !existing.isTahvil && isPakshomaInvoice(existing.invoice) && !existing.deliveryProofPhotoUrl) {
-    return res.status(400).json({ error: "برای تحویل بار پاکشوما ابتدا رسید تحویل را در CRM / ERM بارگذاری کنید." });
+  if (stageNum === stageCountFor(existing.isReturnLoad) && !existing.isTahvil && !(await proof.policy(prisma,existing.invoice)).allowed.includes("MANUAL")) {
+    return res.status(400).json({ error: "تحویل این شرکت را در CRM یا وضعیت رسیدن به مقصد ثبت کنید." });
   }
 
   const parcel = await prisma.parcel.update({
@@ -604,14 +610,14 @@ async function autoFillWarehouses(req, res) {
     where,
     orderBy: { createdAt: "desc" },
     take: limit,
-    select: { id: true, receiverAddress: true, receiverCity: true, deliveryMethod:true, invoice:{select:{companyName:true}} },
+    select: { id: true, receiverAddress: true, receiverCity: true, deliveryMethod:true, invoice:{select:{companyName:true,partnerCompany:{select:{name:true}}}} },
   });
 
   let filled = 0;
   let failed = 0;
   for (const p of parcels) {
     try {
-      const result = await resolveNearestWarehouse({ address: p.receiverAddress, city: p.receiverCity,method:p.deliveryMethod,company:p.invoice.companyName });
+      const result = await resolveNearestWarehouse({ address: p.receiverAddress, city: p.receiverCity,method:p.deliveryMethod,company:p.invoice.partnerCompany?.name||p.invoice.companyName });
       if (result.warehouse) {
         await prisma.parcel.update({ where: { id: p.id }, data: { destinationHub: `${result.warehouse.province} - ${result.warehouse.city}` } });
         filled += 1;

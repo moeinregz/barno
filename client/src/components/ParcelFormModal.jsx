@@ -149,10 +149,10 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
   // geocode متن نیست.
   const suggestHub = useCallback(async (address, point) => {
     if (!point && !address) return setHubSuggestion(null);
-    const result = await suggestNearestWarehouse(address, form.receiverCity, point);
+    const result = await suggestNearestWarehouse(address, form.receiverCity, point,undefined,form.deliveryMethod,invoiceId);
     setHubSuggestion(result);
     if (result && !form.destinationHub) set("destinationHub", result.label);
-  }, [form.destinationHub, form.receiverCity]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [form.destinationHub, form.receiverCity, form.deliveryMethod, invoiceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leftWarehouse = Boolean(form.carrierName && form.receiptNumber && form.dispatchDate);
   const isPostpaid = form.paymentMethod === "POSTPAID";

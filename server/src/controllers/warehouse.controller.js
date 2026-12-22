@@ -160,15 +160,28 @@ async function resolveNearestWarehouse({ address, city, lat, lng, company, metho
 
   if (!address && !city && !hasDirectPoint) return { warehouse: null };
 
-  const {companyRoute,exactRoute}=require("../services/tariffs");
-  const preferred=await companyRoute(prisma,city,method,company);
+  const {companyRoute,exactRoute,routingFor}=require("../services/tariffs");
+  const policy=await routingFor(prisma,company);
+  const preferred=await companyRoute(prisma,city,method,company,policy);
   if(preferred)return {warehouse:preferred,distanceKm:null,matchType:"COMPANY_RULE"};
-  const exact=await exactRoute(prisma,city,method,null,address);
+  const exact=await exactRoute(prisma,city,method,null,address,policy);
   if(exact)return {warehouse:exact,distanceKm:null,matchType:"EXACT_CITY"};
-  const allWarehouses = await prisma.unloadingWarehouse.findMany({
+  const geocoded = await prisma.unloadingWarehouse.findMany({
     where: { lat: { not: null }, lng: { not: null } },
   });
 
+  const allWarehouses=geocoded.filter(w=>!policy.excluded.has(w.id));
+  if(!allWarehouses.length)return {warehouse:null,reason:"NO_GEOCODED_WAREHOUSES"};
+  // An excluded local warehouse can locate the town, but can never be selected.
+  const [town,province]=city.split(/\s*[-–]\s*/);
+  const centers=geocoded.filter(w=>policy.excluded.has(w.id)&&town&&normalizeCityName(w.city)===normalizeCityName(town)
+    &&(!province||normalizeCityName(w.province)===normalizeCityName(province)));
+  const centerFallback=()=>{
+    if(centers.length!==1)return null;
+    const anchor=centers[0];
+    const nearby=findNearestWarehouse(anchor.lat,anchor.lng,allWarehouses);
+    return nearby && {...nearby,usedCityCenterFallback:true,matchType:"CITY_CENTER"};
+  };
   // مورد مستقیم‌ترین حالت: کاربر خودش روی نقشه کلیک کرده - این مختصات را
   // عیناً برای پیدا کردن نزدیک‌ترین انبار استفاده می‌کنیم، بدون هیچ
   // geocode یا اعتبارسنجی اضافه (چون خودِ کاربر نقطه‌ی دقیق را انتخاب کرده).
@@ -219,7 +232,7 @@ async function resolveNearestWarehouse({ address, city, lat, lng, company, metho
   const realCity = city && !(cityAsProvince && !addressProvince) ? city : "";
 
   if (!address) {
-    return provinceFallbackResult(provinceName, provinceWarehouses) || { warehouse: null, reason: "ADDRESS_NOT_FOUND" };
+    return centerFallback() || provinceFallbackResult(provinceName, provinceWarehouses) || { warehouse: null, reason: "ADDRESS_NOT_FOUND" };
   }
 
   // شهر گیرنده دقیقاً در لیست خودمان نبود - برای بایاس/فیلتر یک نقطه‌ی مرجع
@@ -241,7 +254,7 @@ async function resolveNearestWarehouse({ address, city, lat, lng, company, metho
   } catch (err) {
     // موقع صدا زدن از داخل سرور (نه از روت HTTP) نباید کل ساخت فاکتور به
     // خاطر خطای geocode متوقف شود - فقط یعنی این‌بار انبار پیدا نشد.
-    return provinceFallbackResult(provinceName, provinceWarehouses) || { warehouse: null, reason: "GEOCODE_ERROR", error: err.message };
+    return centerFallback() || provinceFallbackResult(provinceName, provinceWarehouses) || { warehouse: null, reason: "GEOCODE_ERROR", error: err.message };
   }
 
   let usedCityCenterFallback = false;
@@ -261,7 +274,7 @@ async function resolveNearestWarehouse({ address, city, lat, lng, company, metho
       point = { lat: cityAnchor.lat, lng: cityAnchor.lng, address: `${cityAnchor.city}، ${cityAnchor.province} (مرکز شهرستان)` };
       usedCityCenterFallback = true;
     } else {
-      return provinceFallbackResult(provinceName, provinceWarehouses) || { warehouse: null, reason: "ADDRESS_NOT_FOUND" };
+      return centerFallback() || provinceFallbackResult(provinceName, provinceWarehouses) || { warehouse: null, reason: "ADDRESS_NOT_FOUND" };
     }
   }
 
@@ -286,9 +299,12 @@ async function resolveNearestWarehouse({ address, city, lat, lng, company, metho
 // روتِ نازک HTTP - فقط query را می‌گیرد، به تابع خالص بالا تحویل می‌دهد.
 async function findNearestWarehouseRoute(req, res) {
   const id=Number(req.user.role==="COMPANY"?req.user.partnerCompanyId:req.query.companyId);
+  const invoiceId=Number(req.query.invoiceId);
+  const invoice=req.user.role!=="COMPANY" && Number.isSafeInteger(invoiceId)&&invoiceId>0 ?
+    await prisma.invoice.findUnique({where:{id:invoiceId},select:{companyName:true,partnerCompany:{select:{name:true}}}}):null;
   const company=Number.isSafeInteger(id)&&id>0?await prisma.partnerCompany.findUnique({where:{id},select:{name:true}}):null;
   const result = await resolveNearestWarehouse({
-    company:company?.name,method:req.query.method,
+    company:invoice?.partnerCompany?.name||invoice?.companyName||company?.name,method:req.query.method,
     address: req.query.address,
     city: req.query.city,
     lat: req.query.lat,
@@ -296,6 +312,10 @@ async function findNearestWarehouseRoute(req, res) {
   });
   if (result.reason === "GEOCODE_ERROR") {
     return res.status(502).json({ error: result.error });
+  }
+  if(result.warehouse){
+    const {id,province,city,lat,lng}=result.warehouse;
+    result.warehouse={id,province,city,lat,lng};
   }
   res.json(result);
 }

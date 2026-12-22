@@ -7,17 +7,16 @@ const prisma = require("../config/prisma");
 const { computeAutoStage } = require("../utils/autoStage");
 const { stageLabel } = require("../utils/stages");
 const { parseItems } = require("../utils/parcelItems");
-const fs = require("node:fs/promises");
-const path = require("node:path");
+const proof=require("../services/deliveryProof");
 const { uploadDir } = require("./upload.controller");
-const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
+
 const { normalizeRef } = require("../utils/refs");
 const { notifyStageChange, notifyReceiverStage } = require("../services/sms.service");
 const { buildParcelUpdateData } = require("./invoice.controller");
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const trim = (v) => String(v ?? "").trim();
-const fail = (res, err) => { console.error("crm:", err); res.status(500).json({ error: "خطای سرور در CRM/ERM." }); };
+const fail = (res, err) => { if(err.code==="P2025")return res.status(409).json({error:"وضعیت گیرنده تغییر کرده است. دوباره بررسی کنید."}); if(err.status)return res.status(err.status).json({error:err.message}); console.error("crm:", err); res.status(500).json({ error: "خطای سرور در CRM/ERM." }); };
 
 function buildWhere(q) {
   if (q.recipient !== undefined) {
@@ -134,7 +133,7 @@ async function detail(req, res) {
         arrivalShowWaiting: cust?.arrivalShowWaiting ?? true,
         arrivalShowPickupTrip: cust?.arrivalShowPickupTrip ?? false,
         waitingCost: p.waitingCost, waitingNote: p.waitingNote, otherCosts: p.otherCosts,
-        requiresDeliveryReceipt: isPakshomaInvoice(p.invoice), deliveryProofPhotoUrl: p.deliveryProofPhotoUrl,
+        deliveryPolicy:await proof.policy(prisma,p.invoice), codeConfirmed:p.deliveryCodeStatus==="CONFIRMED", deliveryProofPhotoUrl: p.deliveryProofPhotoUrl,
         carrierFreightCost: p.carrierFreightCost, carrierOtherCosts: p.carrierOtherCosts,
         declaredCarrierFreightCost: p.declaredCarrierFreightCost, carrierCityCost: p.carrierCityCost,
         freightCost: p.freightCost, unloadCarryToTrip: p.unloadCarryToTrip, unloadOutOfCityExtra: p.unloadOutOfCityExtra,
@@ -157,7 +156,7 @@ const dateOrNull = (iso, fallback) => (ISO.test(iso || "") ? new Date(`${iso}T12
 
 // تیک مراحل. زنجیره‌ای است: تحویل ⇒ رسیده ⇒ ارسال؛ برداشتن یک تیک، تیک‌های بعدی را هم برمی‌دارد.
 async function applyFlags(id, b, user) {
-  const existing = await prisma.parcel.findUnique({ where: { id }, include: { invoice: { select: { partnerCompanyId: true, senderName: true, companyName: true, partnerCompany: { select: { name: true } } } } } });
+  const existing = await prisma.parcel.findUnique({ where: { id }, include: { invoice: { select: { approvalStatus:true, invoiceNumber:true, partnerCompanyId: true, senderName: true, companyName: true, partnerCompany: { select: { name: true } } } } } });
   if (!existing) return { status: 404, body: { error: "گیرنده پیدا نشد." } };
   const fromFoxpro = existing.foxproRowId != null;
   // قفل فاکس‌پرو فقط برای تغییر «ارسال» و «تحویل از گیرنده» است؛ رسیدن به مقصد و تحویل به گیرنده (و تاریخشان) از CRM آزاد است.
@@ -179,6 +178,7 @@ async function applyFlags(id, b, user) {
     return { status: 200, body: { row: rowOf(parcel) } };
   }
 
+  if (b.isTahvil!==undefined && typeof b.isTahvil!=="boolean")return {status:400,body:{error:"وضعیت تحویل معتبر نیست."}};
   let isSend = b.isSend !== undefined ? Boolean(b.isSend) : existing.isSend;
   let arrived = b.arrivedAtDestination !== undefined ? Boolean(b.arrivedAtDestination) : existing.arrivedAtDestination;
   let delivered = b.isTahvil !== undefined ? Boolean(b.isTahvil) : existing.isTahvil;
@@ -194,27 +194,37 @@ async function applyFlags(id, b, user) {
   data.arrivedDate = arrived ? dateOrNull(b.arrivedDate, existing.arrivedDate || now) : null;
   data.actualDeliveryDate = delivered ? dateOrNull(b.actualDeliveryDate, existing.actualDeliveryDate || now) : null;
 
-  if (b.isTahvil === true && isPakshomaInvoice(existing.invoice) && (!existing.isTahvil || b.deliveryProofPhotoUrl !== undefined)) {
-    if (!existing.isTahvil && !ISO.test(b.actualDeliveryDate || "")) {
-      return { status: 400, body: { error: "تاریخ تحویل بار پاکشوما را وارد کنید." } };
-    }
-    const receipt = b.deliveryProofPhotoUrl || existing.deliveryProofPhotoUrl;
-    const filename = typeof receipt === "string" && /^\/uploads\/([\w-]+\.(?:jpe?g|png|gif|webp|pdf))$/i.exec(receipt)?.[1];
-    const file = filename ? await fs.stat(path.join(uploadDir, filename)).catch(() => null) : null;
-    if (!file?.isFile()) return { status: 400, body: { error: "برای تحویل بار پاکشوما ابتدا رسید تحویل را بارگذاری کنید." } };
-    data.deliveryProofPhotoUrl = receipt;
+  let proofLabel="";
+  if (delivered && !existing.isTahvil) {
+    if (existing.invoice.approvalStatus!=="APPROVED")return {status:409,body:{error:"فاکتور تأیید نشده است."}};
+    if (b.actualDeliveryDate!=null && (!ISO.test(b.actualDeliveryDate)||!Number.isFinite(Date.parse(b.actualDeliveryDate))||new Date(b.actualDeliveryDate).toISOString().slice(0,10)!==b.actualDeliveryDate))
+      return {status:400,body:{error:"تاریخ تحویل معتبر نیست."}};
+    Object.assign(data,await proof.validateProof(prisma,existing,b,user,uploadDir));
+    proofLabel=data.deliveryProofPhotoUrl?"رسید تحویل":b.proofMethod==="CODE"?"کد تحویل":"تأیید کارمند";
   }
 
   const stage = computeAutoStage({ ...existing, ...data });
   data.stage = stage;
   data.stageManual = fromFoxpro; // مرسوله‌ی فاکس‌پرو با باز کردن قفل: همگام‌سازی بعدی مرحله را برنگرداند
-  if (stage !== existing.stage) data.history = { create: { stage, note: `تیک مراحل در CRM/ERM توسط ${user?.name || "کاربر"}` } };
+  if (stage !== existing.stage) data.history = { create: { stage, note: `${proofLabel||"تیک مراحل"} در CRM/ERM توسط ${user?.name || "کاربر"}` } };
 
-  const parcel = await prisma.parcel.update({ where: { id }, data, include: { invoice: { select: { partnerCompanyId: true, invoiceNumber: true, senderName: true, senderPhone: true } } } });
+  const parcel = await prisma.parcel.update({ where: { id, isTahvil:existing.isTahvil, ...(proofLabel?{receiverPhone:existing.receiverPhone}:{}) }, data, include: { invoice: { select: { partnerCompanyId: true, invoiceNumber: true, senderName: true, senderPhone: true } } } });
   if (stage !== existing.stage && b.sendSms !== false) {
     notifyStageChange(prisma, parcel, stage, { manual: true }).catch((err) => console.error("📱 پیامک مرحله (CRM):", err.message));
   }
   return { status: 200, body: { row: rowOf({ ...parcel, invoice: { ...parcel.invoice, registeredAt: undefined } }) } };
+}
+
+async function sendDeliveryOtp(req,res){
+  try{
+    const p=await prisma.parcel.findUnique({where:{id:Number(req.params.id)},include:{invoice:{include:{partnerCompany:{select:{name:true}}}}}});
+    if(!p||p.isTahvil||p.invoice.approvalStatus!=="APPROVED")return res.status(409).json({error:"ارسال کد برای این مرسوله امکان‌پذیر نیست."});
+    const policy=await proof.policy(prisma,p.invoice);
+    if(policy.pakshoma||!policy.allowed.includes("CODE"))return res.status(400).json({error:"روش پیامکی برای این شرکت فعال نیست."});
+    if(process.env.SMS_ENABLED!=="true")return res.status(503).json({error:"ارسال پیامک غیرفعال است."});
+    await proof.issue(prisma,p,require("../services/sms.service").sendSms);
+    res.json({sent:true});
+  }catch(e){fail(res,e)}
 }
 
 async function setFlags(req, res) {
@@ -385,4 +395,4 @@ async function resendSms(req, res) {
   } catch (err) { fail(res, err); }
 }
 
-module.exports = { ambassadors, list, detail, setFlags, setInfo, setArrivalExpense, saveArrivalNotes, resendSms, applyFlags, buildWhere, rowOf };
+module.exports = { sendDeliveryOtp, ambassadors, list, detail, setFlags, setInfo, setArrivalExpense, saveArrivalNotes, resendSms, applyFlags, buildWhere, rowOf };

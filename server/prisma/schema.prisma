@@ -728,6 +728,7 @@ model BaseCustomer {
   clearancePercent Float?
   taxPercent Float?
   perReceiverCost Float?
+  deliveryProofMethods String? @db.VarChar(40)
   routingRules String? @db.Text
   arrivalShowOutOfCity Boolean @default(true)
   arrivalShowWaiting   Boolean @default(true)
@@ -1107,4 +1108,12 @@ model FreightIncrease {
   createdAt DateTime @default(now())
 
   @@unique([sender, fromDate])
+}
+
+model DeliveryOtp {
+  parcelId Int @id
+  phone String @db.VarChar(16)
+  hash String @db.VarChar(64)
+  sentAt DateTime
+  attempts Int @default(0)
 }

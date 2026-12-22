@@ -85,7 +85,8 @@ const TABLES = {
     fields: [
       ...[["clearancePercent","مفاصاحساب (%)"],["taxPercent","مالیات بر کرایه (%)"]].map(([key,label])=>f(key,label,"float",{min:0,max:100,group:"کرایه و کسورات فاکتورهای جدید"})),
       f("perReceiverCost","هزینه هر گیرنده (ریال)","float",{min:0,money:true,group:"کرایه و کسورات فاکتورهای جدید"}),
-      f("routingRules","مسیرهای اختصاصی شرکت","longtext",{group:"مسیریابی"}),
+      f("deliveryProofMethods","روش‌های مجاز تأیید تحویل","text",{group:"ثبت تحویل گیرنده"}),
+      f("routingRules","تخلیه بارهای مجاز شرکت","longtext",{group:"مسیریابی"}),
       f("arrivalShowOutOfCity", "نمایش خارج شهر در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),
       f("arrivalShowWaiting", "نمایش معطلی در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),
       f("arrivalShowPickupTrip", "نمایش رفت و برگشت نیسان در وضعیت مقصد", "bool", { group: "وضعیت رسیدن به مقصد" }),

@@ -1,3 +1,4 @@
+import DeliveryProof from "../components/DeliveryProof";
 import { returnLabel } from "../components/ReturnType";
 import ShipmentFilters from "../components/ShipmentFilters";
 import RecipientReminder from "../components/RecipientReminder";
@@ -286,16 +287,19 @@ export default function ArrivalStatus() {
   const toggleAll = () => setSel((s) => { const n = new Set(s); if (allOnPage) rows.forEach((r) => n.delete(r.id)); else rows.forEach((r) => n.add(r.id)); return n; });
   const toggleOne = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
-  async function tickOne(r, arrived, date) {
+  function tickOne(r, arrived, date) {
+    return tickFlags(r,{arrivedAtDestination:arrived,arrivedDate:arrived?(date||markDate):undefined});
+  }
+  async function tickFlags(r, patch) {
     setErr(""); setNotice(null);
     try {
-      const { data: updated } = await api.put(`/crm/parcels/${r.id}/flags`, { arrivedAtDestination: arrived, arrivedDate: arrived ? (date || markDate) : undefined, sendSms, allowFoxpro: unlock && isAdmin });
+      const { data: updated } = await api.put(`/crm/parcels/${r.id}/flags`, { ...patch, sendSms, allowFoxpro: unlock && isAdmin });
       if (openId === r.id) focusedRow.current = { ...r, ...updated.row };
       await load({ silent: true });
       if (openId === r.id) {
         await loadDetail(r.id);
       }
-    } catch (e) { setErr(e.response?.data?.error || "ثبت تیک انجام نشد."); }
+    } catch (e) { if(patch.isTahvil!==undefined)throw e; setErr(e.response?.data?.error || "ثبت تیک انجام نشد."); }
   }
 
   async function bulk(arrived) {
@@ -467,6 +471,9 @@ export default function ArrivalStatus() {
                                     <label className="inline-flex cursor-pointer items-center gap-1 font-bold text-navy"><input type="checkbox" className="h-3.5 w-3.5" checked={stepsOf(r).arrived} onChange={(e) => tickOne(r, e.target.checked)} /> {stepsOf(r).arrived ? "رسیده" : "رسیده؟"}</label>
                                     {stepsOf(r).arrived && <JalaliDateInput value={r.arrivedDate ? String(r.arrivedDate).slice(0, 10) : ""} onChange={(v) => v && tickOne(r, true, v)} />}
                                   </span>
+                                </Cell>
+                                <Cell label={r.isReturnLoad?"تحویل داده شد":"تحویل به گیرنده"}>
+                                  <DeliveryProof key={r.id} row={r} detail={d} onTick={patch=>tickFlags(r,patch)}/>
                                 </Cell>
                                 <Cell label="یادآوری"><RecipientReminder key={r.id} parcelId={r.id} /></Cell>
                                 <Cell label="توضیحات رسید">{d.receiptNote}</Cell>

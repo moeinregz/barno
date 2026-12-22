@@ -1,3 +1,4 @@
+import {DeliveryOptions} from "../components/DeliveryProof";
 import FreightIncreases from "../components/FreightIncreases";
 import CustomerRoutes from "../components/CustomerRoutes";
 import { useEffect, useMemo, useState } from "react";
@@ -48,6 +49,7 @@ const isNum = (f) => f.type === "int" || f.type === "float";
 const empty = (v) => v === null || v === undefined || v === "";
 
 function Cell({ field, row, people = [] }) {
+  if(field.key==="deliveryProofMethods")return <DeliveryOptions value={row[field.key]}/>;
   if (field.personRef && row.cityOperators?.length) {
     return <span className="whitespace-nowrap">{row.cityOperators.length} شهر دارای متصدی</span>;
   }
@@ -210,7 +212,7 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                           </select>
                         ) : f.type === "date" ? (
                           <JalaliDateInput value={form[f.key]} onChange={(v) => set(f.key, v)} />
-                        ) : f.key==="routingRules"?<CustomerRoutes value={form[f.key]} onChange={v=>set(f.key,v)}/>:f.type === "longtext" ? (
+                        ) : f.key==="deliveryProofMethods"?<DeliveryOptions value={form[f.key]} onChange={v=>set(f.key,v)}/>: f.key==="routingRules"?<CustomerRoutes value={form[f.key]} onChange={v=>set(f.key,v)}/>:f.type === "longtext" ? (
                           <textarea className="input" rows={3} value={form[f.key]} onChange={(e) => set(f.key, e.target.value)} />
                         ) : f.money ? (
                           <MoneyInput className="input" value={form[f.key]} onChange={(e) => set(f.key, e.target.value)} />

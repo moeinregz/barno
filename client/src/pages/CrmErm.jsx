@@ -11,9 +11,9 @@ import Layout from "../components/Layout";
 import JalaliDateInput from "../components/JalaliDateInput";
 import { stepsOf } from "../utils/steps";
 import { Grid, Column, Cell } from "../components/DetailGrid";
-import FileUploadField from "../components/FileUploadField";
-import { todayIso } from "../utils/jalali";
-import { fileUrl } from "../constants";
+import DeliveryProof from "../components/DeliveryProof";
+
+
 import MoneyInput from "../components/MoneyInput";
 import { useSort, SortTh } from "../components/SortHeader";
 import ParcelCallsModal from "../components/ParcelCallsModal";
@@ -101,7 +101,7 @@ function RecipientTracking({ focusId }) {
       await api.put(`/crm/parcels/${row.id}/flags`, { ...patch, sendSms, allowFoxpro: unlock && isAdmin });
       await load({ silent: true });
       if (openId === row.id) await loadDetail(row.id);
-    } catch (e) { setErr(e.response?.data?.error || "ثبت تیک انجام نشد."); }
+    } catch (e) { if(patch.isTahvil!==undefined)throw e; setErr(e.response?.data?.error || "ثبت تیک انجام نشد."); }
   }
 
   async function resend(row) {
@@ -282,8 +282,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
-  const [deliveryDate, setDeliveryDate] = useState(todayIso);
-  const [receipt, setReceipt] = useState(null);
+
   useEffect(() => { if (d) setDraft(draftOf(d)); }, [d]);
   if (!d || !draft) return <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div>;
 
@@ -332,18 +331,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
             <StepEdit label="" on={stepsOf(row).arrived} date={row.arrivedDate} onChange={(on, dt) => onTick({ arrivedAtDestination: on, ...(dt ? { arrivedDate: dt } : {}) })} />
           </Cell>
           <Cell label={row.isReturnLoad ? "تحویل داده شد" : "تحویل به گیرنده"} tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
-            {d.requiresDeliveryReceipt && !stepsOf(row).delivered ? (
-              <div className="recipient-inline">
-                <FileUploadField compact label="رسید تحویل پاکشوما" value={receipt} onChange={setReceipt} />
-                <JalaliDateInput value={deliveryDate} onChange={setDeliveryDate} />
-                <button type="button" className="btn-primary h-7 px-2 text-xs" disabled={!receipt || !deliveryDate || saving} onClick={async () => {
-                  setSaving(true);
-                  try { await onTick({ isTahvil: true, actualDeliveryDate: deliveryDate, deliveryProofPhotoUrl: receipt }); }
-                  finally { setSaving(false); }
-                }}>ثبت تحویل</button>
-              </div>
-            ) : <StepEdit label="" on={stepsOf(row).delivered} date={row.actualDeliveryDate} onChange={(on, dt) => onTick({ isTahvil: on, ...(dt ? { actualDeliveryDate: dt } : {}) })} />}
-            {stepsOf(row).delivered && d.deliveryProofPhotoUrl && <a className="block text-teal underline" href={fileUrl(d.deliveryProofPhotoUrl)} target="_blank" rel="noreferrer">مشاهده رسید تحویل</a>}
+            <DeliveryProof key={row.id} row={row} detail={d} onTick={onTick}/>
           </Cell>
           <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
         </Column>

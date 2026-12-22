@@ -10,6 +10,7 @@ router.get("/parcels/:id", c.detail);
 router.get("/parcels/:id/reminder", reminders.get);
 router.put("/parcels/:id/reminder", reminders.save);
 router.delete("/parcels/:id/reminder", reminders.remove);
+router.post("/parcels/:id/delivery-otp",c.sendDeliveryOtp);
 router.put("/parcels/:id/flags", c.setFlags);
 router.put("/parcels/:id/info", c.setInfo);
 router.put("/parcels/:id/arrival-notes", c.saveArrivalNotes);

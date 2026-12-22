@@ -62,9 +62,11 @@ function coerce(t, body) {
     if (data.cityName === null || (!("id" in body) && !("cityName" in data))) data.cityName = "";
   }
   if(data.fromDate&&data.toDate&&data.fromDate>data.toDate)throw Object.assign(new Error("پایان بازه قبل از شروع است."),{status:400});
+  if(data.deliveryProofMethods) data.deliveryProofMethods=require("../services/deliveryProof").parseModes(data.deliveryProofMethods).join(",");
   if(data.routingRules){
     try{
-      const rules=JSON.parse(data.routingRules);
+      const {routes:rules,excluded}=require("../services/tariffs").parseRouting(data.routingRules);
+      if(rules.some(r=>excluded.has(r.id)))throw Error();
       if(!Array.isArray(rules)||rules.some(r=>!r.city.trim()||!Number.isInteger(r.id)||r.id<=0||!["","AT_ADDRESS","AT_TERMINAL"].includes(r.method))||new Set(rules.map(r=>require("../services/tariffs").norm(r.city)+":"+r.method)).size!==rules.length)throw Error();
     }catch{throw Object.assign(new Error("شهر، نوع تحویل و انبار هر مسیر را بدون تکرار مشخص کنید."),{status:400});}
   }

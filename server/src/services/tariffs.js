@@ -17,11 +17,26 @@ function quote(p,rates,field,rise=0,date=today()){
   }
   return Number.isSafeInteger(total)?total:null;
 }
-async function companyRoute(db,raw,method,name){
+function parseRouting(text) {
+  const value=JSON.parse(text||"[]");
+  const {routes,excluded}=Array.isArray(value) ? {routes:value,excluded:[]} : value;
+  if(!Array.isArray(routes)||!Array.isArray(excluded)||excluded.some(id=>!Number.isSafeInteger(id)||id<=0))
+    throw Error("Invalid customer routing settings");
+  return {routes,excluded:new Set(excluded)};
+}
+
+async function routingFor(db,name) {
+  if(!name)return parseRouting();
+  const customers=await db.baseCustomer.findMany({where:{name},select:{routingRules:true}});
+  const settings=customers.map(c=>parseRouting(c.routingRules));
+  return {
+    routes:settings.length===1?settings[0].routes:[],
+    excluded:new Set(settings.flatMap(s=>[...s.excluded]))
+  };
+}
+async function companyRoute(db,raw,method,name,settings){
   if (!raw || !name) return null;
-  const rows=await db.baseCustomer.findMany({where:{name},select:{routingRules:true},take:2});
-  if(rows.length!==1 || !rows[0].routingRules)return null;
-  const rules=JSON.parse(rows[0].routingRules);
+  const {routes:rules,excluded}=settings||await routingFor(db,name);
   const [town,province]=raw.split(/\s*[-–]\s*/).map(norm);
   const rank=r=>{
     const [city,region]=r.city.split(/\s*[-–]\s*/).map(norm);
@@ -30,16 +45,17 @@ async function companyRoute(db,raw,method,name){
   };
   const top=Math.max(-1,...rules.map(rank));
   const matches=rules.filter(r=>rank(r)===top);
-  if(top<0 || new Set(matches.map(r=>r.id)).size!==1)return null;
+  if(top<0 || excluded.has(matches[0].id) || new Set(matches.map(r=>r.id)).size!==1)return null;
   return db.unloadingWarehouse.findUnique({where:{id:matches[0].id}});
 }
-async function exactRoute(db,raw,method,name,address=""){
+async function exactRoute(db,raw,method,name,address="",settings){
   if(!raw)return null;
-  const override=await companyRoute(db,raw,method,name);
+  const policy=settings||await routingFor(db,name);
+  const override=await companyRoute(db,raw,method,name,policy);
   if(override)return override;
   const [town,province]=raw.split(/\s*[-–]\s*/);
   const list=await db.unloadingWarehouse.findMany({select:{id:true,province:true,city:true}});
-  const same=list.filter(w=>norm(w.city)===norm(town)&&(!province||norm(w.province)===norm(province)));
+  const same=list.filter(w=>!policy.excluded.has(w.id)&&norm(w.city)===norm(town)&&(!province||norm(w.province)===norm(province)));
   const candidates=same.length>1?same.filter(w=>norm(address).startsWith(norm(w.province))):same;
   return candidates.length===1?db.unloadingWarehouse.findUnique({where:{id:candidates[0].id}}):null;
 }
@@ -77,4 +93,4 @@ async function apply(db,p,config,userId){
   const cost=await carrier(db,p);
   if(cost!=null)p.carrierFreightCost=cost;
 }
-module.exports={companyRoute,price,exactRoute,apply,setup,carrier,quote,city,norm};
+module.exports={parseRouting,routingFor,companyRoute,price,exactRoute,apply,setup,carrier,quote,city,norm};

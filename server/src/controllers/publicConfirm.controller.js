@@ -5,7 +5,7 @@ const prisma = require("../config/prisma");
 const { verifySignature } = require("../utils/confirmLink");
 const { stageLabel, finalStage } = require("../utils/stages");
 const { parseItems } = require("../utils/parcelItems");
-const { isPakshomaInvoice } = require("../utils/pakshomaInvoice");
+const proof = require("../services/deliveryProof");
 const { notifySenderDelivered } = require("../services/sms.service");
 
 const NOT_FOUND = { error: "این لینک معتبر نیست. اگر پیامک را تازه دریافت کرده‌اید، لینک را کامل باز کنید." };
@@ -64,8 +64,9 @@ async function postConfirm(req, res) {
   const isReturn = Boolean(parcel.isReturnLoad);
   const last = finalStage(isReturn);
   if (parcel.stage >= last) return res.json({ parcel: summarize(parcel), already: true });
-  if (isPakshomaInvoice(parcel.invoice) && !parcel.deliveryProofPhotoUrl) {
-    return res.status(409).json({ error: "ثبت تحویل بار پاکشوما پس از بارگذاری رسید توسط باربری انجام می‌شود." });
+  const policy = await proof.policy(prisma,parcel.invoice);
+  if (policy.configured || policy.pakshoma) {
+    return res.status(409).json({ error: "ثبت تحویل این شرکت باید توسط کارمند طبق روش تعیین‌شده انجام شود." });
   }
   if (parcel.stage < last - 1) {
     return res.status(409).json({ error: "هنوز بار شما به مقصد نرسیده است. بعد از رسیدن بار، پیامک تایید برایتان می‌آید." });

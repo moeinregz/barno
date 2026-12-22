@@ -314,6 +314,10 @@ async function createInvoiceInternal({ body, partnerCompanyId, approvalStatus, c
   const existing = await prisma.invoice.findUnique({ where: { invoiceNumber: finalInvoiceNumber } });
   if (existing) throw httpError(409, "این شماره فاکتور قبلاً استفاده شده است.");
 
+  if (parcels.some(p=>p.foxproRowId==null && (p.isTahvil || p.actualDeliveryDate))) {
+    const policy=await require("../services/deliveryProof").policy(prisma,{partnerCompany:partner,partnerCompanyId:partner?.id,companyName:resolvedCompanyName,senderName:finalSenderName});
+    if(!policy.allowed.includes("MANUAL"))throw httpError(409,"تحویل این شرکت را در CRM یا وضعیت رسیدن به مقصد ثبت کنید.");
+  }
   const terms=await tariffs.setup(prisma,partner?.name||resolvedCompanyName);
   const parcelsData = [];
   const takenCodes = new Set(); // کدهای رهگیری انتخاب‌شده در همین فاکتور (قبل از ذخیره)
