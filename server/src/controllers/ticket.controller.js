@@ -1,3 +1,4 @@
+const { isSqlServer } = require("../utils/sqlDialect");
 const prisma = require("../config/prisma");
 const { generateTicketCode } = require("../utils/ticketCode");
 const { priorityLabel, statusLabel, isValidStatus, isValidPriority } = require("../utils/ticketMeta");
@@ -76,7 +77,12 @@ async function listTickets(req, res) {
     where.AND.push({ priority: "HIGH", status: { in: urgentStatuses } });
   }
   if (fromSender) {
-    const ids = await prisma.$queryRaw`
+    const ids = isSqlServer() ? await prisma.$queryRaw`
+      SELECT m.ticketId FROM [barno].[TicketMessage] m
+      JOIN (SELECT MIN(id) AS firstId FROM [barno].[TicketMessage] GROUP BY ticketId) firstMessages
+        ON m.id = firstMessages.firstId
+      WHERE m.senderType = 'COMPANY'
+    ` : await prisma.$queryRaw`
       SELECT m.ticketId FROM TicketMessage m
       JOIN (SELECT MIN(id) AS firstId FROM TicketMessage GROUP BY ticketId) firstMessages
         ON m.id = firstMessages.firstId

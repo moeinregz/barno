@@ -43,7 +43,7 @@ export function receiptStatusLabel(value) {
 // Base URL for files under /uploads (photos, receipts, delivery proof).
 export function fileUrl(path) {
   if (!path) return null;
-  const apiBase = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
+  const apiBase = (import.meta.env.VITE_LOCAL_NETWORK === "true" ? window.location.origin + "/api" : import.meta.env.VITE_API_URL || "http://localhost:4000/api");
   const origin = apiBase.replace(/\/api\/?$/, "");
   return `${origin}${path}`;
 }

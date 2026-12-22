@@ -1,3 +1,4 @@
+const { saveJson, readJson } = require("../utils/sqlDialect");
 const prisma = require("../config/prisma");
 const { emitTopics } = require("../realtime");
 const { normalizeRef } = require("../utils/refs");
@@ -172,8 +173,8 @@ async function fetchBatch(loads, renewLease) {
 
 function publicSchedule(row) {
   return {
-    enabled: row?.enabled || false, loads: (row?.loads || []).map(({ pelak, dateKhoroj }) => ({ pelak, dateKhoroj })), lastRunAt: row?.lastRunAt || null,
-    nextRunAt: row?.nextRunAt || null, lastResult: row?.lastResult || null,
+    enabled: row?.enabled || false, loads: (readJson(row?.loads) || []).map(({ pelak, dateKhoroj }) => ({ pelak, dateKhoroj })), lastRunAt: row?.lastRunAt || null,
+    nextRunAt: row?.nextRunAt || null, lastResult: readJson(row?.lastResult) || null,
   };
 }
 
@@ -184,7 +185,7 @@ async function getSchedule() {
 async function saveSchedule(input) {
   const enabled = input.enabled === true;
   const loads = validateLoads(input.loads, !enabled);
-  const update = { enabled, loads, nextRunAt: new Date(), lastResult: null };
+  const update = { enabled, loads: saveJson(loads), nextRunAt: new Date(), lastResult: null };
   return publicSchedule(await prisma.pakshomaLoadSchedule.upsert({ where: { id: 1 }, update, create: { id: 1, ...update } }));
 }
 
@@ -211,7 +212,7 @@ async function runDueSchedule() {
   }
   let lastResult;
   try {
-    const loads = validateLoads(row.loads).filter((load) =>
+    const loads = validateLoads(readJson(row.loads)).filter((load) =>
       new Date(`${load.dateKhoroj}T00:00:00+03:30`) <= now
     );
     const { results, sync } = await fetchBatch(loads, renewLease);
@@ -222,7 +223,7 @@ async function runDueSchedule() {
   }
   await prisma.pakshomaLoadSchedule.updateMany({
     where: { id: 1, lastRunAt: now, runningUntil: expiresAt, nextRunAt: until, enabled: true },
-    data: { runningUntil: null, lastResult },
+    data: { runningUntil: null, lastResult: saveJson(lastResult) },
   });
   await prisma.pakshomaLoadSchedule.updateMany({ where: { id: 1, lastRunAt: now, runningUntil: expiresAt }, data: { runningUntil: null } });
 }

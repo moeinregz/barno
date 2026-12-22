@@ -5,7 +5,7 @@ import { PackageCheck, CheckCircle2, Clock, AlertTriangle, Loader2 } from "lucid
 
 // صفحه‌ی عمومی «تایید دریافت بار» برای گیرنده - بدون ورود. لینک امضادار از پیامک «رسید به مقصد» می‌آید: /c/<کد رهگیری>/<امضا>
 // عمداً از axios مشترک سایت استفاده نمی‌کند (آن نمونه توکن می‌فرستد و با ۴۰۱ به /login می‌برد).
-const http = axios.create({ baseURL: import.meta.env.VITE_API_URL || "http://localhost:4000/api" });
+const http = axios.create({ baseURL: (import.meta.env.VITE_LOCAL_NETWORK === "true" ? window.location.origin + "/api" : import.meta.env.VITE_API_URL || "http://localhost:4000/api") });
 
 const faDate = (d) => {
   try { return new Date(d).toLocaleDateString("fa-IR", { year: "numeric", month: "long", day: "numeric" }); } catch { return ""; }

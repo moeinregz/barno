@@ -18,7 +18,7 @@ const changeListeners = new Set();
 const eventListeners = new Map(); // eventName -> Set<fn>
 
 function serverOrigin() {
-  const apiBase = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
+  const apiBase = (import.meta.env.VITE_LOCAL_NETWORK === "true" ? window.location.origin + "/api" : import.meta.env.VITE_API_URL || "http://localhost:4000/api");
   return apiBase.replace(/\/api\/?$/, "");
 }
 

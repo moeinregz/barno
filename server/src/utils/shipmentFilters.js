@@ -1,3 +1,4 @@
+const { isSqlServer } = require("../utils/sqlDialect");
 const { normalizeRef } = require("./refs");
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const trim = (v) => String(v ?? "").trim();
@@ -41,7 +42,12 @@ async function receiptRangeFilter(db, q) {
   const to = trim(q.receiptTo) ? Number(normalizeRef(q.receiptTo)) : null;
   if (from === null && to === null) return [];
   if ((from !== null && !Number.isSafeInteger(from)) || (to !== null && !Number.isSafeInteger(to))) return [{ id: 0 }];
-  const rows = await db.$queryRaw`
+  const rows = isSqlServer() ? await db.$queryRaw`
+    SELECT id FROM [barno].[Parcel]
+    WHERE LEN(LTRIM(RTRIM(receiptNumber))) BETWEEN 1 AND 16
+      AND LTRIM(RTRIM(receiptNumber)) COLLATE Latin1_General_BIN2 NOT LIKE '%[^0-9]%'
+      AND TRY_CONVERT(DECIMAL(16,0),receiptNumber) BETWEEN ${from ?? 0} AND ${to ?? Number.MAX_SAFE_INTEGER}
+  ` : await db.$queryRaw`
     SELECT id FROM Parcel
     WHERE CASE WHEN TRIM(receiptNumber) REGEXP '^[0-9]{1,16}$'
       THEN CAST(TRIM(receiptNumber) AS DECIMAL(16, 0)) END

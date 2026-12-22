@@ -7,7 +7,7 @@ import { Truck, Search, CheckCircle2, XCircle, Clock, AlertTriangle, Lock, Shiel
 // آدرس: /driver  (اگر DRIVER_PAGE_PIN روی سرور تنظیم شده باشد، یک‌بار رمز می‌پرسد.)
 //
 // عمداً از نمونه‌ی axios مشترک سایت استفاده نمی‌کند: آن نمونه توکن ورود را می‌فرستد و با خطای ۴۰۱ کاربر را به /login می‌برد.
-const http = axios.create({ baseURL: import.meta.env.VITE_API_URL || "http://localhost:4000/api" });
+const http = axios.create({ baseURL: (import.meta.env.VITE_LOCAL_NETWORK === "true" ? window.location.origin + "/api" : import.meta.env.VITE_API_URL || "http://localhost:4000/api") });
 
 const STATE_TEXT = {
   NONE: { text: "کدی ثبت نشده", cls: "bg-accent-soft text-navy" },

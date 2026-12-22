@@ -1,4 +1,5 @@
 const { goodsCategories } = require("../services/goodsCategories");
+const { lockParcel } = require("../utils/sqlDialect");
 const { registerDriver, syncDirectFreight } = require("../services/directFreight");
 const { usesPayerLabels } = require("../utils/freightLabels");
 const { buildLabel } = require("../utils/label");
@@ -152,7 +153,7 @@ router.post("/warehouse-exits", warehouse, run(async (req, res) => {
   const warehouseExitBatch = randomUUID();
   await prisma.$transaction(async (db) => {
     for (const id of parcelIds) {
-      await db.$queryRaw`SELECT id FROM Parcel WHERE id = ${id} FOR UPDATE`;
+      await lockParcel(db, id);
       const parcel = await db.parcel.findUnique({ where: { id }, include: { invoice: { select: { approvalStatus: true, pendingFoxproEntry: true } } } });
       if (!parcel || parcel.warehouseExitAt || parcel.isSend || parcel.dispatchDate || parcel.arrivedAtDestination || parcel.isTahvil ||
         (!parcel.isReturnLoad && parcel.stage !== 1) || (parcel.isReturnLoad && parcel.stage > 2) || parcel.invoice.approvalStatus !== "APPROVED" || parcel.invoice.pendingFoxproEntry) {

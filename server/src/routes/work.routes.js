@@ -1,3 +1,4 @@
+const { isSqlServer } = require("../utils/sqlDialect");
 const router=require("express").Router();
 const db=require("../config/prisma");
 const {verifyToken,requireRole}=require("../middleware/auth");
@@ -19,7 +20,7 @@ router.get("/companies",requireRole("ADMIN","EMPLOYEE"),run(()=>db.partnerCompan
 router.get("/contracts",requireRole("ADMIN","EMPLOYEE"),run(async req=>{
   const rows=await db.pickupContract.findMany({orderBy:{id:"desc"}});
   const stats=await db.invoice.groupBy({by:["pickupContractId"],where:{...approved,pickupContractId:{not:null}},_count:{_all:true}});
-  const receivers=await db.$queryRaw`SELECT i.pickupContractId AS id, COUNT(*) AS qty FROM Parcel p JOIN Invoice i ON p.invoiceId=i.id WHERE i.pickupContractId IS NOT NULL AND i.approvalStatus='APPROVED' AND i.pendingFoxproEntry=0 GROUP BY i.pickupContractId`;
+  const receivers=isSqlServer() ? await db.$queryRaw`SELECT i.pickupContractId AS id, COUNT(*) AS qty FROM [barno].[Parcel] p JOIN [barno].[Invoice] i ON p.invoiceId=i.id WHERE i.pickupContractId IS NOT NULL AND i.approvalStatus='APPROVED' AND i.pendingFoxproEntry=0 GROUP BY i.pickupContractId` : await db.$queryRaw`SELECT i.pickupContractId AS id, COUNT(*) AS qty FROM Parcel p JOIN Invoice i ON p.invoiceId=i.id WHERE i.pickupContractId IS NOT NULL AND i.approvalStatus='APPROVED' AND i.pendingFoxproEntry=0 GROUP BY i.pickupContractId`;
   return rows.map(({rates,unit,...row})=>({...row,invoiceCount:stats.find(s=>s.pickupContractId===row.id)?._count._all||0,receivers:Number(receivers.find(s=>s.id===row.id)?.qty||0),categories:JSON.parse(rates).map(r=>r.name),...(req.user.role==="ADMIN"?{unit,rates:JSON.parse(rates)}:{})}));
 }));
 router.post("/contracts",admin,run(async req=>{
