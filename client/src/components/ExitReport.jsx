@@ -1,3 +1,4 @@
+import { GoodsName } from "../components/GoodsDisplay";
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import api from "../api/axios";
@@ -37,7 +38,7 @@ function PrintPages({ receipt, meta, rows, parcels, mode, close }) {
         const group = receipt.items.filter(r => cityOf(r) === city);
         const lines = group.flatMap(p => {
           const row = rows.find(r => r.id === p.id);
-          return row.items.map((item,i) => ({p,item,fare:row.fares[i]}));
+          return row.items.map((item,i) => ({p,item,category:row.goodsCategories?.[i],fare:row.fares[i]}));
         });
         const contacts = [...new Set(group.map(p => {
           const r = rows.find(v => v.id === p.id);
@@ -52,8 +53,8 @@ function PrintPages({ receipt, meta, rows, parcels, mode, close }) {
           <table className="w-full border-collapse text-right"><thead><tr>
             {["ردیف","رهگیری","فرستنده","گیرنده","کالا","تعداد","کرایه (ریال)"].map(t => <th key={t}>{t}</th>)}
           </tr></thead><tbody>
-            {lines.map(({p,item,fare},i) => <tr key={i}><td>{i+1}</td><td>{p.tracking}</td><td>{p.sender}</td>
-              <td>{p.receiver}</td><td>{item.title}</td><td>{item.quantity}</td><td>{money(fare)}</td></tr>)}
+            {lines.map(({p,item,fare,category},i) => <tr key={i}><td>{i+1}</td><td>{p.tracking}</td><td>{p.sender}</td>
+              <td>{p.receiver}</td><td><GoodsName item={item} category={category}/></td><td>{item.quantity}</td><td>{money(fare)}</td></tr>)}
             <tr className="font-bold"><td colSpan={6}>جمع شهر · {group.length} مرسوله · {lines.length} قلم</td>
               <td>{money(lines.reduce((s,l) => s+Number(l.fare),0))}</td></tr>
           </tbody></table>
@@ -152,7 +153,7 @@ export default function ExitReport({ receipt, onCorrection, admin, reload }) {
         return <tr key={p.id}><td><b>{p.receiver}</b><div>{p.tracking}</div></td><td>{p.sender}</td>
           <td>{p.city}<div className="text-xs">{p.carrier}</div></td>
           <td className="min-w-[260px]">{r.items.map((it,i) => <label key={i} className="my-1 flex items-center justify-between gap-2">
-            <span>{i+1}. {it.title} × {it.quantity} <small>{it.productCode} {it.trackingNo}</small></span>
+            <span>{i+1}. <GoodsName item={it} category={r.goodsCategories?.[i]}/> × {it.quantity} <small>{it.productCode} {it.trackingNo}</small></span>
             <MoneyInput className="input !w-32" aria-label={`کرایه ${p.tracking} قلم ${i+1}`} value={r.fares[i]}
               onChange={e => change(p.id,{fares:r.fares.map((f,j) => i===j ? e.target.value : f)})}/>
           </label>)}{r.items.length > 1 && <small>جمع · {money(sum(r))} ریال</small>}</td>

@@ -1,3 +1,4 @@
+const { goodsCategories } = require("../services/goodsCategories");
 const { shipmentFilters } = require("../utils/shipmentFilters");
 const pettyCash = require("../services/pettyCash.service");
 // صفحه‌ی CRM / ERM (کارمند و ادمین): لیست گیرنده‌ها با فیلتر، جزئیات هر گیرنده و تیک مراحل (ارسال / رسیده / تحویل).
@@ -124,6 +125,7 @@ async function detail(req, res) {
       .map((u) => `${u.unloadName}: ${u.shortDesc.trim()}`).join(" | ");
     res.json({
       parcel: {
+        goodsCategories:(await goodsCategories(prisma))(p),
         senderNote: (cust?.notes || "").trim(), unloadNote, receiptNote: p.notes,
         unloadAddress: [...new Set(unloadings.map((u) => trim(u.address)).filter(Boolean))].join(" | "),
         operatorContact: contacts.join(" | ") || p.tehranAgentPhone || "",

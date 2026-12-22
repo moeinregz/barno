@@ -27,10 +27,10 @@ export default function WarehouseBijakPrint() {
       <button type="button" className="btn-primary" disabled={busy || !ids.length || labels.length > 0} onClick={print}>چاپ بیجک ({ids.length})</button>
       {status && <span role="status">{status}</span>}
     </div>
-    {labels.flatMap(({ id, sender, companyName, receiver, shipping, goods, payerLabels }) => {
+    {labels.flatMap(({ id, sender, companyName, receiver, shipping, goods, payerLabels, goodsCategories }) => {
       const invoice = { senderName: sender.name, companyName, payerLabels };
       const parcel = {
-        id, ...shipping,
+        id, ...shipping, goodsCategories,
         receiverName: receiver.name, receiverPhone: receiver.phone,
         receiverCity: receiver.city, receiverAddress: receiver.address,
         content: goods.content, goodsQuantity: goods.quantity,

@@ -1,3 +1,4 @@
+const { goodsCategories } = require("../services/goodsCategories");
 const { returnFields } = require("../utils/returnType");
 const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
 const pettyCash = require("../services/pettyCash.service");
@@ -406,7 +407,8 @@ async function getParcelReceipt(req, res) {
     await prisma.parcel.update({ where: { id }, data: { receiptViewedByCompanyAt: new Date() } });
   }
 
-  res.json({ parcel: decorateParcel(parcel) });
+  const categories = await goodsCategories(prisma);
+  res.json({ parcel: {...decorateParcel(parcel),goodsCategories:categories(parcel)} });
 }
 
 async function listCarrierNames(req, res) {
@@ -567,8 +569,10 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
   ]);
 
   const { canPrintPending } = require("../services/exitReports");
+  const categories = await goodsCategories(prisma);
   res.json({
     items: parcels.map((p) => req.user.role === "WAREHOUSE" ? {
+      goodsCategories:categories(p),
       canPrintExit: canPrintPending(p),
       id: p.id, receiverName: p.receiverName, receiverCity: p.receiverCity, receiverAddress: p.receiverAddress,
       trackingCode: p.trackingCode, carrierName: p.carrierName, destinationHub: p.destinationHub,
@@ -576,7 +580,8 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
       createdAt: p.createdAt, content: p.content,
       items: (parseItems(p.items) || []).map(({title, quantity}) => ({ title, quantity })),
       invoice: { senderName: p.pickupSender || p.invoice.senderName, registeredAt: p.invoice.registeredAt },
-    } : exitFilter === "pending" ? {...decorateParcel(p), canPrintExit:canPrintPending(p)} : decorateParcel(p)),
+    } : {...decorateParcel(p), goodsCategories:categories(p),
+      ...(exitFilter === "pending" ? {canPrintExit:canPrintPending(p)} : {})}),
     total,
     page,
     pageSize,

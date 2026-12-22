@@ -1,3 +1,4 @@
+import { GoodsList } from "../components/GoodsDisplay";
 import { returnLabel } from "../components/ReturnType";
 import ShipmentFilters from "../components/ShipmentFilters";
 import RecipientReminder from "../components/RecipientReminder";
@@ -289,7 +290,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
   const orig = draftOf(d);
   const changed = Object.keys(draft).filter((k) => draft[k] !== orig[k]);
   const set = (k, v) => { setDraft((x) => ({ ...x, [k]: v })); setMsg(null); };
-  const items = (d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content;
+
 
   async function save(e) {
     e?.preventDefault();
@@ -341,7 +342,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
         </Column>
         <Column>
-          <Cell label="کالا">{items}</Cell>
+          <Cell label="کالا"><GoodsList parcel={d} quantity/></Cell>
           <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
           <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
           <Cell label="آدرس دقیق">{row.exactAddress}</Cell>

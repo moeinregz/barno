@@ -1,3 +1,4 @@
+import { GoodsName, PrintGoods } from "../components/GoodsDisplay";
 import { AlertTriangle, Truck } from "lucide-react";
 import { formatDate, formatMoney } from "../stages";
 import { paymentMethodLabel, deliveryMethodLabel } from "../constants";
@@ -43,7 +44,19 @@ export default function ReceiptCard({ parcel, invoice, noPrice = false }) {
       {/* ---------- هدر: تاریخ/رهگیری، عنوان‌های وسط، فرستنده/گیرنده، لوگو ---------- */}
       <div className="relative grid grid-cols-[1.15fr_1.3fr_1fr] gap-3 px-4 pt-3 pb-3 border-b-2 border-ink">
         {/* راست: فرستنده / گیرنده */}
-        <div className="pt-14 space-y-1">
+        <div className="min-w-0 space-y-1">
+          <div className="mb-2 flex items-center gap-2">
+            {/* لوگو - گوشه‌ی بالا-راست */}
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md border-2 border-ink bg-white">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/50">
+                <div className="flex flex-col items-center leading-none">
+                  <Truck size={15} className="text-navy" />
+                  <span className="text-[6.5px] font-extrabold text-navy mt-0.5">بار نو</span>
+                </div>
+              </div>
+            </div>
+            <PrintGoods parcel={parcel}/>
+          </div>
           <InfoLine label="فرستنده" value={parcel.pickupSender || inv.senderName} />
           <InfoLine label="گیرنده" value={parcel.receiverName} />
           <InfoLine label="موبایل" value={parcel.receiverPhone} mono />
@@ -71,15 +84,7 @@ export default function ReceiptCard({ parcel, invoice, noPrice = false }) {
           <InfoLine label="ش بیجک" value={parcel.bijakNumber} />
         </div>
 
-        {/* لوگو - گوشه‌ی بالا-راست */}
-        <div className="absolute top-2 right-3 flex h-14 w-14 shrink-0 items-center justify-center rounded-md border-2 border-ink bg-white">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/50">
-            <div className="flex flex-col items-center leading-none">
-              <Truck size={15} className="text-navy" />
-              <span className="text-[6.5px] font-extrabold text-navy mt-0.5">بار نو</span>
-            </div>
-          </div>
-        </div>
+
       </div>
 
       {parcel.hasIssue && (
@@ -114,7 +119,7 @@ export default function ReceiptCard({ parcel, invoice, noPrice = false }) {
             return (
               <tr key={i} className="border-t border-ink">
                 <td className="border-l-2 border-ink px-1 py-2 text-center">{i + 1}</td>
-                <td className="border-l-2 border-ink px-2 py-2 font-bold">{it.title || "—"}</td>
+                <td className="border-l-2 border-ink px-2 py-2 font-bold"><GoodsName item={it} category={parcel.goodsCategories?.[i]}/></td>
                 <td className="border-l-2 border-ink px-1 py-2 text-center">{it.quantity ?? "—"}</td>
                 {!noPrice && <><td className="border-l-2 border-ink px-2 py-2 whitespace-nowrap">
                   {unitPrice != null ? formatMoney(unitPrice, parcel.currency) : "—"}

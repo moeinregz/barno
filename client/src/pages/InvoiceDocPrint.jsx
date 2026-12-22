@@ -1,3 +1,4 @@
+import { GoodsList, PrintGoods } from "../components/GoodsDisplay";
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Printer, ArrowRight } from "lucide-react";
@@ -8,7 +9,7 @@ import { paymentMethodLabel, deliveryMethodLabel } from "../constants";
 // چاپ‌های پیش‌فرض فاکتور (چیدمان نهایی بعداً مشخص می‌شود):
 //  kind="pickup"  : رسید تحویل بار به فرستنده
 //  kind="noprice" : رسید گیرنده بدون قیمت
-const itemsText = (p) => (Array.isArray(p.items) && p.items.length ? p.items.map((it) => `${String(it.title || "").split("//")[0].trim()}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") : p.content || "—");
+const itemsText = p => <GoodsList parcel={p} quantity/>;
 
 export default function InvoiceDocPrint({ kind }) {
   const { id } = useParams();
@@ -63,6 +64,7 @@ export default function InvoiceDocPrint({ kind }) {
           {parcels.length === 0 && <div className="card p-8 text-center text-ink-soft">گیرنده‌ای ثبت نشده است.</div>}
           {parcels.map((p, i) => (
             <div key={p.id} className={`card p-6 text-sm print:border print:shadow-none ${i > 0 ? "print:break-before-page" : ""}`}>
+              <PrintGoods parcel={p}/>
               <h2 className="mb-3 border-b border-line pb-2 text-base font-extrabold text-navy">{title} — فاکتور <span dir="ltr">{invoice.invoiceNumber}</span></h2>
               <div className="grid grid-cols-2 gap-x-6 gap-y-2">
                 <p><span className="text-ink-soft">فرستنده: </span><b>{p.pickupSender || sender}</b></p>

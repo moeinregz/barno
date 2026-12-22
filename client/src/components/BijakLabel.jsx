@@ -1,3 +1,4 @@
+import { PrintGoods } from "../components/GoodsDisplay";
 import { PackageCheck } from "lucide-react";
 import { paymentMethodLabel, deliveryMethodLabel } from "../constants";
 
@@ -12,7 +13,8 @@ export default function BijakLabel({ invoice, parcel, item, index, total, blocke
   const senderName = parcel.pickupSender || invoice.senderName || invoice.companyName;
   return (
     <div className={`max-w-2xl mx-auto card p-8 mb-6 print:shadow-none print:border print:border-navy print:mb-0 label-page text-sm ${blocked ? "opacity-50 print:hidden" : ""}`}>
-      <div className="flex items-start justify-between border-b border-line pb-4 mb-5 gap-4">
+      <PrintGoods parcel={parcel} index={index-1}/>
+      <div className="mt-2 flex items-start justify-between border-b border-line pb-4 mb-5 gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-navy/20 text-navy shrink-0">
             <PackageCheck size={24} />

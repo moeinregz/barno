@@ -1,3 +1,4 @@
+const { goodsCategories } = require("../services/goodsCategories");
 const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
 // انبار (موجودی فعلی) و خلاصه‌ی داشبورد کارکنان.
 // «در انبار» یعنی: فاکتور تاییدشده و در VFP ثبت‌شده، و مرسوله هنوز ارسال نشده:
@@ -67,6 +68,8 @@ async function warehouseStock(req, res) {
     totalQty += Number(p.goodsQuantity) || 0;
     totalValue += Number(p.goodsValue) || 0;
   }
+  const categories = await goodsCategories(prisma);
+  for (const parcel of parcels) parcel.goodsCategories = categories(parcel);
   res.json({
     parcels, truncated: rows.length >= 3000,
     summary: { receivers: parcels.length, totalQty, totalValue, byCity: Object.entries(byCity).sort((a, b) => b[1] - a[1]).map(([city, count]) => ({ city, count })) },

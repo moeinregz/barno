@@ -1,3 +1,4 @@
+import { GoodsName, GoodsList } from "../components/GoodsDisplay";
 import { returnLabel } from "../components/ReturnType";
 import WarehouseImport from "../components/WarehouseImport";
 import ShipmentFilters from "../components/ShipmentFilters";
@@ -87,8 +88,8 @@ function StockList({ initialSearch, problems }) {
     if (view === "receivers") return parcels.map((p) => ({ key: `p${p.id}`, p, it: null }));
     const out = [];
     for (const p of parcels) {
-      if (p.items?.length) p.items.forEach((it, k) => out.push({ key: `p${p.id}-${k}`, p, it: fixItem(it) }));
-      else out.push({ key: `p${p.id}`, p, it: fixItem({ title: p.content || "—", quantity: p.goodsQuantity, goodsValue: p.goodsValue }) });
+      if (p.items?.length) p.items.forEach((it, k) => out.push({ key: `p${p.id}-${k}`, p, category:p.goodsCategories?.[k], it: fixItem(it) }));
+      else out.push({ key: `p${p.id}`, p, category:p.goodsCategories?.[0], it: fixItem({ title: p.content || "—", quantity: p.goodsQuantity, goodsValue: p.goodsValue }) });
     }
     return out;
   }, [parcels, view]);
@@ -177,17 +178,17 @@ function StockList({ initialSearch, problems }) {
             <tbody>
               {loading && <tr><td colSpan={columns} className="p-8 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>}
               {!loading && shown.length === 0 && <tr><td colSpan={columns} className="p-8 text-center text-sm text-ink-soft">گیرنده‌ای پیدا نشد.</td></tr>}
-              {!loading && shown.map(({ key, p, it }) => [
+              {!loading && shown.map(({ key, p, it, category }) => [
                 <tr data-post={p.paymentMethod==="POSTPAID"} data-unloader={!!p.settleByUnloader} key={key} onClick={() => setOpenKey((cur) => (cur === key ? null : key))} title="کلیک: اطلاعات انبار (باربری، رسید، تاریخ ارسال، بدهی‌ها)"
                   className={`cursor-pointer border-t border-line-strong ${openKey === key ? "bg-gold-soft" : "hover:bg-accent-soft/50"} ${p.isSend && lingering.has(p.id) ? "opacity-60 transition-opacity" : ""}`}>
                   {view === "items" ? (
                     <>
-                      <td className={`${td} font-bold text-navy`}>{it?.title || "—"}{it?.productCode ? <span className="ms-1 text-[11px] font-normal text-ink-soft" dir="ltr">({it.productCode})</span> : null}</td>
+                      <td className={`${td} font-bold text-navy`}><GoodsName item={it} category={category}/>{it?.productCode ? <span className="ms-1 text-[11px] font-normal text-ink-soft" dir="ltr">({it.productCode})</span> : null}</td>
                       <td className={`${td} tabular-nums`}>{it?.quantity ?? "—"}</td>
                       <td className={`${td} tabular-nums`}>{it?.goodsValue != null ? formatMoney(it.goodsValue) : "—"}</td>
                     </>
                   ) : (
-                    <td className={td}>{itemsText(p)}</td>
+                    <td className={td}><GoodsList parcel={p}/></td>
                   )}
                   <td className={td}>{p.receiverName}<span className="block">{p.paymentMethod==="POSTPAID"&&<small className="me-1 rounded bg-orange-100 px-1 text-orange-900">پس‌کرایه</small>}{p.settleByUnloader&&<small className="me-1 rounded bg-cyan-100 px-1 text-cyan-900">تسویه تخلیه</small>}</span>{p.warehouseIssue && <span className="ms-1 rounded bg-danger-soft px-1 text-[10px] font-bold text-danger">مشکل‌دار</span>}{p.isReturnLoad && <span className="ms-1 rounded bg-gold-soft px-1 text-[10px] font-bold text-gold-dark">{returnLabel(p)}</span>}</td>
                   <td className={td}>{p.receiverCity || "—"}</td>

@@ -1,3 +1,4 @@
+import { GoodsList } from "../components/GoodsDisplay";
 import ExitReport from "../components/ExitReport";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -20,7 +21,7 @@ function checkFares(event, rows) {
   return false;
 }
 const labelsUrl = (ids) => `/warehouse-exit/print-labels?ids=${ids.join(",")}`;
-const itemSummary = (p) => (Array.isArray(p.items) ? p.items.map((item) => item.title).filter(Boolean).join("، ") : "") || p.content || "—";
+
 
 export default function WarehouseExit() {
   const [params, setParams] = useSearchParams();
@@ -326,7 +327,7 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
                     </td>
                     <td className="py-2 px-2">{p.invoice?.senderName || "—"}</td>
                     <td className="py-2 px-2 whitespace-nowrap">{formatDate(p.invoice?.registeredAt || p.createdAt) || "—"}</td>
-                    <td className="py-2 px-2 whitespace-nowrap">{itemSummary(p)}</td>
+                    <td className="min-w-36 py-2 px-2 whitespace-normal"><GoodsList parcel={p}/></td>
                     <td className="py-2 px-2 whitespace-nowrap tracking-code">{p.trackingCode || "—"}</td>
                     <td className="py-2 px-2">{p.receiverName || "—"}</td>
                     <td className="py-2 px-2">{p.receiverCity || "—"}</td>

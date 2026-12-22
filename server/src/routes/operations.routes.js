@@ -1,3 +1,4 @@
+const { goodsCategories } = require("../services/goodsCategories");
 const { registerDriver, syncDirectFreight } = require("../services/directFreight");
 const { usesPayerLabels } = require("../utils/freightLabels");
 const { buildLabel } = require("../utils/label");
@@ -130,9 +131,15 @@ router.post("/warehouse-exit-labels", warehouse, run(async (req, res) => {
       ids.some((id) => !Number.isSafeInteger(id) || id < 1 || id > 2147483647)) throw problem("گیرنده‌های چاپ را مشخص کنید.");
   const rows = await prisma.parcel.findMany({ where: { id: { in: [...new Set(ids)] }, invoice: readyInvoice }, include: { invoice: true } });
   if (rows.some(p => !exitReports.canPrintPending(p))) throw problem("برای چاپ، کرایه هر قلم را در گزارش خروج ثبت کنید.");
+  const categories = await goodsCategories(prisma);
   const { allowed, blocked } = await claimLabels(rows.map((row) => row.id), req.user);
   const ok = new Set(allowed);
-  res.json({ labels: rows.filter((row) => ok.has(row.id)).map((row) => ({ id: row.id, payerLabels: usesPayerLabels(row.invoice.partnerCompanyId), ...buildLabel(row) })), blocked });
+  const labels = rows.filter(row => ok.has(row.id)).map(row => {
+    const label = buildLabel(row);
+    return { id:row.id, payerLabels:usesPayerLabels(row.invoice.partnerCompanyId),
+      ...label, goodsCategories:categories(label.goods) };
+  });
+  res.json({ labels, blocked });
 }));
 
 router.post("/warehouse-exits", warehouse, run(async (req, res) => {
@@ -173,9 +180,11 @@ const exitReports = require("../services/exitReports");
 router.get("/exit-reports/:id", warehouse, run(async (req,res) => {
   const rows = await exitReports.group(prisma, Number(req.params.id));
   const defaults = await exitReports.defaults(prisma, rows);
-  res.json({ rows:rows.map(p => ({id:p.id,...defaults[p.id],...exitReports.unpack(p)})) });
+  const categories = await goodsCategories(prisma);
+  res.json({ rows:rows.map(p => ({id:p.id,...defaults[p.id],...exitReports.unpack(p),goodsCategories:categories(p)})) });
 }));
 router.put("/exit-reports/:id", warehouse, run(async (req,res) => {
+  const categories = await goodsCategories(prisma);
   const print = req.body.print === true;
   const result = await prisma.$transaction(async db => {
     const rows = await exitReports.group(db, Number(req.params.id));
@@ -187,6 +196,7 @@ router.put("/exit-reports/:id", warehouse, run(async (req,res) => {
     for (const u of updates) await db.parcel.update({where:{id:u.id},data:{...u.data,...(print&&!rows.find(r=>r.id===u.id)?.receiptNumber?{receiptUserId:req.user.id}:{})}});
     return { rows:updates.map(u => ({id:u.id,...u.report})), receipts:print ? rows.map(exitReports.receipt) : [] };
   }, { isolationLevel:"Serializable", timeout:30000 });
+  for (const row of [...result.rows,...result.receipts]) row.goodsCategories=categories(row);
   emitTopics(["parcels","invoices"]);
   res.json(result);
 }));

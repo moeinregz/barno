@@ -1,3 +1,4 @@
+const { goodsCategories } = require("../services/goodsCategories");
 const { defaultCarrierName } = require("../services/defaultCarrier");
 const { returnFields } = require("../utils/returnType");
 const { shipmentFilters, receiptRangeFilter } = require("../utils/shipmentFilters");
@@ -270,6 +271,8 @@ async function getInvoice(req, res) {
   });
 
   const finalDecorated = req.user.role === "EMPLOYEE" ? redactFinancialsForEmployee(decorated) : decorated;
+  const categories = await goodsCategories(prisma);
+  for (const parcel of finalDecorated.parcels) parcel.goodsCategories = categories(parcel);
   res.json({ invoice: finalDecorated });
 }
 
