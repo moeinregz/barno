@@ -8,18 +8,19 @@ import {todayJalali,jalaliToIso,jalaliMonthLength} from "../utils/jalali";
 import {formatIsoDate} from "../stages";
 import {fileUrl} from "../constants";
 
-const cash=[["carriers","باربری‌ها"],["unloadings","تخلیه بارها"],["receivers","گیرندگان"],["ambassadors","سفیرها"],["cities","شهرها"]].map(([k,v])=>["/finance/"+k,v]);
-const books=[["/finance-entry","دریافت و پرداخت"],["/finance-report","دفتر حساب"],["/finance-invoice","هزینه فاکتور"],["/postpaid","وصول پس‌کرایه"],["/profit","سود شرکت‌ها"],["/rewards","کارکرد کارکنان"]];
+import { financeSection, funds } from "../financeSections";
+
 const fmt=v=>v==null?"—":Number(v).toLocaleString("fa-IR",{maximumFractionDigits:2});
 export function AccountLayout({children,wide=true}){
- const path=useLocation().pathname;
- const tabs=[["/fund","مشتریان"], ...cash, ...books, ["/petty-cash","تنخواه"], ["/payment-requests","تأیید پرداخت‌ها"]];
+ const path=useLocation().pathname.replace(/\/+$/, "");
+ const tabs=financeSection(path);
+ const title=tabs===funds?"صندوق مالی":"امور مالی";
  return <Layout wide={wide}><div className="finance-view space-y-4 text-navy">
-  <div className="rounded-2xl bg-navy p-3 text-white print:hidden">
-   <nav aria-label="امور مالی" className="flex flex-wrap gap-1.5">
+  {tabs && <div className="rounded-2xl bg-navy p-3 text-white print:hidden">
+   <nav aria-label={title} className="flex flex-wrap gap-1.5">
     {tabs.map(([url,label])=><Link key={url} to={url} aria-current={path===url?"page":undefined} className={`grow rounded-lg px-3 py-2 text-center text-xs font-bold transition ${path===url?"bg-white text-navy":"bg-white/10 hover:bg-white/20"}`}>{label}</Link>)}
    </nav>
-  </div>{children}
+  </div>}{children}
  </div></Layout>
 }
 const fields={fare:"کرایه",insurance:"بیمه",vat:"ارزش افزوده",carrier:"باربری",unload:"تخلیه بار",extra:"سایر مخارج",tax:"مالیات",clearance:"مفاصاحساب",revenue:"درآمد بدون ارزش افزوده",expense:"جمع هزینه",profit:"سود برآوردی"};

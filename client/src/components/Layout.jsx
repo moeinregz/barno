@@ -1,3 +1,4 @@
+import { financeSection, funds, accounting } from "../financeSections";
 import TaskAlert from "./TaskAlert";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
@@ -46,9 +47,9 @@ function playLoudAlarm({ beeps = 4, freq = 880, gain = 0.4, duration = 0.24, gap
   }
 }
 
-function NavTab({ to, icon: Icon, badge, end, children }) {
+function NavTab({ sectionActive, to, icon: Icon, badge, end, children }) {
   return (
-    <NavLink to={to} end={end} className={({ isActive }) => `nav-tab ${isActive ? "nav-tab-active" : ""}`}>
+    <NavLink to={to} end={end} className={({ isActive }) => `nav-tab ${isActive || sectionActive ? "nav-tab-active" : ""}`}>
       {({ isActive }) => (
         <>
           <span className="nav-tab-grommet" />
@@ -57,7 +58,7 @@ function NavTab({ to, icon: Icon, badge, end, children }) {
           {!!badge && (
             <span
               className={`mr-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-extrabold ${
-                isActive ? "bg-navy-darker text-white" : "bg-accent text-navy-darker"
+                isActive || sectionActive ? "bg-navy-darker text-white" : "bg-accent text-navy-darker"
               }`}
             >
               {badge}
@@ -235,7 +236,9 @@ export default function Layout({ children, wide }) {
     {
       key: "finance", label: "مالی", icon: Wallet,
       items: [
-        { to: "/fund", icon: Wallet, label: isAdmin ? "امور مالی" : "صندوق مالی مشتریان", badge: isAdmin ? paymentRequestCount : 0, show: isAdmin || isCompany },
+        { to: funds[0][0], icon: Wallet, label: "صندوق مالی", show: isAdmin },
+        { to: "/fund", icon: Building2, label: "صندوق مالی مشتریان", show: isAdmin || isCompany },
+        { to: accounting[0][0], icon: BookOpen, label: "امور مالی", badge: paymentRequestCount, show: isAdmin },
       ],
     },
     {
@@ -273,7 +276,8 @@ export default function Layout({ children, wide }) {
     .map((g) => ({ ...g, items: g.items.filter((it) => it.show === undefined || it.show) }))
     .filter((g) => g.items.length > 0);
 
-  const matches = (to, path) => path === to || path.startsWith(`${to}/`) || (to==="/fund" && /^\/(finance(?:[-/]|$)|profit$|rewards$|postpaid$|petty-cash$|payment-requests$)/.test(path));
+  const financeHome = financeSection(location.pathname)?.[0][0];
+  const matches = (to, path) => path === to || path.startsWith(`${to}/`) || to === financeHome;
   const activeGroupKey = (() => {
     let best = null, bestLen = -1;
     for (const g of navGroups) for (const it of g.items) {
@@ -295,7 +299,7 @@ export default function Layout({ children, wide }) {
         const open = openKey === g.key;
         const GIcon = g.icon;
         const total = g.items.reduce((n, it) => n + (Number(it.badge) || 0), 0);
-        if (g.key === "finance") return <NavTab key={g.key} to="/fund" icon={GIcon} badge={total}>{g.items[0].label}</NavTab>;
+        if (g.key === "finance" && isCompany) return <NavTab key={g.key} to="/fund" icon={GIcon} badge={total}>{g.items[0].label}</NavTab>;
         return (
           <div key={g.key} className={`rounded-tag border transition ${open ? "border-white/15 bg-white/[0.05]" : "border-transparent"}`}>
             <button
@@ -314,7 +318,7 @@ export default function Layout({ children, wide }) {
             {open && (
               <div className="space-y-0.5 px-1.5 pb-2">
                 {g.items.map((it) => (
-                  <NavTab key={it.to} to={it.to} icon={it.icon} badge={it.badge}>{it.label}</NavTab>
+                  <NavTab key={it.to} sectionActive={financeHome===it.to} to={it.to} icon={it.icon} badge={it.badge}>{it.label}</NavTab>
                 ))}
               </div>
             )}
@@ -382,7 +386,7 @@ export default function Layout({ children, wide }) {
           const GIcon = g.icon;
           const total = g.items.reduce((n, it) => n + (Number(it.badge) || 0), 0);
           const active = activeGroupKey === g.key;
-          if (g.key === "finance") return (
+          if (g.key === "finance" && isCompany) return (
             <NavLink key={g.key} to="/fund" onMouseEnter={()=>setHoverKey(null)}
               className={`flex items-center gap-1.5 whitespace-nowrap rounded-tag px-3 py-2 text-[13px] font-extrabold ${active?"bg-white/15 text-white":"text-white/80 hover:bg-white/10"}`}>
               <GIcon size={16}/>{isCompany?g.items[0].label:g.label}
@@ -409,7 +413,7 @@ export default function Layout({ children, wide }) {
                     {g.items.map((it) => {
                       const IIcon = it.icon;
                       return (
-                        <NavLink key={it.to} to={it.to} className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-bold transition ${isActive ? "bg-accent text-navy-darker" : "text-white/85 hover:bg-white/10"}`}>
+                        <NavLink key={it.to} to={it.to} className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-bold transition ${isActive || financeHome===it.to ? "bg-accent text-navy-darker" : "text-white/85 hover:bg-white/10"}`}>
                           <IIcon size={15} className="shrink-0" />
                           <span className="flex-1 truncate">{it.label}</span>
                           {!!it.badge && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-[11px] font-extrabold text-navy-darker">{it.badge}</span>}
