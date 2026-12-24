@@ -10,10 +10,11 @@ const problem = (message) => Object.assign(new Error(message), { status: 400 });
 
 async function post(db, accountId, amount, details) {
   const account = await db.pettyCashAccount.updateMany({
-    where: { id: accountId, ...(amount < 0 ? { balance: { gte: -amount } } : {}) },
+    // A negative balance is outstanding debt. Deposits and refunds reduce it directly.
+    where: { id: accountId },
     data: { balance: { increment: amount } },
   });
-  if (!account.count) throw problem("تنخواه انتخاب‌شده موجود نیست یا موجودی کافی ندارد.");
+  if (!account.count) throw problem("تنخواه انتخاب‌شده پیدا نشد.");
   return db.pettyCashEntry.create({ data: { accountId, amount, ...details } });
 }
 

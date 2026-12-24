@@ -1,3 +1,4 @@
+import PettyBalance from "./PettyBalance";
 import { createPortal } from "react-dom";
 import { useState } from "react";
 import api from "../api/axios";
@@ -22,7 +23,7 @@ export function usePettyCashPicker() {
     return new Promise((resolve) => setDialog({ resolve, amount, rows: data.rows, required }));
   };
   const account = dialog?.rows.find(row => String(row.id) === choice);
-  const shortage = account ? Math.max(0, dialog.amount - Number(account.balance)) : 0;
+  const projected = account && Number.isSafeInteger(dialog.amount) ? BigInt(account.balance) - BigInt(dialog.amount) : null;
   const finish = (value) => {
     dialog.resolve(value);
     setDialog(null);
@@ -42,9 +43,7 @@ export function usePettyCashPicker() {
                 <input type="radio" name="cashAccount" checked={account === row} autoFocus={i === 0}
                   onChange={() => setChoice(String(row.id))} />
                 <span className="flex-1 font-bold">{row.name}</span>
-                <span className={Number(row.balance) < dialog.amount ? "text-danger" : "text-ink-soft"}>
-                  {Number(row.balance).toLocaleString("fa-IR")} ریال
-                </span>
+                <PettyBalance value={row.balance} />
               </label>
             ))}
             {!dialog.rows.length && <p>هنوز تنخواهی ثبت نشده است.</p>}
@@ -53,12 +52,13 @@ export function usePettyCashPicker() {
               پرداخت از تنخواه نبوده
             </label>}
           </div>
-          {shortage > 0 && <p role="alert" className="text-sm text-danger">کسری موجودی این تنخواه {shortage.toLocaleString("fa-IR")} ریال است.</p>}
-          {!choice && dialog.required && dialog.rows.length > 0 && !dialog.rows.some(row => Number(row.balance) >= dialog.amount) &&
-            <p className="text-sm text-danger">هیچ تنخواهی موجودی کافی ندارد.</p>}
+          {projected !== null && <div role="status" className="rounded-lg bg-bg p-3 text-sm">
+            پس از پرداخت · <PettyBalance value={projected} />
+            {projected < 0 && <p className="mt-1 text-xs leading-5">پرداخت ثبت می‌شود و شارژ بعدی ابتدا از بدهی کم می‌کند.</p>}
+          </div>}
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-ghost" onClick={() => finish(undefined)}>انصراف</button>
-            <button type="button" className="btn-primary" disabled={!choice || shortage > 0} onClick={() => finish(choice === "none" ? null : Number(choice))}>ادامه</button>
+            <button type="button" className="btn-primary" disabled={!choice} onClick={() => finish(choice === "none" ? null : Number(choice))}>ادامه</button>
           </div>
         </section>
       </div>,
