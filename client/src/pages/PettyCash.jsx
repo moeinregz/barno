@@ -36,7 +36,7 @@ export default function PettyCash() {
         const { data } = await api.post("/operations/petty-cash", { name });
         setName(""); setSelected(data.account.id); setEntries({ rows: [], total: 0 }); setPage(1);
       } else {
-        entryKey.current ||= crypto.randomUUID();
+        entryKey.current ||= crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, "0")).join("");
         await api.post(`/operations/petty-cash/${selected}/entries`, { ...form, requestKey: entryKey.current, amount: Number(String(form.amount).replaceAll(",", "")) });
         entryKey.current = null;
         setForm(emptyEntry);

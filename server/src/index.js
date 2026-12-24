@@ -18,8 +18,8 @@ const server = http.createServer(app);
 const allowedOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173").split(",").map((o) => o.trim());
 initRealtime(server, allowedOrigins);
 
-server.listen(PORT, () => {
-  console.log(`✅ Cargo tracking API running on http://localhost:${PORT}`);
+server.listen(Number(PORT), process.env.BARNO_BIND || "127.0.0.1", () => {
+  console.log(`✅ Cargo tracking API running on http://${process.env.BARNO_BIND || "127.0.0.1"}:${PORT}`);
   // یک‌بار و در پس‌زمینه: کلید عددی مرتب‌سازی را برای فاکتورهای قبلی پر می‌کند.
   backfillInvoiceSeq(prisma)
     .then((n) => n && console.log(`🔢 کلید مرتب‌سازی ${n} فاکتور قبلی پر شد.`))
