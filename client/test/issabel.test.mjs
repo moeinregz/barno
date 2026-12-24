@@ -31,3 +31,22 @@ test("late microphone permission after leaving CRM releases the mic without dial
   await pending;
   assert.ok(released && stopped && !dialed);
 });
+
+test("SIP registration and authentication use the web peer, reporting rejection codes", () => {
+  let config, ua, state;
+  class UA extends EventEmitter {
+    constructor(options) { super(); config = options; ua = this; }
+    start() {}
+    stop() {}
+  }
+  const phone = createPhone({UA,WebSocketInterface:class {}},
+    {extension:"1001", username:"1001-web"}, {pause(){}}, patch => {state = patch;});
+  assert.equal(config.uri,"sip:1001-web@192.168.20.2");
+  assert.equal(config.authorization_user,"1001-web");
+  ua.emit("registrationFailed",{response:{status_code:403},cause:"Rejected"});
+  assert.match(state.registration,/SIP 403/);
+  assert.equal(state.registered,false);
+  ua.emit("registered");
+  assert.equal(state.registered,true);
+  phone.dispose();
+});

@@ -42,6 +42,7 @@ export default forwardRef(function WebRTCPhone(_, ref) {
   const controls = useRef(null);
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState(null);
+  const [extension, setExtension] = useState("1001");
   const [target, setTarget] = useState("");
   const [status, setStatus] = useState(idle);
   const busy = status.phase !== "idle";
@@ -60,7 +61,7 @@ export default forwardRef(function WebRTCPhone(_, ref) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     setStatus(idle);
-    setAccount({ extension:data.get("extension"), password:data.get("password") });
+    setAccount({ extension, username:data.get("username"), password:data.get("password") });
     event.currentTarget.reset();
   }
 
@@ -82,7 +83,12 @@ export default forwardRef(function WebRTCPhone(_, ref) {
         </label>}
         {!supported ? <p>برای تماس از مرورگر مجهز به WebRTC و اتصال HTTPS استفاده کنید.</p> :
           !account ? <form onSubmit={login} autoComplete="off" className="space-y-3">
-            <label className="block">شماره داخلی<input className={input} dir="ltr" name="extension" required pattern="[0-9]{1,12}" inputMode="numeric" defaultValue="1001" /></label>
+            <label className="block">شماره داخلی<input className={input} dir="ltr" name="extension" required pattern="[0-9]{1,12}" inputMode="numeric" value={extension} onChange={e => setExtension(e.target.value)} /></label>
+            <label className="block">نام کاربری SIP
+              <input key={extension} className={input} dir="ltr" name="username" required
+                pattern="[A-Za-z0-9_][A-Za-z0-9_.\-]{0,63}" autoCapitalize="none" spellCheck={false}
+                defaultValue={extension === "1001" ? "1001-web" : extension} />
+            </label>
             <label className="block">رمز داخلی<input className={input} dir="ltr" name="password" type="password" required /></label>
             <button className={action+" w-full"}>اتصال به ایزابل</button>
           </form> : <>

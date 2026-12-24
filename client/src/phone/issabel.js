@@ -8,10 +8,11 @@ export function dialNumber(value) {
 }
 const release = stream => stream?.getTracks().forEach(track => track.stop());
 
-export function createPhone(JsSIP, { extension, password }, audio, update) {
+export function createPhone(JsSIP, { extension, username = extension, password }, audio, update) {
   const socket = new JsSIP.WebSocketInterface(endpoint);
   const ua = new JsSIP.UA({
-    sockets: [socket], uri: "sip:" + extension + "@" + host, password,
+    sockets: [socket], uri: "sip:" + username + "@" + host,
+    authorization_user: username, password,
     register: true, register_expires: 300, session_timers: false,
     connection_recovery_min_interval: 3, connection_recovery_max_interval: 30,
   });
@@ -22,7 +23,10 @@ export function createPhone(JsSIP, { extension, password }, audio, update) {
   ua.on("connected", () => status("در حال ثبت داخلی…"));
   ua.on("registered", () => status("داخلی متصل است", true));
   ua.on("unregistered", () => status("داخلی ثبت نیست"));
-  ua.on("registrationFailed", e => status("ثبت ناموفق · " + e.cause));
+  ua.on("registrationFailed", e => {
+    const code = e.response?.status_code;
+    status(["ثبت ناموفق", code && "SIP " + code, e.cause].filter(Boolean).join(" · "));
+  });
   ua.on("disconnected", () => status("ارتباط قطع شد · شبکه و گواهی ایزابل را بررسی کنید"));
 
   function finish(message) {
