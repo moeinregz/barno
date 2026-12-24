@@ -17,6 +17,7 @@ import DeliveryProof from "../components/DeliveryProof";
 
 import MoneyInput from "../components/MoneyInput";
 import { useSort, SortTh } from "../components/SortHeader";
+import WebRTCPhone from "../components/WebRTCPhone";
 import ParcelCallsModal from "../components/ParcelCallsModal";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
@@ -31,6 +32,8 @@ const TRI = [["", "همه"], ["1", "بله"], ["0", "خیر"]];
 const inp = "input";
 
 export default function CrmErm() {
+  const phone = useRef(null);
+  const { user } = useAuth();
   const [params] = useSearchParams();
   const focusId = Number(params.get("recipient")) || null;
   const showingProblems = params.get("tab") === "problems";
@@ -38,17 +41,20 @@ export default function CrmErm() {
 
   return (
     <Layout wide>
-      <h1 className="mb-2 text-lg font-extrabold text-navy">CRM / ERM</h1>
+      <div className="mb-2 flex items-center justify-between">
+        <h1 className="text-lg font-extrabold text-navy">CRM / ERM</h1>
+        <WebRTCPhone key={user?.id} ref={phone} />
+      </div>
       <nav aria-label="بخش‌های CRM / ERM" className="mb-3 flex flex-wrap gap-1 border-b border-line pb-2">
         <Link to="/crm" aria-current={!showingProblems ? "page" : undefined} className={tabClass(!showingProblems)}>پیگیری گیرنده‌ها</Link>
         <Link to="/crm?tab=problems" aria-current={showingProblems ? "page" : undefined} className={tabClass(showingProblems)}>امور مشکل‌داران</Link>
       </nav>
-      {showingProblems ? <ProblemCases /> : <RecipientTracking key={focusId || "all"} focusId={focusId} />}
+      {showingProblems ? <ProblemCases /> : <RecipientTracking onDial={n => phone.current?.dial(n)} key={focusId || "all"} focusId={focusId} />}
     </Layout>
   );
 }
 
-function RecipientTracking({ focusId }) {
+function RecipientTracking({ focusId, onDial }) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [f, setF] = useState(EMPTY);
@@ -198,7 +204,14 @@ function RecipientTracking({ focusId }) {
                     </td>
                     <td className={td}>{r.destinationHub}</td>
                     <td className={td} dir="ltr">{r.receiptNumber}</td>
-                    <td className={td} dir="ltr">{r.phone}</td>
+                    <td className={td} dir="ltr">
+                      {r.phone && <button type="button" title="تماس با گیرنده" aria-label={`تماس با ${r.phone}`}
+                        className="inline-flex items-center gap-1 whitespace-nowrap font-bold text-emerald-700 hover:underline"
+                        onClick={e => { e.stopPropagation(); onDial(r.phone); }}
+                        onDoubleClick={e => e.stopPropagation()}>
+                        <PhoneCall size={14} />{r.phone}
+                      </button>}
+                    </td>
                     <td className={td}>{formatDate(r.orderDate)}</td>
                     <td className={td}><StepCell on={stepsOf(r).sent} date={r.dispatchDate} /></td>
                     <td className={td}><StepCell on={stepsOf(r).arrived} date={r.arrivedDate} /></td>

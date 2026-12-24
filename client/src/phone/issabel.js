@@ -1,0 +1,138 @@
+import { toLatinDigits } from "../utils/digits.js";
+
+const host = "192.168.20.2";
+export const endpoint = "wss://" + host + ":8089/ws";
+export function dialNumber(value) {
+  const number = toLatinDigits(value).replace(/[()\s\u200e\u200f-]/g, "");
+  return /^\+?\d{1,20}$/.test(number) ? number : "";
+}
+const release = stream => stream?.getTracks().forEach(track => track.stop());
+
+export function createPhone(JsSIP, { extension, password }, audio, update) {
+  const socket = new JsSIP.WebSocketInterface(endpoint);
+  const ua = new JsSIP.UA({
+    sockets: [socket], uri: "sip:" + extension + "@" + host, password,
+    register: true, register_expires: 300, session_timers: false,
+    connection_recovery_min_interval: 3, connection_recovery_max_interval: 30,
+  });
+  let stopped = false, current = null, pending = null, mic = null;
+  let detach = () => {};
+  const emit = data => { if (!stopped) update(data); };
+  const status = (registration, registered = false) => emit({ registration, registered });
+  ua.on("connected", () => status("در حال ثبت داخلی…"));
+  ua.on("registered", () => status("داخلی متصل است", true));
+  ua.on("unregistered", () => status("داخلی ثبت نیست"));
+  ua.on("registrationFailed", e => status("ثبت ناموفق · " + e.cause));
+  ua.on("disconnected", () => status("ارتباط قطع شد · شبکه و گواهی ایزابل را بررسی کنید"));
+
+  function finish(message) {
+    pending = null;
+    current = null;
+    detach();
+    detach = () => {};
+    release(mic);
+    mic = null;
+    audio.pause();
+    audio.srcObject = null;
+    emit({ phase:"idle", peer:"", since:0, blocked:false, message });
+  }
+  async function play() {
+    const source = audio.srcObject;
+    if (!source) return;
+    try {
+      await audio.play();
+      if (source === audio.srcObject) emit({ blocked:false });
+    } catch {
+      if (source === audio.srcObject) emit({ blocked:true });
+    }
+  }
+  function hangup() {
+    const session = current;
+    finish("تماس پایان یافت");
+    if (session && !session.isEnded()) {
+      try { session.terminate(); } catch { session.connection?.close(); }
+    }
+  }
+  ua.on("newRTCSession", ({session,originator}) => {
+    const incoming = originator === "remote";
+    if (stopped || current || (incoming && pending)) {
+      session.terminate({status_code:486,reason_phrase:"Busy Here"});
+      return;
+    }
+    current = session;
+    const active = () => current === session && !stopped;
+    const stream = new MediaStream();
+    let pc;
+    function receive(track) {
+      if (!active() || track?.kind !== "audio" || track.readyState === "ended" || stream.getTracks().includes(track)) return;
+      stream.addTrack(track);
+      audio.srcObject = stream;
+      play();
+    }
+    const onTrack = event => receive(event.track);
+    function attach(connection) {
+      if (!active() || !connection || pc === connection) return;
+      pc?.removeEventListener("track",onTrack);
+      pc = connection;
+      pc.addEventListener("track",onTrack);
+      pc.getReceivers().forEach(r => receive(r.track));
+    }
+    const onPeer = e => attach(e.peerconnection);
+    session.on("peerconnection",onPeer);
+    detach = () => {
+      session.removeListener("peerconnection",onPeer);
+      pc?.removeEventListener("track",onTrack);
+      release(stream);
+    };
+    attach(session.connection);
+    if (incoming) emit({phase:"incoming",peer:session.remote_identity.uri.user,message:"تماس ورودی"});
+    session.on("progress", () => { if (active() && !incoming) emit({message:"در حال زنگ خوردن…"}); });
+    session.on("accepted", () => { if (active()) emit({phase:"connecting",message:"در حال اتصال صدا…"}); });
+    session.on("confirmed", () => { if (active()) emit({phase:"active",since:Date.now(),message:"در حال مکالمه"}); });
+    session.on("ended", () => { if (active()) finish("تماس پایان یافت"); });
+    session.on("failed", e => { if (active()) finish("تماس برقرار نشد · " + e.cause); });
+  });
+
+  // Own the microphone so cancelling before the permission dialog closes also releases it.
+  async function connect(number, incoming) {
+    const request = {};
+    pending = request;
+    emit({phase:"connecting",peer:number,message:"در انتظار دسترسی به میکروفون…"});
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false
+      });
+      if (stopped || pending !== request) { release(stream); return; }
+      mic = stream;
+      const options = {mediaStream:stream,mediaConstraints:{audio:true,video:false},pcConfig:{iceServers:[]}};
+      emit({message:incoming?"در حال پاسخ…":"در حال شماره‌گیری…"});
+      if (incoming) incoming.answer(options);
+      else ua.call("sip:" + number + "@" + host,options);
+      if (pending === request) pending = null;
+    } catch (e) {
+      if (pending !== request) return;
+      hangup();
+      emit({message:["NotAllowedError","NotFoundError","NotReadableError"].includes(e.name)
+        ?"مجوز و اتصال میکروفون را بررسی کنید.":"شروع تماس ممکن نشد."});
+    }
+  }
+  function makeCall(targetNumber) {
+    if (stopped || current || pending) return;
+    const number = dialNumber(targetNumber);
+    if (!number) return emit({message:"یک شماره معتبر وارد کنید."});
+    if (!ua.isRegistered()) return emit({message:"ابتدا داخلی را متصل کنید."});
+    return connect(number,null);
+  }
+  function answer() {
+    if (!pending && current?.direction === "incoming" && !mic) return connect(current.remote_identity.uri.user,current);
+  }
+  function dispose() {
+    if (stopped) return;
+    stopped = true;
+    hangup();
+    ua.stop();
+    ua.removeAllListeners();
+  }
+  ua.start();
+  return {makeCall,hangup,answer,play,dispose};
+}
