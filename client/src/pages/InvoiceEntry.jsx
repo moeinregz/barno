@@ -39,11 +39,17 @@ const emptyParcel = (defaults = {}) => ({
 });
 
 // هزینه‌های هر رسید (همان فیلدها و فرمول «مالی ← هزینه‌های فاکتور»)
-const COST_KEYS = ["freightCost", "extraFreightCost", "discount", "vatCost", "insuranceCost", "outOfCityExtraFreightCost", "loadingCost", "declaredCityCost"];
+const COST_LABELS = {
+  freightCost: "کرایه", extraFreightCost: "اضافه کرایه", discount: "تخفیف (کسر می‌شود)",
+  vatCost: "ارزش افزوده", insuranceCost: "بیمه", outOfCityExtraFreightCost: "اضافه خارج از شهر",
+  loadingCost: "بارگیری", declaredCityCost: "کرایه شهری",
+};
+const COST_KEYS = Object.keys(COST_LABELS);
 const INS_RATE = { NORMAL: 1000, GOLDEN: 1500 };
 const autoInsurance = (goods, type) => Math.round((num(goods) / 1e6) * (INS_RATE[type] || 0));
 const insuranceOfP = (p) => (p.insuranceCost !== "" ? num(p.insuranceCost) : autoInsurance(goodsValueOf(p), p.insuranceType));
-const totalDueOf = (p) => num(p.freightCost) + num(p.extraFreightCost) + num(p.outOfCityExtraFreightCost) + num(p.vatCost) + num(p.loadingCost) + num(p.declaredCityCost) + insuranceOfP(p) - num(p.discount);
+const costOf = (p,key) => key==="insuranceCost" ? insuranceOfP(p) : num(p[key]);
+const totalDueOf = p => COST_KEYS.reduce((sum,key)=>sum+(key==="discount"?-1:1)*costOf(p,key),0);
 const itemsValueOf = (p) => p.items.reduce((s, it) => s + num(it.goodsValue), 0);
 const goodsValueOf = (p) => (p.goodsValue !== "" ? num(p.goodsValue) : itemsValueOf(p));
 const str = (v) => (v === null || v === undefined ? "" : String(v));
@@ -117,7 +123,7 @@ export default function InvoiceEntry() {
   const [partnerCompanyId, setPartnerCompanyId] = useState(draft?.partnerCompanyId ?? "");
   const [invoiceNumber, setInvoiceNumber] = useState(draft?.invoiceNumber ?? "");
   const [numberTouched, setNumberTouched] = useState(Boolean(draft?.numberTouched)); // شماره را خودِ کاربر تایپ کرده؟
-  const [showCosts, setShowCosts] = useState(false); // تیک «هزینه‌ها و طلب این رسید»
+  const [showCosts, setShowCosts] = useState(false);
   const [pickup,setPickup]=useState(draft?.pickup || {});
   const [contracts,setContracts]=useState([]);
   useEffect(()=>{api.get("/work/contracts").then(r=>setContracts(r.data)).catch(()=>setError("قراردادهای رانندگان خوانده نشد."));},[]);
@@ -306,11 +312,17 @@ export default function InvoiceEntry() {
   },[quoteBody,partnerCompanyId,isAdmin]);
   const prices=useMemo(()=>quote?.key===quoteBody?(quote.rows||[]):[],[quote,quoteBody]);
   const priced=(p,i)=>p.id||!prices[i]?p:{...p,...prices[i]};
+  const quoteStatus = partnerCompanyId && parcels.some(x=>!x.id)
+    ? (quote?.key!==quoteBody ? "در حال محاسبه…" : quote.error ? "محاسبه هزینه‌ها ناموفق بود" : "") : "";
   const totals = useMemo(() => ({
     receivers: parcels.length,
     items: parcels.reduce((s, x) => s + itemCount(x), 0),
     goods: parcels.reduce((s, x) => s + goodsValueOf(x), 0),
+    costs: Object.fromEntries(COST_KEYS.map(key=>[key,
+      parcels.reduce((sum,x,j)=>sum+costOf(priced(x,j),key),0)
+    ])),
     due: parcels.reduce((s, x,j) => s + totalDueOf(priced(x,j)), 0),
+    missing: parcels.filter((x,j)=>itemCount(x)>0 && (priced(x,j).freightCost??"")==="").length,
   }), [parcels,prices]);
 
   function buildPayload() {
@@ -556,10 +568,27 @@ export default function InvoiceEntry() {
                 <div className="col-span-full mt-1 rounded-xl border border-line-strong bg-bg/60 p-2.5">
                   <label className="flex cursor-pointer items-center gap-1.5 text-xs font-extrabold text-navy">
                     <input type="checkbox" className="h-3.5 w-3.5" checked={showCosts} onChange={(e) => setShowCosts(e.target.checked)} />
-                    <Wallet size={14} /> هزینه‌ها و طلب این رسید
+                    <Wallet size={14} /> هزینه‌های کل فاکتور · {totals.receivers} گیرنده
                     {!showCosts && <span className="font-normal text-ink-soft">(برای دیدن یا تغییر، تیک بزنید)</span>}
                   </label>
                   {showCosts && <>
+                  <section aria-label="جمع هزینه‌های فاکتور" className="mt-2 overflow-hidden rounded-xl border border-line bg-white">
+                    <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
+                      {COST_KEYS.map(key=><div key={key} className="min-w-0 bg-white px-3 py-2">
+                        <dt className="text-[11px] text-ink-soft">{COST_LABELS[key]}</dt>
+                        <dd className={`mt-1 break-words text-sm font-bold tabular-nums ${key==="discount"&&totals.costs[key]?"text-danger":"text-navy"}`}>
+                          {quoteStatus?"—":<><bdi dir="ltr">{fmt(totals.costs[key])}</bdi> <small>ریال</small></>}
+                        </dd>
+                      </div>)}
+                    </dl>
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-navy px-3 py-2 text-white" role="status">
+                      <span className="text-xs font-bold">جمع طلب همهٔ گیرنده‌ها</span>
+                      <strong>{quoteStatus||<><bdi dir="ltr">{fmt(totals.due)}</bdi> ریال</>}</strong>
+                    </div>
+                    {!quoteStatus&&totals.missing>0&&<p className="bg-amber-50 px-3 py-2 text-xs text-amber-900">کرایهٔ {totals.missing} گیرنده هنوز مشخص نشده و در جمع لحاظ نشده است.</p>}
+                  </section>
+                  <details className="mt-2" key={p._k}>
+                  <summary className="cursor-pointer text-xs font-bold text-navy">ویرایش هزینه‌های گیرندهٔ {i+1} {p.receiverName&&`· ${p.receiverName}`}</summary>
                   {partnerCompanyId&&!p.id&&<p role="status" className="mt-1 text-xs text-ink-soft">
                     {quote?.key!==quoteBody?"محاسبه هزینه‌ها…":quote.error||(
                       prices[i]?.contract?"کرایه از نرخ ثبت‌شده شرکت محاسبه شد.":
@@ -578,9 +607,9 @@ export default function InvoiceEntry() {
                     <Field label="کرایه شهری (+) · ریال"><MoneyInput className="input" value={p.declaredCityCost} onChange={upd(i, "declaredCityCost")} /></Field>
                   </div>
                   <div className="mt-2 flex items-center justify-between rounded-xl bg-navy px-3 py-2 text-white">
-                    <span className="text-xs font-bold">جمع طلب این رسید</span>
-                    <b className="tabular-nums" dir="ltr">{fmt(totalDueOf(priced(p,i)))}</b>
-                  </div></>}
+                    <span className="text-xs font-bold">جمع طلب این گیرنده (ریال)</span>
+                    <b className="tabular-nums" dir="ltr">{!p.id&&quoteStatus||fmt(totalDueOf(priced(p,i)))}</b>
+                  </div></details></>}
                 </div>
               )}
               <p className="col-span-full text-[11px] text-ink-soft">ماشین (نوع، پلاک، ساعت خروج) یک‌بار بالای فرم ثبت می‌شود. بیجک، باربری و ارسال از «انبار»؛ «رسیدن به مقصد»، «تحویل از گیرنده» و «خارج شهر» از «CRM / ERM».</p>
@@ -629,7 +658,7 @@ export default function InvoiceEntry() {
         <div className="card flex flex-wrap items-center gap-3 bg-teal-soft p-2">
           <span className="text-xs font-bold text-navy">{totals.receivers} گیرنده • {totals.items} قلم • جمع ارزش کالا: <span className="text-teal">{fmt(totals.goods)} ریال</span></span>
           {error && <span className="flex items-center gap-1 rounded-lg bg-danger-soft px-2 py-1 text-xs text-danger"><AlertTriangle size={13} /> {error}</span>}
-          <span className="me-auto text-[11px] text-ink-soft">{isAdmin ? `جمع طلب همه‌ی رسیدها: ${fmt(totals.due)} ریال • ` : ""}هزینه‌ها را از «مالی ← هزینه‌های فاکتور» هم می‌شود تغییر داد.</span>
+          <span className="me-auto text-[11px] text-ink-soft">{isAdmin ? `جمع طلب همه‌ی رسیدها: ${quoteStatus||fmt(totals.due)+" ریال"} • ` : ""}هزینه‌ها را از «مالی ← هزینه‌های فاکتور» هم می‌شود تغییر داد.</span>
           <button type="button" onClick={() => { clearDraft(draftKey); navigate(-1); }} className="btn-ghost h-8 border border-line-strong px-3 text-xs" title="انصراف و دور ریختن پیش‌نویس">انصراف</button>
           <button type="submit" disabled={saving || receiptUploading} className="btn-primary inline-flex h-8 items-center gap-1.5 px-4 text-xs">
             {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {editId ? "ذخیره‌ی تغییرات" : "ثبت فاکتور"}
