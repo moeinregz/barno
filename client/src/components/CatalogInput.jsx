@@ -31,7 +31,7 @@ export default function CatalogInput({table,field,form,row,options,setForm,child
   if(t==="rates"&&k==="destCity")return select(["همه شهرها",...(options.cities||[])]);
   if(t==="rates"&&k==="fromDate")return <>{children}<small>ماه ویرایش {new Intl.DateTimeFormat("fa-IR",{month:"long",year:"numeric",timeZone:"Asia/Tehran"}).format(new Date())}</small></>;
   if(t==="rates"&&k==="goodsName")return select(goods.map(g=>g.name),name=>set(name,{goodsCategory:goods.find(g=>g.name===name)?.category||""}));
-  if(t==="rates"&&k==="goodsCategory")return read(v);
+  if(t==="rates"&&k==="goodsCategory")return select(goods.map(g=>g.category?.trim()));
   if(t==="carrierContracts"&&k==="goodsName")return select(goods.map(g=>g.category));
   if(t==="carrierContracts"&&k==="carrier")return select(options.carriers||[]);
   return children;
