@@ -280,9 +280,11 @@ async function sendHeaderGroups(pool, headers, { state = null, quiet = false } =
 
         // هر گیرنده را با apiKey همین شرکت + اثرانگشت فعلی‌اش توی کش synced-rows ذخیره می‌کنیم تا
         // reconcileOnce بعداً بتواند ویرایش/حذف این ردیف را در VFP تشخیص بدهد.
+        const acknowledged=new Set((data?.parcels||[]).map(r=>String(r.foxproRowId)));
         const orphanRows = loadOrphanRows();
         let orphanDirty = false;
         for (const { header, items, pool: poolData } of group) {
+          if(!acknowledged.has(String(header.ID)))continue;
           syncedRows[String(header.ID)] = { apiKey, fingerprint: fingerprintFromInitialFetch(header, items, poolData) };
           // اگر همین رسید قبلاً به‌صورت orphan ثبت شده بود، سرور آن را «تصاحب» کرده؛ ورودی orphan حذف می‌شود.
           const k = recipientKey(header);
@@ -316,7 +318,42 @@ async function sendHeaderGroups(pool, headers, { state = null, quiet = false } =
   return counts;
 }
 
+// An explicit admin reset invalidates local acknowledgments. Reimport old rows silently.
+async function refreshRevision(){
+  if(!process.env.SYNC_PROVISION_SECRET)return;
+  const {data}=await apiClient.get("/api/partner/sync-revision",{headers:{"X-Provision-Secret":process.env.SYNC_PROVISION_SECRET}});
+  const state=loadState();
+  if(!state.checkedReceiptsV1&&!data?.shipmentRevision){
+    const rows=loadSyncedRows();
+    for(const ids of chunk(Object.keys(rows).map(Number),500)){
+      const answer=await apiClient.post("/api/partner/sync-present",{ids},{headers:{"X-Provision-Secret":process.env.SYNC_PROVISION_SECRET}});
+      if(!Array.isArray(answer.data?.ids))throw Error("Invalid receipt check");
+      const present=new Set(answer.data.ids);
+      for(const id of ids)if(!present.has(id))delete rows[String(id)];
+    }
+    saveSyncedRows(rows);
+    state.checkedReceiptsV1=true;
+    saveState(state);
+  }
+  if(!data?.syncRevision||state.syncRevision===data.syncRevision)return;
+  saveCompanyCache({});
+  if(data.shipmentRevision&&state.shipmentRevision!==data.shipmentRevision){
+    if(state.rebuilding!==data.shipmentRevision){
+      saveSyncedRows({});
+      saveOrphanRows({});
+      state.rebuilding=data.shipmentRevision;
+      saveState(state);
+    }
+    if(!await catchUpOnce({quiet:true,all:true}))return false;
+    delete state.rebuilding;
+    state.shipmentRevision=data.shipmentRevision;
+    state.lastId=loadState().lastId;
+  }
+  state.syncRevision=data.syncRevision;
+  saveState(state);
+}
 async function syncOnce() {
+  try{if(await refreshRevision()===false)return}catch(e){log("بررسی درخواست بازیابی انجام نشد",e.message);if(loadState().rebuilding)return}
   const state = loadState();
   log(`شروع sync (آخرین ID قبلی: ${state.lastId ?? 0}) - SQL: ${sqlConfig.server}:${sqlConfig.port}/${sqlConfig.database} - ستون حواله: FactorsRiz.${HAVALE_ITEM_COLUMN}`);
 
@@ -512,13 +549,14 @@ async function catchUpOnce({ quiet = CATCHUP_QUIET, all = false } = {}) {
     }
     if (all && !failed && allIds.length) {
       const st = loadState();
-      st.lastId = Math.max(Number(st.lastId) || 0, ...allIds);
+      st.lastId = allIds.reduce((max,id)=>Math.max(max,id),Number(st.lastId)||0);
       saveState(st);
       log(`مارکر روی ${st.lastId} رفت (دور عادی از اینجا به بعد را می‌فرستد).`);
     }
 
     const o = await syncOrphans(pool, { quiet });
     log(`پایان بازیابی -> گیرنده‌ی تازه‌اضافه‌شده به فاکتورهای موجود: ${added} | بدون FactorsGir ← ثبت: ${o.created}، آپدیت: ${o.updated}، حذف: ${o.deleted}، ناموفق: ${o.failed}`);
+    return !failed&&!o.failed;
   } catch (err) {
     log("❌ خطا در حین بازیابی:", err.message);
   } finally {
@@ -675,12 +713,15 @@ async function reconcileOnce(forceAll = false) {
       try {
         // موقع --force-reconcile یا بازنویسی خودکارِ بعد از تغییر نسخه‌ی اثرانگشت،
         // سرور نباید برای جابه‌جایی‌های مرحله پیامک بفرستد.
-        await apiClient.patch(
+        const {data:syncResult}=await apiClient.patch(
           "/api/partner/shipments/sync",
           { invoiceNumber, receivers },
           { headers: { "X-API-Key": apiKey, ...(skipSms ? { "X-Skip-Notifications": "true" } : {}) } }
         );
         for (const r of receivers) {
+          if(syncResult?.notFoundFoxproRowIds?.some(id=>String(id)===String(r.foxproRowId))){
+            delete syncedRows[String(r.foxproRowId)];continue;
+          }
           const cached = syncedRows[String(r.foxproRowId)];
           if (cached && cached._pendingFingerprint) {
             cached.fingerprint = cached._pendingFingerprint;

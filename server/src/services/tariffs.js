@@ -7,8 +7,10 @@ function quote(p,rates,field,rise=0,date=today()){
   const lines=items?.length?items:[{title:p.content,quantity:p.goodsQuantity}];
   let total=0;
   for(const item of lines){
-    const matches=rates.filter(r=>active(r,date)&&city(r.destCity)===city(p.receiverCity)
-      && (!/[-–]/.test(r.destCity)||norm(r.destCity)===norm(p.receiverCity))&&norm(r.goodsName)===norm(item.title));
+    const relevant=rates.filter(r=>active(r,date)&&norm(r.goodsName)===norm(item.title));
+    const local=relevant.filter(r=>city(r.destCity)===city(p.receiverCity)
+      && (!/[-–]/.test(r.destCity)||norm(r.destCity)===norm(p.receiverCity)));
+    const matches=local.length?local:relevant.filter(r=>norm(r.destCity)==="همهشهرها");
     matches.sort((a,b)=>(b.fromDate||"").localeCompare(a.fromDate||"")||b.id-a.id);
     const r=matches[0],qty=Number(item.quantity);
     if(!r||r[field]==null||r[field]<0||!Number.isInteger(qty)||qty<1)return null;
@@ -60,9 +62,21 @@ async function exactRoute(db,raw,method,name,address="",settings){
   return candidates.length===1?db.unloadingWarehouse.findUnique({where:{id:candidates[0].id}}):null;
 }
 async function carrier(db,p){
-  if(!p.carrierName||p.foxproRowId!=null||p.warehouseExitMode==="DIRECT")return null;
+  if(!p.carrierName||p.warehouseExitMode==="DIRECT")return null;
   const rows=await db.baseCarrierContract.findMany({where:{carrier:p.carrierName}});
-  return quote(p,rows,"freight");
+  if(!rows.length)return null;
+  const categories=await require("./goodsCategories").goodsCategories(db);
+  const names=categories(p);
+  const items=parseItems(p.items)||[];
+  const lines=items.length?items:[{title:p.content,quantity:p.goodsQuantity}];
+  let total=0;
+  for(const [index,item] of lines.entries()){
+    const fare=title=>quote({...p,items:[{...item,title}]},rows,"freight");
+    const result=(names[index]?fare(names[index]):null)??fare(item.title);
+    if(result==null)return null;
+    total+=result;
+  }
+  return Number.isSafeInteger(total)?total:null;
 }
 async function setup(db,name,day=today()){
   if(!name)return {};
@@ -80,12 +94,17 @@ function price(p,{customer:c={},rates=[],day=today(),increase=0}){
   const freightCost=rate??(base==null?null:Math.round(base*(1+(c.freightRise||0)/100)));
   const basis=p.agreedFreightCost??freightCost;
   const vatCost=c.vatPercent!=null&&basis!=null&&(p.vatCost==null||p.vatCost==="")?Math.round(basis*c.vatPercent/100):p.vatCost;
-  return {freightCost,vatCost,contract:rate!=null,increase:rate!=null?increase||c.freightRise||0:c.freightRise||0};
+  const insuranceRate=p.insuranceType==="GOLDEN"?c.insuranceGold:c.insuranceNormal;
+  const insuranceCost=insuranceRate!=null&&basis!=null?Math.round(basis*insuranceRate/10000000):p.insuranceCost;
+  const extraFreightCost=p.extraFreightCost==null||p.extraFreightCost===""?c.extraPerReceiver??p.extraFreightCost:p.extraFreightCost;
+  return {freightCost,vatCost,insuranceCost,extraFreightCost,contract:rate!=null,increase:rate!=null?increase||c.freightRise||0:c.freightRise||0};
 }
 async function apply(db,p,config,userId){
   const c=config.customer||{};
   if(p.foxproRowId!=null)return;
-  const {freightCost,vatCost}=price(p,config);
+  const {freightCost,vatCost,insuranceCost,extraFreightCost}=price(p,config);
+  if(insuranceCost!=null)p.insuranceCost=insuranceCost;
+  if(extraFreightCost!=null)p.extraFreightCost=extraFreightCost;
   if(freightCost!=null)p.freightCost=freightCost;
   if(vatCost!=null)p.vatCost=vatCost;
   p.financeTerms=JSON.stringify({tax:c.taxPercent||0,clearance:c.clearancePercent||0,per:c.perReceiverCost||0});

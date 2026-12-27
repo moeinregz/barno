@@ -1,6 +1,7 @@
 const { createHash } = require("node:crypto");
 const { officialCarrier } = require("../services/partyDirectory.service");
 const prisma = require("../config/prisma");
+const catalog=require("../services/catalog");
 const { TABLES } = require("../data/baseTables");
 
 const tableOr404 = (req, res) => {
@@ -95,7 +96,7 @@ async function meta(req, res) {
       if(key==="unloadings") continue;
       let count = null;
       try { count = await prisma[t.model].count(t.where ? { where: t.where } : undefined); } catch { /* جدول هنوز ساخته نشده */ }
-      out.push({ key, title: t.title, icon: t.icon, hidden: !!t.hidden, existingRowsOnly: !!t.existingRowsOnly, list: t.list, fields: t.fields.map(f => f.carrierRef ? {...f,type:"enum",options} : f), filters: t.filters || null, count });
+      out.push({ key, model:t.model, title: t.title, icon: t.icon, hidden: !!t.hidden, existingRowsOnly: !!t.existingRowsOnly, list: t.list, fields: t.fields.map(f => f.carrierRef ? {...f,type:"enum",options} : f), filters: t.filters || null, count });
     }
     res.json({ tables: out });
   } catch (err) { fail(res, err); }
@@ -663,7 +664,8 @@ async function importExcel(req, res) {
   } catch (err) { fail(res, err); }
 }
 
-async function saveBaseRow(t, data, id) {
+async function saveBaseRow(t, data, id, auto=false) {
+  if(catalog.models.includes(t.model))return catalog.save(prisma,t.model,data,id,auto);
   if (data.defaultCarrierCode && !await prisma.baseCarrier.findFirst({
     where:{...officialCarrier,code:data.defaultCarrierCode},select:{id:true}
   })) throw Object.assign(new Error("باربری پیش‌فرض در فهرست باربری‌ها نیست."),{status:400});
@@ -689,9 +691,10 @@ async function saveBaseRow(t, data, id) {
 
 async function create(req, res) {
   const t = tableOr404(req, res); if (!t) return;
-  if (t.existingRowsOnly) return res.status(405).json({ error: "در این جدول فقط ویرایش ردیف‌های موجود مجاز است." });
+  if (t.existingRowsOnly && t.model!=="unloadingWarehouse") return res.sendStatus(405);
   try {
-    const row = await saveBaseRow(t, coerce(t, req.body || {}));
+    const auto=catalog.models.includes(t.model);
+    const row=await saveBaseRow(t,coerce(t,auto?{...req.body,code:"0"}:req.body||{}),null,auto);
     afterMutation(t);
     res.status(201).json({ row });
   } catch (err) { fail(res, err); }
@@ -701,6 +704,8 @@ async function update(req, res) {
   const t = tableOr404(req, res); if (!t) return;
   try {
     const data = coerce(t, { ...(req.body || {}), id: 1 });
+    if(catalog.models.includes(t.model))delete data.code;
+    if(t.model==="unloadingWarehouse"){delete data.city;delete data.province;}
     const row = await saveBaseRow(t, data, Number(req.params.id));
     afterMutation(t);
     res.json({ row });

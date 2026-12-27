@@ -160,7 +160,7 @@ function RecipientTracking({ focusId, onDial }) {
             setF((current) => ({ ...current, fromReceiver: value, returnLoad: value ? "1" : current.returnLoad }));
           }}>
             <option value="">تحویل از گیرنده: همه</option>
-            <option value="1">از گیرنده تحویل گرفتیم</option>
+            <option value="1">بار برگشتی تحویل گرفته شد</option>
             <option value="0">از گیرنده تحویل نگرفتیم</option>
           </select>
           <select className="input w-auto" title="کرایه" value={f.payment} onChange={(e) => set("payment", e.target.value)}>
@@ -336,8 +336,8 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
           {row.isReturnLoad && <Cell label="تحویل از گیرنده">
             <label className="inline-flex items-center gap-1">
-              <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(row.receivedFromReceiver)} disabled={locked}
-                onChange={(event) => onTick({ receivedFromReceiver: event.target.checked })} /> از گیرنده تحویل گرفتیم
+              <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(row.receivedFromReceiver)} disabled={locked||row.isSend}
+                onChange={(event) => onTick({ receivedFromReceiver: event.target.checked })} /> بار برگشتی تحویل گرفته شد
             </label>
           </Cell>}
           <Cell label="ارسال"><StepCell on={stepsOf(row).sent} date={row.dispatchDate} /></Cell>

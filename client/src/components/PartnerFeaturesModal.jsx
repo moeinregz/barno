@@ -10,6 +10,7 @@ const SOURCES = [
 
 // تنظیمات ویژه‌ی هر شرکت: API اطلاعات حمل، کد تحویل (تایید خودکار با پاکشوما)، برچسب کرایه و «شماره حواله به‌عنوان کد پیگیری».
 export default function PartnerFeaturesModal({ partner, onClose, onSaved }) {
+  const [defaults,setDefaults]=useState(null);
   const [labelApiEnabled, setLabelApiEnabled] = useState(Boolean(partner.labelApiEnabled));
   const [deliveryCodeEnabled, setDeliveryCodeEnabled] = useState(Boolean(partner.deliveryCodeEnabled));
   const [havaleSource, setHavaleSource] = useState(partner.havaleSource || "NONE");
@@ -25,7 +26,7 @@ export default function PartnerFeaturesModal({ partner, onClose, onSaved }) {
     setSaving(true);
     setMsg(null);
     try {
-      await api.patch(`/admin/partners/${partner.id}`, { labelApiEnabled, deliveryCodeEnabled, havaleSource, havaleAsTracking, freightPayerLabels, showPakshomaCodes, showReceiverConfirm });
+      await api.patch(`/admin/partners/${partner.id}`, { defaults, labelApiEnabled, deliveryCodeEnabled, havaleSource, havaleAsTracking, freightPayerLabels, showPakshomaCodes, showReceiverConfirm });
       setMsg({ ok: true, text: "ذخیره شد. این تنظیمات برای فاکتورهای جدید اعمال می‌شود." });
       onSaved?.();
     } catch (err) {
@@ -69,6 +70,10 @@ export default function PartnerFeaturesModal({ partner, onClose, onSaved }) {
           <button type="button" onClick={onClose} className="text-ink-soft hover:text-danger" aria-label="بستن"><X size={18} /></button>
         </div>
 
+        <fieldset className="grid grid-cols-3 gap-2 text-sm"><legend className="font-bold mb-2">پیش‌فرض فاکتور و مشتری</legend>
+          {Object.entries({defFreight:["کرایه","PREPAID","پیش‌کرایه","POSTPAID","پس‌کرایه"],defDelivery:["تحویل","AT_TERMINAL","باربری","AT_ADDRESS","محل"],defInsurance:["بیمه","NORMAL","عادی","GOLD","طلایی"]}).map(([key,[label,a,b,c,d]])=>
+            <label key={key}>{label}<select className="input" value={(defaults||partner.defaults)?.[key]||""} onChange={e=>setDefaults({...defaults||partner.defaults,[key]:e.target.value})}><option value="">عمومی</option><option value={a}>{b}</option><option value={c}>{d}</option></select></label>)}
+        </fieldset>
         {check(labelApiEnabled, setLabelApiEnabled, "API اطلاعات حمل (برچسب بیجک)", "شرکت با کلید API خودش اطلاعات بیجک (شامل کالا) گیرنده‌ها را با شماره حواله دریافت می‌کند: GET /api/partner/bijak/:havale")}
         {check(deliveryCodeEnabled, setDeliveryCodeEnabled, "سیستم کد تحویل", "تحویل‌دهنده‌ی ما کدِ گرفته‌شده از گیرنده را با شماره حواله ثبت می‌کند و همان لحظه کد به وب‌سرویس پاکشوما فرستاده می‌شود؛ پاسخ درست/نادرست پاکشوما خودکار ثبت می‌شود (بدون تایید دستی). فقط برای شرکت پاکشوما روشن کنید.")}
 

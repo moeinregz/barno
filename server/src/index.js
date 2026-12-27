@@ -1,4 +1,11 @@
 require("dotenv").config();
+// Boot only once the additive MySQL changes are available to the generated client.
+require("../scripts/catalog-upgrade")().then(start).catch(error=>{
+  console.error("Catalog initialization failed",error.message);
+  process.exit(1);
+});
+
+function start(){
 const http = require("http");
 const app = require("./app");
 const prisma = require("./config/prisma");
@@ -86,3 +93,5 @@ setInterval(async()=>{
   try {await alarms(prisma);} catch(error){console.error("work reminders",error.message);}
   finally{checkingAlarms=false;}
 },30000).unref();
+
+}

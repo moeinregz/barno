@@ -263,6 +263,7 @@ export default function Layout({ children, wide }) {
     {
       key: "settings", label: "اطلاعات و تنظیمات", icon: Database,
       items: [
+        { to: "/settings/maintenance", icon: ShieldCheck, label: "پاک‌سازی انتخابی", show: isAdmin },
         { to: "/base-data", icon: Database, label: "اطلاعات پایه", show: isAdmin },
         { to: "/partners", icon: Building2, label: "شرکت‌های طرف قرارداد", show: isAdmin },
         { to: "/leads", icon: Handshake, label: "درخواست‌های همکاری", show: isAdmin },

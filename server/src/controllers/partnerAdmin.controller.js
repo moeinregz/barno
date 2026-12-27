@@ -12,6 +12,11 @@ async function listPartners(req, res) {
     orderBy: { createdAt: "desc" },
     include: { _count: { select: { invoices: true } } },
   });
+  const customers=await prisma.baseCustomer.findMany({select:{name:true,defFreight:true,defDelivery:true,defInsurance:true}});
+  for(const p of partners){
+    const matches=customers.filter(c=>c.name===p.name);
+    if(matches.length===1)p.defaults=matches[0];
+  }
   res.json({ partners });
 }
 
@@ -49,6 +54,19 @@ async function updatePartner(req, res) {
   }
 
   try {
+    const defaults=req.body.defaults;
+    if(defaults){
+      const current=await prisma.partnerCompany.findUnique({where:{id}});
+      if(!current||data.name)return res.status(400).json({error:"ابتدا نام شرکت را ذخیره کنید."});
+      const rows=await prisma.baseCustomer.findMany({where:{name:current.name},take:2});
+      if(rows.length>1)return res.status(409).json({error:"چند مشتری هم‌نام ثبت شده است."});
+      const values={name:current.name};
+      for(const [key,allowed] of Object.entries({defFreight:["PREPAID","POSTPAID"],defDelivery:["AT_TERMINAL","AT_ADDRESS"],defInsurance:["GOLD","NORMAL"]})){
+        if(defaults[key]&&!allowed.includes(defaults[key]))return res.status(400).json({error:"پیش‌فرض نامعتبر است."});
+        values[key]=defaults[key]||null;
+      }
+      await require("../services/catalog").save(prisma,"baseCustomer",values,rows[0]?.id,true);
+    }
     const partner = await prisma.partnerCompany.update({ where: { id }, data });
     if (freightPayerLabels !== undefined || showPakshomaCodes !== undefined || showReceiverConfirm !== undefined) await refreshFreightLabelFlags(); // برچسب‌ها فوراً عوض شوند
     res.json({ partner });

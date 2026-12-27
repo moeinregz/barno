@@ -12,7 +12,7 @@ import { emptyItem } from "../parcelItems";
  * @param {{title:string, quantity:string|number, receiptNumber?:string, goodsValue?:string|number}[]} items
  * @param {(items) => void} onChange
  */
-export default function ParcelItemsEditor({ items, onChange, showProductCode = false }) {
+export default function ParcelItemsEditor({ items, onChange, hideHavale=false, showProductCode = false }) {
   const rows = items && items.length ? items : [emptyItem()];
 
   function updateRow(index, field, value) {
@@ -55,14 +55,14 @@ export default function ParcelItemsEditor({ items, onChange, showProductCode = f
                 />
               </div>
             )}
-            <div>
+            {!hideHavale&&<div>
               {i === 0 && <p className="text-[11px] text-ink-soft mb-1">شماره حواله</p>}
               <input
                 className="input"
                 value={it.receiptNumber || ""}
                 onChange={(e) => updateRow(i, "receiptNumber", e.target.value)}
               />
-            </div>
+            </div>}
             <div>
               {i === 0 && <p className="text-[11px] text-ink-soft mb-1">تعداد</p>}
               <input

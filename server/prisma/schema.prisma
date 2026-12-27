@@ -197,6 +197,10 @@ model PakshomaDeliverySettings {
 // مرسوله (از فرم ویرایش مرسوله) این مقدار را عوض کند - که همان «حالت دوم:
 // مقدار متفاوت برای همین رسید» است.
 model AppSettings {
+  catalogReady Boolean @default(false)
+  syncRevision String?
+  shipmentRevision String?
+  routingEnabled Boolean @default(true)
   id                Int     @id @default(1)
   defaultCarrierName String?
 
@@ -352,6 +356,7 @@ model Invoice {
 // همه فیلدهای مالی، وضعیت ۵ مرحله‌ای، فایل‌ها و بیجک روی همین مدل هستند
 // چون هرکدام مستقل برای هر گیرنده تعریف می‌شوند.
 model Parcel {
+  manualFields String? @db.Text
   receiptUserId Int?
   postCollector String?
   postReceivedAt DateTime?
@@ -686,6 +691,9 @@ model PartnershipLead {
 // تخلیه بارها و کرایه‌ها. تعریف ستون‌ها و فرم هرکدام در server/src/data/baseTables.js است.
 // ---------------------------------------------------------------------
 model BaseCity {
+  province String?
+  provincePhone String?
+  ambassadorsJson String? @db.Text
   ambassador String?
   ambassadorNote String? @db.Text
   id        Int      @id @default(autoincrement())
@@ -698,6 +706,7 @@ model BaseCity {
 }
 
 model BaseGoods {
+  categoryCode String?
   id        Int      @id @default(autoincrement())
   code      String   @unique
   name      String
@@ -724,6 +733,10 @@ model BaseCarrier {
 }
 
 model BaseCustomer {
+  registrationNote String? @db.Text
+  financeNote String? @db.Text
+  supportNote String? @db.Text
+  operationsNote String? @db.Text
   freightRise Float?
   clearancePercent Float?
   taxPercent Float?

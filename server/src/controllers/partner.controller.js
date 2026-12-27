@@ -105,25 +105,9 @@ async function createPartnerShipment(req, res) {
   // می‌کنیم تا توی داشبورد/محموله‌ها نشان داده شود. داده‌های فاکتور (که
   // قبلاً توسط ادمین تایید و تکمیل شده بود) دست‌نخورده می‌ماند.
   if (existing) {
-    if (existing.pendingFoxproEntry) {
-      const updated = await prisma.invoice.update({
-        where: { id: existing.id },
-        data: { pendingFoxproEntry: false },
-        include: { parcels: true },
-      });
-      return res.status(200).json({
-        invoiceId: updated.id,
-        invoiceNumber: updated.invoiceNumber,
-        approvalStatus: updated.approvalStatus,
-        parcels: updated.parcels.map((p) => ({ id: p.id, trackingCode: p.trackingCode, receiverName: p.receiverName })),
-        message: "این فاکتور قبلاً توی سایت ثبت و تایید شده بود؛ حالا که توی VFP هم پیدا شد، در داشبورد نمایش داده می‌شود.",
-      });
-    }
-    // فاکتورِ همین شرکتِ فاکس‌پرو که قبلاً ثبت شده: گیرنده‌های تازه/جاافتاده به همان فاکتور اضافه
-    // می‌شوند (به‌جای 409 که باعث گم‌شدن بقیه‌ی گیرنده‌ها می‌شد). فاکتور شرکت دیگر / شرکت API-ای = 409.
     if (isFromVfp && existing.partnerCompanyId === req.partnerCompany.id) {
       // فاکتور قبلاً بدون تلفن/شهر/آدرس فرستنده ثبت شده بود؟ اگر حالا فرستاده شده، فقط جاهای خالی پر می‌شود.
-      const fill = {};
+      const fill = existing.pendingFoxproEntry?{pendingFoxproEntry:false}:{};
       if (!existing.senderPhone && typeof senderPhone === "string" && senderPhone.trim()) fill.senderPhone = senderPhone.trim();
       if (!existing.senderCity && typeof senderCity === "string" && senderCity.trim()) fill.senderCity = senderCity.trim();
       if (!existing.senderAddress && typeof senderAddress === "string" && senderAddress.trim()) fill.senderAddress = senderAddress.trim();
@@ -490,7 +474,8 @@ async function syncShipmentUpdates(req, res) {
       havaleNumber: r.havaleNumber,
     });
     Object.assign(data, havalePatch);
-    const updatedParcel = await prisma.parcel.update({ where: { id: parcel.id }, data });
+    require("../services/manualFields").protect(parcel,data);
+    const updatedParcel = await prisma.parcel.update({ where: { id: parcel.id, updatedAt:parcel.updatedAt }, data });
     await upsertReceiverFromShipment(updatedParcel);
     // فقط وقتی مرحله واقعاً عوض شده (نه هر بار که دوباره sync می‌شود)، طبق
     // پنل SMS برای همون مرحله + همین شرکت (req.partnerCompany) پیامک می‌رود.
@@ -525,7 +510,7 @@ async function syncShipmentDeletions(req, res) {
 
   const affectedInvoiceIds = [...new Set(parcels.map((p) => p.invoiceId))];
 
-  await prisma.parcel.deleteMany({ where: { id: { in: parcels.map((p) => p.id) } } });
+  const removed=await prisma.parcel.deleteMany({ where: { id: { in: parcels.map((p) => p.id) },manualFields:null,stageManual:false } });
 
   // اگر بعد از این حذف، فاکتوری دیگر هیچ مرسوله‌ای نداشت (یعنی همه‌ی
   // گیرنده‌هایش توی VFP حذف شده بودند)، خود فاکتور را هم پاک می‌کنیم تا
@@ -539,5 +524,5 @@ async function syncShipmentDeletions(req, res) {
     }
   }
 
-  res.json({ deletedCount: parcels.length, deletedInvoiceIds });
+  res.json({ deletedCount: removed.count, retained:parcels.length-removed.count, deletedInvoiceIds });
 }

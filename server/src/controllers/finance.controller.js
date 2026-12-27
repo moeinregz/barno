@@ -131,6 +131,23 @@ async function listEntries(req, res) {
     orderBy: [{ entryDate: "desc" }, { id: "desc" }],
     take: 500,
   });
+  if(kind==="CARRIER"){
+    const direct=entries.filter(e=>e.entryType==="DIRECT_FREIGHT"&&e.receiptNo?.startsWith("EXIT:"));
+    if(direct.length){
+      const ids=direct.map(e=>e.receiptNo.slice(5));
+      const rows=await prisma.parcel.findMany({where:{OR:[
+        {warehouseExitBatch:{in:ids}},
+        {id:{in:ids.filter(x=>/^legacy-\d+$/.test(x)).map(x=>Number(x.slice(7)))}}
+      ]},select:{id:true,warehouseExitBatch:true,receiptNumber:true,trackingCode:true}});
+      const receipts=new Map();
+      for(const row of rows){
+        const id="EXIT:"+(row.warehouseExitBatch||"legacy-"+row.id);
+        if(!receipts.has(id))receipts.set(id,new Set());
+        receipts.get(id).add(row.receiptNumber||row.trackingCode);
+      }
+      for(const e of direct)e.receiptNo=[...(receipts.get(e.receiptNo)||[])].join("، ");
+    }
+  }
   res.json({ entries: await withDamageDetails(entries, (entry) =>
     entry.entryType === "DAMAGE" ? Number(/^CRM-DAMAGE:(\d+)$/.exec(entry.receiptNo || "")?.[1]) : null) });
 }

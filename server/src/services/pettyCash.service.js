@@ -1,5 +1,6 @@
 const { cityDefault } = require("./ambassadorFund");
 const fields = {
+  declaredCarrierFreightCost:"کرایه اعلامی باربری",declaredCarrierOtherCosts:"سایر هزینه‌های اعلامی",declaredCarrierCityCost:"خرج شهری اعلامی",
   ambassadorCost: "هزینه سفیر",
   carrierFreightCost: "کرایه باربری", carrierOtherCosts: "سایر هزینه‌های باربری", carrierCityCost: "خرج شهری باربری",
   waitingCost: "هزینه معطلی", outOfCityExtraFreightCost: "هزینه اضافه خارج از شهر",
@@ -25,7 +26,7 @@ async function updateExpenses(db, parcelId, data, accountId, userId, include, { 
   if (!parcel) throw problem("مرسوله پیدا نشد.");
   if (data.ambassadorCost > 0 && parcel.arrivalAmbassadorName == null && parcel.receiverCity) {
     const city = cityDefault(await db.baseCity.findMany({
-      select: { name: true, ambassador: true, ambassadorNote: true },
+      select: { name: true, province:true, ambassador: true, ambassadorNote: true },
     }), parcel.receiverCity);
     if (city?.ambassador) {
       data.arrivalAmbassadorName = city.ambassador;

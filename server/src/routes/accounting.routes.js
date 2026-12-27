@@ -27,6 +27,11 @@ router.post("/city",run(async req=>{
     return tx.baseLedgerEntry.create({data});
   },{isolationLevel:"Serializable"});
 }));
+router.post("/carrier-quote",run(async({body})=>{
+  const parcel=await db.parcel.findUnique({where:{id:Number(body.id)}});
+  check(parcel&&typeof body.carrierName==="string");
+  return {cost:await require("../services/tariffs").carrier(db,{...parcel,carrierName:body.carrierName.trim()})};
+}));
 router.post("/quote",run(async({body:b})=>{
   check(money(b.companyId)&&Array.isArray(b.parcels));
   const company=await db.partnerCompany.findUnique({where:{id:b.companyId},select:{name:true}});

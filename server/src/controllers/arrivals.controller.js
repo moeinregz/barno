@@ -44,7 +44,8 @@ function extend(row, p, maxDaysOf, now) {
 }
 
 function whereOf(q) {
-  const where = buildWhere(q);
+  const where = buildWhere(q,true);
+  where.AND??=[];
   const hi = tri(q.hasIssue);
   if (hi !== null) where.AND.push({ hasIssue: hi });
   const ir = tri(q.issueResolved);
@@ -64,17 +65,19 @@ async function list(req, res) {
     const receiptRange = await receiptRangeFilter(prisma, q);
     const where = whereOf(q);
     where.AND.push(...receiptRange);
+    const direction=q.sort==="oldest"?"asc":"desc";
+    const orderBy=[{dispatchDate:direction},{id:direction}];
     const onlyLate = q.late === "1";
 
     let rows; let total;
     if (onlyLate) {
       where.AND.push({ isSend: true, arrivedAtDestination: false });
-      const all = await prisma.parcel.findMany({ where, include, orderBy: [{ dispatchDate: "asc" }, { id: "asc" }], take: 8000 });
-      const ext = all.map((p) => extend(rowOf(p), p, maxDaysOf, now)).filter((r) => r.lateDays > 0).sort((a, b) => b.lateDays - a.lateDays);
+      const all = await prisma.parcel.findMany({ where, include, orderBy, take: 8000 });
+      const ext = all.map((p) => extend(rowOf(p), p, maxDaysOf, now)).filter((r) => r.lateDays > 0);
       total = ext.length;
       rows = ext.slice((page - 1) * pageSize, page * pageSize);
     } else {
-      const orderBy = q.sort === "latest" ? [{ dispatchDate: "desc" }, { id: "desc" }] : [{ dispatchDate: "asc" }, { id: "asc" }];
+
       const [parcels, count] = await Promise.all([
         prisma.parcel.findMany({ where, include, orderBy, skip: (page - 1) * pageSize, take: pageSize }),
         prisma.parcel.count({ where }),

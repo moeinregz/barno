@@ -3,6 +3,10 @@ const normalize = value => String(value || "").trim().replace(/[يى]/g, "ی").r
 function cityDefault(cities, city) {
   const name = normalize(city);
   if (!name) return null;
+  const [town,region]=name.split(" - ");
+  if(region)cities=cities.filter(c=>!(c.province||normalize(c.name).split(" - ")[1])||normalize(c.province||normalize(c.name).split(" - ")[1])===region);
+  const local=cities.filter(c=>normalize(c.name).split(" - ")[0]===town&&normalize(c.province)===region);
+  if(local.length===1)return local[0];
   const exact = cities.filter(c => normalize(c.name) === name);
   const matches = exact.length ? exact : cities.filter(c => normalize(c.name).split(" - ")[0] === name.split(" - ")[0]);
   return matches.length === 1 ? matches[0] : null;
@@ -19,7 +23,7 @@ async function list(db) {
       select: parcelFields,
       orderBy: { id: "desc" },
     }),
-    db.baseCity.findMany({ select: { name: true, ambassador: true, ambassadorNote: true } }),
+    db.baseCity.findMany({ select: { name: true, province:true, ambassador: true, ambassadorNote: true } }),
     db.pettyCashEntry.findMany({
       where: { source: { endsWith: ":ambassadorCost" } },
       select: { source: true, amount: true, createdAt: true, account: { select: { name: true } } },

@@ -32,7 +32,7 @@ function computeAutoStage(fields) {
     if (delivered) return 5;
     if (fields.arrivedAtDestination) return 4;
     if (sent) return 3;
-    return !fromFoxpro && fields.receivedFromReceiver === false ? 1 : 2;
+    return fields.receivedFromReceiver ? 2 : 1;
   }
   if (delivered) return 4;
   if (fields.arrivedAtDestination) return 3;

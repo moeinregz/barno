@@ -54,7 +54,18 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
   const dirty = (k) => (changed.includes(k) ? "ring-1 ring-gold" : "");
   const set = (k, v) => { setDraft((x) => ({ ...x, [k]: v })); setMsg(null); };
 
-  const carrierTotal = num(p.carrierFreightCost) + num(draft.carrierOtherCosts) + num(draft.carrierCityCost);
+  const [contract,setContract]=useState(null);
+  useEffect(()=>{
+    setContract(null);
+    if(!isAdmin||!draft.carrierName||p.warehouseExitMode==="DIRECT")return;
+    const c=new AbortController();
+    const timer=setTimeout(()=>api.post("/accounting/carrier-quote",{id:p.id,carrierName:draft.carrierName},{signal:c.signal})
+      .then(({data})=>{if(!c.signal.aborted)setContract(data.cost)})
+      .catch(()=>{if(!c.signal.aborted)setMsg({ok:false,text:"استعلام قرارداد ناموفق بود"})}),250);
+    return ()=>{clearTimeout(timer);c.abort()};
+  },[p.id,p.warehouseExitMode,isAdmin,draft.carrierName]);
+  const fare=draft.carrierName===p.carrierName?p.carrierFreightCost??contract:contract;
+  const carrierTotal = num(fare) + num(draft.carrierOtherCosts) + num(draft.carrierCityCost);
   const declaredTotal = num(draft.declaredCarrierFreightCost) + num(draft.declaredCarrierOtherCosts) + num(draft.declaredCarrierCityCost);
   async function save(e) {
     e?.preventDefault();
@@ -85,13 +96,13 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
     }
     setSaving(true); setMsg(null);
     try {
-      await api.put(`/crm/parcels/${p.id}/flags`, {
+      const {data:result}=await api.put(`/crm/parcels/${p.id}/flags`, { reportSms:true,
         ...(dispatchChanged ? { isSend: true, dispatchDate: sendDate } : {}),
         ...(arrivalChanged ? { arrivedAtDestination: true, arrivedDate: arrivalDate } : {}),
         sendSms,
         allowFoxpro: unlock && isAdmin,
       });
-      await onSaved?.({ dispatched: dispatchChanged });
+      await onSaved?.({ dispatched: dispatchChanged,sms:result.sms });
       setMsg({ ok: true, text: arrivalChanged ? "تاریخ رسیدن به مقصد ثبت شد." : "تاریخ ارسال ثبت شد." });
     } catch (error) {
       setMsg({ ok: false, text: error.response?.data?.error || "تاریخ ارسال ثبت نشد." });
@@ -122,7 +133,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
     setSaving(true); setMsg(null);
     try {
       await api.put(`/operations/parcels/${p.id}/warehouse-issue`, { resolved: !!p.warehouseIssue });
-      await onSaved?.();
+      await onSaved?.({resolved:p.warehouseIssue});
       setMsg({ ok: true, text: p.warehouseIssue ? "مشکل انبار رفع شد." : "گیرنده در امور مشکل‌داران انبار ثبت شد." });
     } catch (error) {
       setMsg({ ok: false, text: error.response?.data?.error || "ثبت مشکل انجام نشد." });
@@ -186,7 +197,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
           </Cell>}
         </Column>
         <Column>
-          {cost("carrierFreightCost", "کرایه قراردادی باربری", false, p.carrierFreightCost)}
+          {cost("carrierFreightCost", "کرایه قراردادی باربری", false, fare)}
           {cost("carrierOtherCosts", "سایر هزینه‌ها")}
           {cost("carrierCityCost", "خرج شهری")}
           <Cell label="جمع بدهی این رسید (ریال)" tone="bg-danger-soft"><div className="input tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</div></Cell>

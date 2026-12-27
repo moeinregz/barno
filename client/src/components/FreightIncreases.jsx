@@ -5,7 +5,7 @@ import { formatIsoDate } from "../stages";
 import JalaliDateInput from "./JalaliDateInput";
 
 const url = "/accounting/freight-increases";
-const empty = { sender: "", fromDate: "", toDate: "", percent: "" };
+const empty = { sender: "", fromDate: new Date(Date.now()+210*60000).toISOString().slice(0,10), toDate: "", percent: "" };
 const digits = s => s.replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d))
   .replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫", ".");
 

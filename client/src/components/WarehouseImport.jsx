@@ -40,7 +40,7 @@ export default function WarehouseImport({ onSaved }) {
     let count = 0;
     try {
       const extra = valid.reduce((sum, { fields, before }) => sum +
-        ["carrierOtherCosts", "carrierCityCost"].reduce((n, k) =>
+        ["carrierOtherCosts", "carrierCityCost","declaredCarrierFreightCost","declaredCarrierOtherCosts","declaredCarrierCityCost"].reduce((n, k) =>
           n + Math.max(0, Number(fields[k] ?? 0) - Number(before[k] ?? 0)), 0), 0);
       const pettyCashAccountId = await pick({}, { carrierOtherCosts: extra }, { required: true });
       if (pettyCashAccountId === undefined) return;

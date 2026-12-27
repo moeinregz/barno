@@ -46,6 +46,7 @@ import RouteFinder from "./pages/RouteFinder";
 import SmsPanel from "./pages/SmsPanel";
 import PakshomaTest from "./pages/PakshomaTest";
 import PakshomaLoadPrint from "./pages/PakshomaLoadPrint";
+import Maintenance from "./pages/Maintenance";
 import BaseData from "./pages/BaseData";
 import Accounts from "./components/Accounts";
 import FinanceLedger from "./pages/FinanceLedger";
@@ -322,6 +323,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/settings/maintenance" element={<ProtectedRoute roles={["ADMIN"]}><Maintenance/></ProtectedRoute>} />
       <Route
         path="/base-data/:table?"
         element={

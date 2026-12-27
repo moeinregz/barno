@@ -19,14 +19,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const trim = (v) => String(v ?? "").trim();
 const fail = (res, err) => { if(err.code==="P2025")return res.status(409).json({error:"وضعیت گیرنده تغییر کرده است. دوباره بررسی کنید."}); if(err.status)return res.status(err.status).json({error:err.message}); console.error("crm:", err); res.status(500).json({ error: "خطای سرور در CRM/ERM." }); };
 
-function buildWhere(q) {
+function buildWhere(q,includeAllResponses=false) {
   if (q.recipient !== undefined) {
     const id = Number(q.recipient);
     return { id: Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : 0 };
   }
   return { AND: [
     { invoice: { approvalStatus: "APPROVED" } },
-    { OR: [{ crmResponse: null }, { crmResponse: { not: "NO_ANSWER_2" } }] },
+    ...(includeAllResponses?[]:[{ OR: [{ crmResponse: null }, { crmResponse: { not: "NO_ANSWER_2" } }] }]),
     ...shipmentFilters(q),
   ] };
 }
@@ -91,7 +91,7 @@ async function detail(req, res) {
     const [cust, unl, cities, warehouses] = await Promise.all([
       sName ? prisma.baseCustomer.findFirst({ where: { name: sName } }) : null,
       city ? prisma.baseUnloading.findMany({ orderBy: { id: "asc" } }) : [],
-      city ? prisma.baseCity.findMany({ select: { name: true, ambassador: true, ambassadorNote: true } }) : [],
+      city ? prisma.baseCity.findMany({ select: { name: true, province:true, ambassador: true, ambassadorNote: true } }) : [],
       p.destinationHub || city ? prisma.unloadingWarehouse.findMany({ select: { city: true, province: true, floorPercent: true } }) : [],
 
     ]);
@@ -119,8 +119,7 @@ async function detail(req, res) {
       : warehouseMatches.length === 1 && warehouseMatches[0].floorPercent != null ? warehouseMatches[0].floorPercent
         : unloadings.length === 1 ? unloadings[0].floorPercent : null;
     const contacts = [...new Set(unloadings.map((u) => [u.tehranOperatorName, u.tehranOperatorMobile || u.tehranOperatorPhone].filter(Boolean).join(" · ")).filter(Boolean))];
-    const cityRows = sameCity(cities, "name");
-    const cityInfo = cityRows.length === 1 ? cityRows[0] : null;
+    const cityInfo = require("../services/ambassadorFund").cityDefault(cities,city);
     const unloadNote = unloadings.filter((u) => (u.shortDesc || "").trim())
       .map((u) => `${u.unloadName}: ${u.shortDesc.trim()}`).join(" | ");
     res.json({
@@ -172,6 +171,7 @@ async function applyFlags(id, b, user) {
       return { status: 400, body: { error: "تحویل از گیرنده مخصوص بار برگشتی است." } };
     }
     const received = b.receivedFromReceiver;
+    if(!received&&existing.isSend)return {status:409,body:{error:"ابتدا ارسال بار برگشتی را لغو کنید."}};
     const stage = existing.stage >= 3 || computeAutoStage(existing) >= 3
       ? Math.max(existing.stage, computeAutoStage(existing)) : received ? 2 : 1;
     const data = { receivedFromReceiver: received, stage, stageManual: fromFoxpro || existing.stageManual };
@@ -191,6 +191,8 @@ async function applyFlags(id, b, user) {
   else if (arrived) isSend = true;
 
   const now = new Date();
+  if(isSend&&!existing.isSend&&existing.stage<3&&existing.isReturnLoad&&!existing.receivedFromReceiver)
+    return {status:409,body:{error:"ابتدا تحویل بار برگشتی از گیرنده را ثبت کنید."}};
   const data = { isSend, arrivedAtDestination: arrived, isTahvil: delivered };
   data.dispatchDate = isSend ? dateOrNull(b.dispatchDate, existing.dispatchDate || now) : null;
   data.arrivedDate = arrived ? dateOrNull(b.arrivedDate, existing.arrivedDate || now) : null;
@@ -210,11 +212,13 @@ async function applyFlags(id, b, user) {
   data.stageManual = fromFoxpro; // مرسوله‌ی فاکس‌پرو با باز کردن قفل: همگام‌سازی بعدی مرحله را برنگرداند
   if (stage !== existing.stage) data.history = { create: { stage, note: `${proofLabel||"تیک مراحل"} در CRM/ERM توسط ${user?.name || "کاربر"}` } };
 
-  const parcel = await prisma.parcel.update({ where: { id, isTahvil:existing.isTahvil, ...(proofLabel?{receiverPhone:existing.receiverPhone}:{}) }, data, include: { invoice: { select: { partnerCompanyId: true, invoiceNumber: true, senderName: true, senderPhone: true } } } });
+  const parcel = await prisma.parcel.update({ where: { id, updatedAt:existing.updatedAt, isTahvil:existing.isTahvil, ...(proofLabel?{receiverPhone:existing.receiverPhone}:{}) }, data, include: { invoice: { select: { partnerCompanyId: true, invoiceNumber: true, senderName: true, senderPhone: true } } } });
+  let sms;
   if (stage !== existing.stage && b.sendSms !== false) {
-    notifyStageChange(prisma, parcel, stage, { manual: true }).catch((err) => console.error("📱 پیامک مرحله (CRM):", err.message));
+    const sending=notifyStageChange(prisma, parcel, stage, { manual: true }).catch((err) => console.error("📱 پیامک مرحله (CRM):", err.message));
+    if(b.reportSms===true)sms=await sending;
   }
-  return { status: 200, body: { row: rowOf({ ...parcel, invoice: { ...parcel.invoice, registeredAt: undefined } }) } };
+  return { status: 200, body: { sms,row: rowOf({ ...parcel, invoice: { ...parcel.invoice, registeredAt: undefined } }) } };
 }
 
 async function sendDeliveryOtp(req,res){
@@ -259,6 +263,7 @@ async function setInfo(req, res) {
     const data = await buildParcelUpdateData(input, existing);
     if(data.receiptNumber&&!existing.receiptNumber)data.receiptUserId=req.user.id;
     delete data.foxproRowId;
+    require("../services/manualFields").record(existing,data);
     if (b.waitingCost !== undefined) {
       const raw = String(b.waitingCost ?? "").trim().replace(/,/g, "");
       const cost = Number(raw);
@@ -327,9 +332,13 @@ async function ambassadors(req, res) {
       where: { receiverCity: parcel.receiverCity, arrivalAmbassadorName: { not: null } },
       select: { arrivalAmbassadorName: true }, distinct: ["arrivalAmbassadorName"],
     });
+    const city=require("../services/ambassadorFund").cityDefault(await prisma.baseCity.findMany(),parcel.receiverCity);
+    const assigned=city?.ambassadorsJson?JSON.parse(city.ambassadorsJson):[];
+    if(city?.ambassador)assigned.unshift({name:city.ambassador,notes:city.ambassadorNote});
     const names = history.map(p => p.arrivalAmbassadorName.trim()).filter(Boolean);
     const rows = names.length ? await prisma.basePerson.findMany({ where: { role: "سفیر", name: { in: names } },
       select: { id: true, name: true, notes: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }) : [];
+    assigned.forEach((a,i)=>{if(!rows.some(r=>r.name===a.name))rows.push({...a,id:-1-i})});
     res.json({ rows });
   } catch (error) { fail(res, error); }
 }

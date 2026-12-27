@@ -17,6 +17,11 @@ const {
 // انبارها فقط با ادمین است.
 router.use(verifyToken, requireRole("ADMIN", "EMPLOYEE", "COMPANY"));
 
+router.get("/routing-status",async(req,res,next)=>{
+  try{const row=await require("../config/prisma").appSettings.findUnique({where:{id:1},select:{routingEnabled:true}});
+    res.json({enabled:row?.routingEnabled!==false});
+  }catch(e){next(e)}
+});
 router.get("/", requireRole("ADMIN", "EMPLOYEE"), listWarehouses);
 router.get("/default-carrier-name", requireRole("ADMIN", "EMPLOYEE"), getDefaultCarrierName);
 router.put("/default-carrier-name", requireRole("ADMIN"), setDefaultCarrierName);

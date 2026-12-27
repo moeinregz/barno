@@ -6,6 +6,8 @@ import AddressMapPicker from "../components/AddressMapPicker";
 import { suggestNearestWarehouse } from "../nearestWarehouse";
 
 export default function RouteFinder() {
+  const [enabled,setEnabled]=useState(null);
+  useEffect(()=>{api.get("/warehouses/routing-status").then(r=>setEnabled(r.data.enabled)).catch(()=>setEnabled(false))},[]);
   const [address, setAddress] = useState("");
   const [company,setCompany]=useState(""),[companies,setCompanies]=useState([]),[method,setMethod]=useState("AT_ADDRESS");
   useEffect(()=>{api.get("/work/companies").then(r=>setCompanies(r.data)).catch(()=>{})},[]);
@@ -26,6 +28,7 @@ export default function RouteFinder() {
     }
   }
 
+  if(!enabled)return <Layout><div className="card mx-auto max-w-xl p-6">{enabled===null?"در حال بررسی وضعیت مسیریاب…":"مسیریاب در دسترس نیست. مدیر می‌تواند از اطلاعات پایه، انبارهای تخلیه بار، پنل را فعال کند."}</div></Layout>;
   return (
     <Layout>
       <div className="max-w-xl mx-auto space-y-5">

@@ -266,7 +266,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
         <section>
           <h3 className="font-bold text-navy mb-3 text-sm">محتوای مرسوله</h3>
           <div className="grid sm:grid-cols-3 gap-4">
-            <ParcelItemsEditor items={form.items} onChange={(items) => set("items", items)} showProductCode={isEdit || showPakshomaCodes} />
+            <ParcelItemsEditor hideHavale={isEdit} items={form.items} onChange={(items) => set("items", items)} showProductCode={isEdit || showPakshomaCodes} />
             {isEdit && <div className="sm:col-span-3">
               <label className="label" htmlFor="parcel-content">محتوای مرسوله</label>
               <textarea id="parcel-content" className="input" rows={2} value={manualContent ?? summarizeItems(form.items).content} onChange={(e) => setManualContent(e.target.value)} />

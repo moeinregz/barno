@@ -184,7 +184,7 @@ function smsVars(parcel, inv) {
     bijakNumber: parcel.bijakNumber || "",
     // لینک صفحه‌ی «تایید دریافت بار» (مخصوص پیامک مرحله‌ی رسید به مقصد)
     confirmLink: confirmUrl(parcel),
-    senderName: inv?.senderName || "",
+    senderName: parcel.pickupSender || inv?.senderName || "",
     paymentMethod: PAYMENT_TEXT[parcel.paymentMethod] || "",
     deliveryMethod: DELIVERY_TEXT[parcel.deliveryMethod] || "",
     // مبلغ کل این گیرنده (کرایه + ارزش افزوده + ...)؛ برای پیامک پس‌کرایه. واحد پول را خودتان در متن بنویسید.
@@ -277,7 +277,7 @@ async function notifyReceiverStage(prisma, parcel, stage, { manual = false } = {
   const isReturn = Boolean(parcel.isReturnLoad);
   const key = smsStageKey(stage, isReturn);
   const tag = `${parcel.trackingCode || parcel.id || "?"} مرحله ${stage}${isReturn ? " (برگشتی)" : ""}`;
-  const receiverMobile = normalizeIranMobile(parcel.receiverPhone);
+  const receiverMobile = normalizeIranMobile(parcel.receiverPhone)||normalizeIranMobile(parcel.receiverTel);
   if (!receiverMobile) {
     console.log(`📱 [${tag}] پیامک نرفت: شماره‌ی گیرنده موبایل معتبر نیست (${parcel.receiverPhone || "خالی"}).`);
     return { sent: false, reason: "INVALID_PHONE" };
@@ -296,7 +296,7 @@ async function notifyReceiverStage(prisma, parcel, stage, { manual = false } = {
   }
   const senderMobile = normalizeIranMobile(inv.senderPhone);
   if (senderMobile) blocked.add(senderMobile);
-  if (blocked.has(receiverMobile)) {
+  if (blocked.has(receiverMobile) && !(parcel.pickupSender?.trim() && parcel.pickupSender.trim() !== inv.senderName?.trim() && receiverMobile!==senderMobile)) {
     console.log(`📱 [${tag}] پیامک نرفت: شماره‌ی گیرنده با شماره‌ی تماس شرکت یا فرستنده یکی است.`);
     return { sent: false, reason: "SAME_AS_SENDER" };
   }
@@ -360,8 +360,9 @@ async function notifySenderDelivered(prisma, parcel, { manual = false } = {}) {
 // هر بار مرحله‌ی یک مرسوله عوض شد صدا زده می‌شود: پیامک مرحله برای گیرنده، و اگر مرحله‌ی آخر بود
 // پیامک تحویل کامل برای فرستنده. دو پیامک مستقل‌اند؛ خطای یکی جلوی دیگری را نمی‌گیرد.
 async function notifyStageChange(prisma, parcel, stage, opts = {}) {
+  let result={sent:false,reason:"API_ERROR"};
   try {
-    await notifyReceiverStage(prisma, parcel, stage, opts);
+    result=await notifyReceiverStage(prisma, parcel, stage, opts);
   } catch (err) {
     console.error("📱 خطا در پیامک مرحله (گیرنده):", err.message);
   }
@@ -372,6 +373,7 @@ async function notifyStageChange(prisma, parcel, stage, opts = {}) {
       console.error("📱 خطا در پیامک تحویل کامل (فرستنده):", err.message);
     }
   }
+  return {sent:!!result?.sent,reason:result?.reason};
 }
 
 // وقتی فاکتوری دستی ثبت یا توسط ادمین تایید شد (یا از فاکس‌پرو تازه آمد)، گیرنده‌های آن «مرحله‌ی اول» خود را
@@ -382,7 +384,7 @@ function notifyParcelsRegistered(prisma, parcels) {
   (async () => {
     for (const p of parcels || []) {
       try {
-        const stage = p.isReturnLoad ? Math.max(2, Number(p.stage) || 2) : 1;
+        const stage = p.isReturnLoad ? Number(p.stage)||1 : 1;
         await notifyStageChange(prisma, p, stage);
       } catch (err) {
         console.error("📱 خطا در پیامک مرحله ثبت:", err.message);

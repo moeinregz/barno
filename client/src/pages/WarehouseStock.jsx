@@ -36,6 +36,8 @@ function StockList({ initialSearch, problems }) {
   const [partner, setPartner] = useState("");
   const [partners, setPartners] = useState([]);
   const [city, setCity] = useState("");
+  const [smsResult,report]=useState("");
+  const [resolved,setResolved]=useState("");
   const [status, setStatus] = useState(problems ? "" : "inWh"); // پیش‌فرض: فقط ارسال‌نشده‌ها | "" = همه | sent | arrived | delivered
   // گیرنده‌ای که همین الان ذخیره شده، چند ثانیه در لیست می‌ماند (تا کاربر نتیجه را ببیند) و بعد از «انبار» حذف می‌شود.
   const [lingering, setLingering] = useState(() => new Set());
@@ -129,6 +131,8 @@ function StockList({ initialSearch, problems }) {
         </div>
       </div>
 
+      {smsResult&&<button role="status" className="rounded-xl p-3 bg-blue-50 text-navy" onClick={()=>report("")}>{smsResult} ×</button>}
+      {resolved&&<button role="status" className="rounded-xl p-3 bg-emerald-50 text-emerald-800" onClick={()=>setResolved("")}>{resolved} · مشکل حل شد ×</button>}
       {!problems && <WarehouseImport onSaved={() => load({ silent: true })} />}
       <div className="warehouse-filters card mb-3 flex flex-wrap items-center gap-2 p-2.5">
         <div className="relative min-w-0 flex-[1_1_16rem]">
@@ -204,7 +208,9 @@ function StockList({ initialSearch, problems }) {
                 openKey === key && (
                   <tr key={`${key}-d`} className="border-t border-gold bg-gold-soft/40">
                     <td colSpan={columns} className="p-0">
-                      <WarehouseDrawer parcel={p} isAdmin={isAdmin} carriers={carriers} onSaved={async ({ dispatched } = {}) => { if (dispatched) keepAWhile(p.id); await load({ silent: true }); }} />
+                      <WarehouseDrawer parcel={p} isAdmin={isAdmin} carriers={carriers} onSaved={async ({ dispatched,resolved,sms } = {}) => {
+                        if(sms)report(p.receiverName+" · مرحله ثبت شد · "+(sms.sent?"پیامک به پنل ارسال شد":"پیامک ارسال نشد · "+({INVALID_PHONE:"شماره نامعتبر",SAME_AS_SENDER:"شماره مشترک با فرستنده",NO_TEMPLATE:"قالب فعال نیست",GATE:"ارسال غیرفعال است",PANEL_DISABLED:"پنل خاموش است",NO_API_KEY:"کلید پیامک تنظیم نشده",ENV_DISABLED:"ارسال سرور غیرفعال است"}[sms.reason]||"خطای پنل")));
+                         if(resolved)setResolved(p.receiverName||p.trackingCode); if (dispatched) keepAWhile(p.id); await load({ silent: true }); }} />
                     </td>
                   </tr>
                 ),

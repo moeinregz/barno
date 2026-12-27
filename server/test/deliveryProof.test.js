@@ -3,6 +3,7 @@ const hubs=[{id:1,city:"نور",province:"مازندران",lat:36,lng:51},{id:2
 const invoice={companyName:"سرا",approvalStatus:"APPROVED"};
 let config={};
 const db={
+  appSettings:{findUnique:async()=>null},
   baseCustomer:{findMany:async({where})=>where.name==="سرا"?[config]:[]},
   unloadingWarehouse:{findMany:async()=>hubs,findUnique:async({where})=>hubs.find(w=>w.id===where.id)}
 };

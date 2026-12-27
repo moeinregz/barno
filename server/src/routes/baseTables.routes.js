@@ -6,6 +6,16 @@ const c = require("../controllers/baseTables.controller");
 
 // اطلاعات پایه - فقط ادمین
 router.use(verifyToken, requireRole("ADMIN"));
+router.use("/maintenance",require("./maintenance"));
+const db=require("../config/prisma");
+router.get("/options",async(req,res,next)=>{
+  try{res.json(await require("../services/catalog").options(db));}catch(e){next(e)}
+});
+router.put("/routing/enabled",async(req,res,next)=>{
+  const routingEnabled=req.body.enabled;
+  if(typeof routingEnabled!=="boolean")return res.sendStatus(400);
+  try{await db.appSettings.upsert({where:{id:1},create:{id:1,routingEnabled},update:{routingEnabled}});res.json({routingEnabled})}catch(e){next(e)}
+});
 router.get("/meta", c.meta);
 router.get("/person-options", c.personOptions);
 router.get("/:table/template", c.template);

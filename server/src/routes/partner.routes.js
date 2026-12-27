@@ -47,4 +47,20 @@ router.post("/companies/auto", verifyProvisionSecret, autoProvisionPartner);
 // اصلاح گروهی فرستنده/شرکت فاکتورهای فاکس‌پرو (فقط عامل همگام‌سازی): node index.js --fix-senders [--apply]
 router.post("/invoices/fix-senders", verifyProvisionSecret, fixSenders);
 
+router.post("/sync-present",verifyProvisionSecret,async(req,res,next)=>{
+  try{
+    const ids=req.body.ids;
+    if(!Array.isArray(ids)||ids.length>500||!ids.every(id=>Number.isSafeInteger(id)&&id>0&&id<=2147483647))return res.sendStatus(400);
+    const rows=await require("../config/prisma").parcel.findMany({where:{foxproRowId:{in:ids}},select:{foxproRowId:true}});
+    res.json({ids:rows.map(r=>r.foxproRowId)});
+  }catch(e){next(e)}
+});
+
+router.get("/sync-revision",verifyProvisionSecret,async(req,res,next)=>{
+  try{
+    const info=await require("../config/prisma").appSettings.findUnique({where:{id:1},select:{syncRevision:true,shipmentRevision:true}});
+    res.set("Cache-Control","no-store").json(info||{});
+  }catch(e){next(e)}
+});
+
 module.exports = router;

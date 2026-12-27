@@ -175,7 +175,7 @@ async function previewBulk(sheet, headings, tracking, admin, res) {
   for (let i = 0; i < codes.length; i += 500) {
     const parcels = await prisma.parcel.findMany({
       where: { trackingCode: { in: codes.slice(i, i + 500) }, invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false } },
-      select: { id: true, trackingCode: true, receiverName: true, carrierOtherCosts: true, carrierCityCost: true,
+      select: { id: true, trackingCode: true, receiverName: true, carrierOtherCosts: true, carrierCityCost: true, declaredCarrierFreightCost:true,declaredCarrierOtherCosts:true,declaredCarrierCityCost:true,
         dispatchDate: true, arrivedDate: true, isSend: true, foxproRowId: true },
     });
     for (const p of parcels) byCode.set(p.trackingCode, p);
@@ -199,7 +199,7 @@ async function previewBulk(sheet, headings, tracking, admin, res) {
       if (!Object.keys(fields).length) throw new Error("بدون تغییر");
       result.id = p.id;
       result.fields = fields;
-      result.before = admin ? { carrierOtherCosts: p.carrierOtherCosts, carrierCityCost: p.carrierCityCost } : {};
+      result.before = admin ? Object.fromEntries([...costs].map(k=>[k,p[k]])) : {};
     } catch (error) { result.error = error.message; }
     return result;
   });

@@ -82,9 +82,10 @@ function groupFields(fields) {
   return out;
 }
 
-function RowModal({ table, row, mode: initialMode, cities, senders, people, onClose, onSaved }) {
+import CatalogInput,{Ambassadors} from "../components/CatalogInput";
+function RowModal({ options, table, row, mode: initialMode, cities, senders, people, onClose, onSaved }) {
   const [mode, setMode] = useState(initialMode); // view | edit | new
-  const [form, setForm] = useState(() => Object.fromEntries(table.fields.filter((f) => !f.readOnly).map((f) => [f.key, row?.[f.key] ?? ""])));
+  const [form, setForm] = useState(() => Object.fromEntries(table.fields.filter((f) => !f.readOnly).map((f) => [f.key, row?.[f.key] ?? (!row&&table.key==="rates"&&f.key==="fromDate"?new Date(Date.now()+12600000).toISOString().slice(0,10):"")])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setForm((x) => ({ ...x, [k]: v }));
@@ -148,7 +149,7 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                       <div key={f.key} className={`rounded-xl bg-bg/70 px-3 py-2 ${f.type === "longtext" ? "sm:col-span-2" : ""}`}>
                         <dt className="text-[11px] font-bold text-ink-soft">{f.label}</dt>
                         <dd className="mt-0.5 text-sm font-bold text-navy whitespace-pre-wrap break-words">
-                          {empty(row[f.key]) ? <span className="text-ink-soft/50">—</span> : f.key==="routingRules"?<CustomerRoutes readOnly value={row[f.key]}/>:f.type === "longtext" ? row[f.key] : <Cell field={f} row={{ ...row, cityOperators: undefined }} people={people} />}
+                          {empty(row[f.key]) ? <span className="text-ink-soft/50">—</span> : f.key==="ambassadorsJson"?<Ambassadors readOnly value={row[f.key]}/>: f.key==="routingRules"?<CustomerRoutes readOnly value={row[f.key]}/>:f.type === "longtext" ? row[f.key] : <Cell field={f} row={{ ...row, cityOperators: undefined }} people={people} />}
                         </dd>
                       </div>
                     ))}
@@ -192,6 +193,7 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                     {sec.fields.map((f) => (
                       <div key={f.key} className={f.type === "longtext" ? "sm:col-span-2" : ""}>
                         <label className="label">{f.label}{f.required && <span className="text-danger"> *</span>}</label>
+                        <CatalogInput options={{...options,cities}} table={table} field={f} form={form} setForm={setForm} row={row}>
                         {f.readOnly ? (
                           <div className="input"><Cell field={f} row={row} people={people} /></div>
                         ) : f.personRef ? (
@@ -226,12 +228,13 @@ function RowModal({ table, row, mode: initialMode, cities, senders, people, onCl
                             onChange={(e) => set(f.key, e.target.value)}
                           />
                         )}
+                        </CatalogInput>
                       </div>
                     ))}
                   </div>
                 </section>
               ))}
-              <datalist id="base-cities">{cities.map((c) => <option key={c} value={c} />)}</datalist>
+              <datalist id="base-cities">{table.key==="rates"&&<option value="همه شهرها"/>}{cities.map((c) => <option key={c} value={c} />)}</datalist>
               <datalist id="base-senders">{senders.map((c) => <option key={c} value={c} />)}</datalist>
               {err && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{err}</p>}
               <div className="flex justify-end gap-2">
@@ -281,6 +284,9 @@ export default function BaseData({ fixedTable = null }) {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null); // { created, updated, skipped, errors }
 
+  const [options,setOptions]=useState({});
+  const refreshOptions=()=>api.get("/admin/base-tables/options").then(r=>setOptions(r.data)).catch(()=>setError("دریافت کدها و شهرها ناموفق بود"));
+  useEffect(()=>{refreshOptions()},[tableKey,modal?.mode]);
   const loadMeta = () =>
     api.get("/admin/base-tables/meta").then(({ data }) => setAllTables(data.tables)).catch(() => setError("خواندن اطلاعات ناموفق بود."));
   useEffect(() => { loadMeta(); }, []);
@@ -361,6 +367,11 @@ export default function BaseData({ fixedTable = null }) {
               {table ? `${table.count ?? 0} ردیف ثبت شده` : "شهرها، کالاها، باربری‌ها، مشتریان، تخلیه بارها و کرایه‌ها"}
             </p>
           </div>
+          {table?.key==="unloadingWarehouses"&&options.routingEnabled!=null&&<label className="flex gap-2 items-center">
+            <input type="checkbox" checked={options.routingEnabled} onChange={async e=>{
+              try{const r=await api.put("/admin/base-tables/routing/enabled",{enabled:e.target.checked});setOptions(o=>({...o,...r.data}))}
+              catch{setError("تنظیم مسیریاب ثبت نشد")}
+            }}/>مسیریاب {options.routingEnabled?"فعال":"غیرفعال"}</label>}
           {table && !fixedTable && (
             <Link to="/base-data" className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-3 py-2 text-sm font-bold hover:bg-white/25 transition">
               <ArrowRight size={16} /> همه‌ی جدول‌ها
@@ -449,7 +460,7 @@ export default function BaseData({ fixedTable = null }) {
                 <Upload size={16} /> {table.existingRowsOnly ? "تطبیق اشخاص انبار از اکسل" : "تطبیق متصدیان تهران از اکسل"}
                 <input type="file" accept=".xlsx" className="sr-only" disabled={importing} onChange={(event) => uploadXlsx(event, true)} />
               </label>}
-              {!table.existingRowsOnly && <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => setModal({ mode: "new", row: null })}>
+              {(!table.existingRowsOnly||table.key==="unloadingWarehouses") && <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => setModal({ mode: "new", row: null })}>
                 <Plus size={16} /> افزودن
               </button>}
             </div>
@@ -485,7 +496,7 @@ export default function BaseData({ fixedTable = null }) {
               <div className="flex flex-col items-center gap-2 py-14 text-ink-soft">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent-dark"><Inbox size={26} /></div>
                 <p className="text-sm font-bold">{q || Object.values(filters).some(Boolean) ? "نتیجه‌ای پیدا نشد." : "هنوز ردیفی ثبت نشده است."}</p>
-                {!table.existingRowsOnly && <button type="button" className="btn-primary mt-1 inline-flex items-center gap-1.5" onClick={() => setModal({ mode: "new", row: null })}><Plus size={16} /> افزودن اولین مورد</button>}
+                {(!table.existingRowsOnly||table.key==="unloadingWarehouses") && <button type="button" className="btn-primary mt-1 inline-flex items-center gap-1.5" onClick={() => setModal({ mode: "new", row: null })}><Plus size={16} /> افزودن اولین مورد</button>}
               </div>
             )}
           </div>
@@ -525,7 +536,7 @@ export default function BaseData({ fixedTable = null }) {
       )}
 
       {modal && table && (
-        <RowModal
+        <RowModal options={options}
           key={modal.row?.id ?? "new"} table={table} row={modal.row} mode={modal.mode}
           cities={cities} senders={senders} people={people}
           onClose={() => setModal(null)}

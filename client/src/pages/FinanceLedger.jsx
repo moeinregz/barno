@@ -54,7 +54,7 @@ function PartyFund({ kind, cfg, row, from, to, onClose, onChanged }) {
     setBusy(true); setErr("");
     try {
       await api.post(`/admin/finance/${kind}/entries`, { ...form, partyKey: row.key, partyName: row.name });
-      setForm((x) => ({ ...x, amount: "", note: "" }));
+      setForm((x) => ({ ...x, amount: "", note: "",receiptNo:"" }));
       await load(); onChanged();
     } catch (ex) { setErr(ex.response?.data?.error || "ثبت ناموفق بود."); }
     finally { setBusy(false); }
@@ -108,6 +108,7 @@ function PartyFund({ kind, cfg, row, from, to, onClose, onChanged }) {
                 <JalaliDateInput value={form.entryDate} onChange={(v) => set("entryDate", v)} />
               </div>
               <div>
+                {kind==="carriers"&&<label className="label">شماره رسید<input className="input" value={form.receiptNo||""} onChange={e=>set("receiptNo",e.target.value)}/></label>}
                 <label className="label">توضیحات</label>
                 <input className="input" value={form.note} onChange={(e) => set("note", e.target.value)} />
               </div>
@@ -132,7 +133,8 @@ function PartyFund({ kind, cfg, row, from, to, onClose, onChanged }) {
                     <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${en.entryType === "RECEIPT" ? "bg-success-soft text-success" : en.entryType === "PAYMENT" ? "bg-danger-soft text-danger" : "bg-gold-soft text-gold-dark"}`}>{ENTRY_LABEL[en.entryType]}</span>
                     <span className="tabular-nums text-xs text-ink-soft">{formatIsoDate(en.entryDate)}</span>
                     <div className="min-w-0 flex-1 break-words text-xs text-ink-soft">
-                      {en.note}
+                      {kind==="carriers"&&<div className="font-bold">شماره رسید · {en.damageDetail?.receiptNumber||(en.entryType==="DAMAGE"?null:en.receiptNo)||"—"}</div>}
+                      {kind==="carriers"&&en.entryType==="DAMAGE"?en.note?.split("فاکتور")[0]:en.note}
                       {en.damageDetail?.goods && <div>کالا · {en.damageDetail.goods}</div>}
                       {en.damageDetail?.issueText && <div className="whitespace-pre-wrap">مشکل · {en.damageDetail.issueText}</div>}
                     </div>

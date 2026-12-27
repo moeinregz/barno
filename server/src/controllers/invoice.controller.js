@@ -326,7 +326,10 @@ async function createInvoiceInternal({ body, partnerCompanyId, approvalStatus, c
   const takenCodes = new Set(); // کدهای رهگیری انتخاب‌شده در همین فاکتور (قبل از ذخیره)
   for (const p of parcels) {
     const trackingCode = await generateTrackingCode();
-    const data = await buildParcelCreateData(p, trackingCode,partner?.name||resolvedCompanyName);
+    const c=terms.customer||{};
+    const input=p.foxproRowId!=null?p:{...p,paymentMethod:p.paymentMethod||c.defFreight,deliveryMethod:p.deliveryMethod||c.defDelivery,
+      insuranceType:p.insuranceType||(c.defInsurance==="GOLD"?"GOLDEN":c.defInsurance),pickupSender:p.pickupSender??partner?.name};
+    const data = await buildParcelCreateData(input, trackingCode,partner?.name||resolvedCompanyName);
     await tariffs.apply(prisma,data,terms,createdByUserId);
     // شماره حواله (و در صورت تنظیم شرکت، کد رهگیری = شماره حواله)
     await applyHavaleOnCreate(data, partner, finalInvoiceNumber, takenCodes);
@@ -531,19 +534,21 @@ async function updateInvoiceEntry(req, res) {
       // بیمه‌ی ثبت‌شده (مثلاً دستی از بخش مالی) فقط وقتی دوباره محاسبه شود که ارزش کالا یا نوع بیمه واقعاً عوض شده باشد.
       if (input.insuranceCost === undefined && data.insuranceCost !== undefined && Number(data.goodsValue ?? existing.goodsValue ?? 0) === Number(existing.goodsValue ?? 0)
         && (data.insuranceType ?? existing.insuranceType) === existing.insuranceType) delete data.insuranceCost;
-      await prisma.parcel.update({ where: { id: existing.id }, data });
+      require("../services/manualFields").record(existing,data);
+      await prisma.parcel.update({ where: { id: existing.id,updatedAt:existing.updatedAt }, data });
     } else {
       const trackingCode = await generateTrackingCode();
       const data = await buildParcelCreateData(pick(p), trackingCode,partner?.name||invoice.companyName);
       await tariffs.apply(prisma,data,await tariffs.setup(prisma,partner?.name||invoice.companyName),req.user.id);
       await applyHavaleOnCreate(data, partner, head.invoiceNumber || invoice.invoiceNumber, takenCodes);
       fillItemTrackingNos(data, data.trackingCode);
+      require("../services/manualFields").record({},data);
       created.push(await prisma.parcel.create({ data: { ...data, invoiceId: id } }));
     }
   }
 
   // حذف گیرنده‌هایی که از لیست برداشته شده‌اند (فقط ادمین؛ مرسوله‌ی فاکس‌پرو حذف نمی‌شود چون دوباره همگام می‌شود)
-  const removed = invoice.parcels.filter((x) => !keptIds.has(x.id));
+  const removed = invoice.parcels.filter((x) => !keptIds.has(x.id)&&Array.isArray(req.body.removedParcelIds)&&req.body.removedParcelIds.includes(x.id));
   for (const r of removed) {
     if (req.user?.role !== "ADMIN") { warnings.push(`حذف گیرنده «${r.receiverName}» فقط توسط ادمین ممکن است.`); continue; }
     if (r.foxproRowId != null) { warnings.push(`گیرنده «${r.receiverName}» از فاکس‌پرو آمده و حذف نشد.`); continue; }
@@ -893,6 +898,7 @@ async function buildParcelCreateData(p, trackingCode,company) {
   // مرحله دیگر دستی انتخاب نمی‌شود - همیشه خودکار از روی داده‌های همین
   // مرسوله محاسبه می‌شود (مثلاً وقتی sync یک مرسوله را با شماره رسید/تاریخ
   // ارسال از قبل پر شده می‌سازد، همان لحظه در مرحله درست هم ثبت می‌شود).
+  if(data.isReturnLoad && data.foxproRowId==null)data.receivedFromReceiver=false;
   const stage = computeAutoStage(data);
   data.stage = stage;
   data.history = { create: { stage, note: stage === 1 ? "ثبت اولیه مرسوله" : autoStageNote(stage, data.isReturnLoad) } };

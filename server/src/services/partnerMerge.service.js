@@ -25,7 +25,7 @@ async function mergeReceiversIntoInvoice({ deps, invoice, receivers, registeredA
 
   const inInvoice = await prisma.parcel.findMany({
     where: { invoiceId: invoice.id },
-    select: { id: true, foxproRowId: true, receiptNumber: true, trackingCode: true, receiverName: true },
+    select: { id: true, foxproRowId: true, receiptNumber: true, trackingCode: true, receiverName: true, receiverPhone:true, havaleNumber:true,updatedAt:true },
   });
   const elsewhere = rowIds.length
     ? await prisma.parcel.findMany({ where: { foxproRowId: { in: rowIds }, invoiceId: { not: invoice.id } }, select: { foxproRowId: true } })
@@ -47,7 +47,32 @@ async function mergeReceiversIntoInvoice({ deps, invoice, receivers, registeredA
     if (rowId && elsewhereSet.has(rowId)) { result.conflicts.push(rowId); continue; }
 
     const sameReceipt = receipt ? byReceipt.get(receipt) : null;
-    if (sameReceipt) {
+    // Distinct real FoxPro rows can share the same receipt. Only deduplicate
+    // synthetic rows, or explicitly link a uniquely identified web receiver.
+    if(!orphan&&rowId&&rowId<ORPHAN_ROW_ID_BASE){
+      const digits=value=>String(value||"").replace(/[^0-9]/g,"").slice(-10);
+      const phone=digits(r.receiverPhone);
+      const manual=inInvoice.filter(p=>p.foxproRowId==null&&(
+        (receipt&&receipt===receiptOf(p))||
+        (r.havaleNumber&&String(r.havaleNumber)===p.havaleNumber&&phone.length===10&&phone===digits(p.receiverPhone))
+      ));
+      if(manual.length){
+        const p=manual[0];
+        if(manual.length!==1||phone&&digits(p.receiverPhone)&&phone!==digits(p.receiverPhone)){
+          result.conflicts.push(rowId);continue;
+        }
+        const data={foxproRowId:rowId};
+        const full=await prisma.parcel.findUnique({where:{id:p.id}});
+        if(!full||full.foxproRowId!=null){result.conflicts.push(rowId);continue}
+        const locks={};
+        for(const [key,value] of Object.entries(full))if(value!=null&&value!=="")locks[key]=value;
+        require("./manualFields").record({},locks);
+        data.manualFields=locks.manualFields;
+        const linked=await prisma.parcel.update({where:{id:p.id,foxproRowId:null,updatedAt:full.updatedAt},data});
+        Object.assign(p,linked);byRow.set(rowId,p);result.parcels.push(describe(p));result.adopted++;continue;
+      }
+    }
+    if (sameReceipt && (orphan||isOrphanRowId(sameReceipt.foxproRowId))) {
       const existingIsSynthetic = isOrphanRowId(sameReceipt.foxproRowId);
       if (!orphan && rowId && rowId < ORPHAN_ROW_ID_BASE && existingIsSynthetic) {
         try {
@@ -57,7 +82,8 @@ async function mergeReceiversIntoInvoice({ deps, invoice, receivers, registeredA
           const wanted = String(rowId);
           const taken = await prisma.parcel.findUnique({ where: { trackingCode: wanted }, select: { id: true } });
           if (!taken) data.trackingCode = wanted;
-          const updated = await prisma.parcel.update({ where: { id: sameReceipt.id }, data });
+          require("./manualFields").protect(full,data);
+          const updated = await prisma.parcel.update({ where: { id: sameReceipt.id,updatedAt:full.updatedAt }, data });
           await deps.upsertReceiver(updated);
           byRow.set(rowId, updated);
           result.parcels.push(describe(updated));

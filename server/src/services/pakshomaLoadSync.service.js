@@ -46,7 +46,7 @@ function matchingItem(item, incoming) {
   return byTracking.length === 1 ? byTracking[0] : null;
 }
 
-function updatedItems(existing, incoming) {
+function updatedItems(existing, incoming, locks=new Set()) {
   const matches = existing.map((item) => matchingItem(item, incoming));
   if (existing.length === 1 && incoming.length === 1) matches[0] = incoming[0];
   const counts = new Map();
@@ -55,8 +55,8 @@ function updatedItems(existing, incoming) {
     const match = matches[index];
     if (!match || counts.get(match) !== 1) return item;
     const updated = { ...item };
-    if (match.productCode) updated.productCode = match.productCode;
-    if (match.title) {
+    if (match.productCode&&!locks.has("productCode")) updated.productCode = match.productCode;
+    if (match.title&&!locks.has("title")) {
       updated.title = match.title;
       if (item.title && item.title !== match.title) updated.foxproTitle ??= item.title;
     }
@@ -92,7 +92,7 @@ async function applyLoads(loads) {
       where: { havaleNumber: { in: [...new Set(forms)] } },
       select: {
         id: true, receiverName: true, receiverPhone: true, receiverTel: true, receiverCity: true, receiverAddress: true,
-        havaleNumber: true, items: true, content: true, updatedAt: true,
+        havaleNumber: true, items: true, content: true, updatedAt: true, manualFields:true,
         invoice: { select: { senderName: true, companyName: true, partnerCompanyId: true, partnerCompany: { select: { name: true } } } },
       },
     });
@@ -127,10 +127,10 @@ async function applyLoads(loads) {
       ...item,
       title: String(group.rows[index].partname ?? "").trim().replace(/\s+/g, " "),
     }));
-    const items = previousItems.length ? updatedItems(previousItems, namedItems) :
+    const items = previousItems.length ? updatedItems(previousItems, namedItems,require("./manualFields").saved(parcel)) :
       namedItems.map((item) => ({ ...item, title: item.title || parcel.content || "کالا" }));
     const data = {};
-    if (JSON.stringify(items) !== JSON.stringify(previousItems)) {
+    if ((previousItems.length||!require("./manualFields").saved(parcel).has("items")) && JSON.stringify(items) !== JSON.stringify(previousItems)) {
       data.items = stringifyItems(items);
       const titles = items.map((item) => String(item.title || "").trim()).filter(Boolean);
       if (titles.length) data.content = titles.join("، ");
@@ -143,6 +143,7 @@ async function applyLoads(loads) {
     for (const [field, value] of Object.entries(fields)) {
       if (value && value !== parcel[field]) data[field] = value;
     }
+    require("./manualFields").protect(parcel,data,true);
     if (!Object.keys(data).length) { stats.unchanged++; continue; }
     const result = await prisma.parcel.updateMany({ where: { id: parcel.id, updatedAt: parcel.updatedAt }, data });
     if (result.count) stats.updated++;

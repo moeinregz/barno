@@ -23,8 +23,9 @@ import { formatDate } from "../stages";
 // با «روز از ارسال» و هشدار تاخیر نسبت به «حداکثر زمان رسیدن» شهر (اطلاعات پایه ← شهرها).
 // تیک «مقصد» (تکی یا گروهی) همان منطق CRM/ERM را دارد؛ مرسوله‌های فاکس‌پرو قفل‌اند مگر ادمین قفل را باز کند.
 const BASE = { from: "", to: "", invoiceFrom: "", invoiceTo: "", sender: "", receiver: "", city: "", carrier: "", bijak: "", search: "",
-  sent: "1", arrived: "0", delivered: "", hasIssue: "", issueResolved: "", payment: "", late: "", sort: "" };
+  sent: "1", arrived: "", delivered: "", hasIssue: "", issueResolved: "", payment: "", late: "", sort: "latest" };
 const TABS = [
+  { key:"returnPickup",label:"تحویل گرفتن برگشتی",patch:{sent:"0",arrived:"",delivered:"",late:""} },
   { key: "waiting", label: "منتظر رسیدن", patch: { sent: "1", arrived: "0", delivered: "", late: "" } },
   { key: "late", label: "تاخیر دارند", patch: { sent: "1", arrived: "0", delivered: "", late: "1" } },
   { key: "arrived", label: "رسیده، تحویل نشده", patch: { sent: "", arrived: "1", delivered: "0", late: "" } },
@@ -198,7 +199,7 @@ function ArrivalNoteFields({ detail, keys, onSaved }) {
 export default function ArrivalStatus() {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
-  const [tab, setTab] = useState("waiting");
+  const [tab, setTab] = useState("sent");
   const [f, setF] = useState(BASE);
   const [applied, setApplied] = useState(BASE);
   const [page, setPage] = useState(1);
@@ -224,16 +225,16 @@ export default function ArrivalStatus() {
     setErr("");
     try {
       const params = Object.fromEntries(Object.entries(applied).filter(([, v]) => v !== ""));
-      const { data: d } = await api.get("/arrivals", { params: { ...params, page, pageSize: 50 } });
+      const { data: d } = await api.get("/arrivals", { params: { ...params,...(tab==="returnPickup"?{returnLoad:"1",fromReceiver:"0"}:{}), page, pageSize: 50 } });
       setData(d);
     } catch (e) { setErr(e.response?.data?.error || "بارگذاری نشد."); }
     finally { setLoading(false); }
-  }, [applied, page]);
+  }, [applied, page,tab]);
   useEffect(() => { load(); }, [load]);
 
   const pickTab = (t) => { setTab(t.key); const n = { ...f, ...t.patch }; setF(n); setApplied(n); setPage(1); setSel(new Set()); };
   const search = (e) => { e?.preventDefault(); setPage(1); setApplied(f); setSel(new Set()); };
-  const reset = () => { const n = { ...BASE }; setTab("waiting"); setF(n); setApplied(n); setPage(1); setSel(new Set()); };
+  const reset = () => { const n = { ...BASE }; setTab("sent"); setF(n); setApplied(n); setPage(1); setSel(new Set()); };
 
   const loadDetail = useCallback(async (id) => {
     try { const { data: d } = await api.get(`/crm/parcels/${id}`); setDetails((m) => ({ ...m, [id]: d.parcel })); } catch { /* ignore */ }
@@ -366,7 +367,7 @@ export default function ArrivalStatus() {
             <option value="">کرایه: همه</option><option value="PREPAID">پیش‌کرایه</option><option value="POSTPAID">پس‌کرایه</option>
           </select>
           <select className="input w-auto" title="مرتب‌سازی" value={f.sort} onChange={(e) => set("sort", e.target.value)}>
-            <option value="">قدیمی‌ترین ارسال اول</option><option value="latest">جدیدترین ارسال اول</option>
+            <option value="oldest">قدیمی‌ترین ارسال اول</option><option value="latest">جدیدترین ارسال اول</option>
           </select>
           <button type="submit" className="btn-primary h-8 px-3 text-xs"><Search size={13} /> جستجو</button>
           <button type="button" onClick={reset} className="btn-ghost h-8 border border-line-strong px-2 text-xs" title="پاک کردن فیلترها"><RotateCcw size={13} /></button>
@@ -466,6 +467,7 @@ export default function ArrivalStatus() {
                             {({ field, notesField, unloadFeeField, total }) => <>
                             <Grid>
                               <Column wide>
+                                {r.isReturnLoad&&<Cell label="بار برگشتی"><label className="flex items-center gap-1"><input type="checkbox" checked={!!r.receivedFromReceiver} disabled={locked||r.isSend} onChange={e=>tickFlags(r,{receivedFromReceiver:e.target.checked})}/>بار برگشتی تحویل گرفته شد</label></Cell>}
                                 <Cell label="رسیده به مقصد" tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
                                   <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
                                     <label className="inline-flex cursor-pointer items-center gap-1 font-bold text-navy"><input type="checkbox" className="h-3.5 w-3.5" checked={stepsOf(r).arrived} onChange={(e) => tickOne(r, e.target.checked)} /> {stepsOf(r).arrived ? "رسیده" : "رسیده؟"}</label>

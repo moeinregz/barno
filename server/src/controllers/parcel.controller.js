@@ -63,6 +63,7 @@ async function addParcel(req, res) {
   const tariffs=require("../services/tariffs");
   await tariffs.apply(prisma,data,await tariffs.setup(prisma,invoice.companyName),req.user.id);
 
+  require("../services/manualFields").record({},data);
   let parcel;
   try {
     const accountId = req.body.pettyCashAccountId;
@@ -161,8 +162,9 @@ async function updateParcel(req, res) {
     data[field] = value;
   }
   if(data.receiptNumber && !existing.receiptNumber)data.receiptUserId=req.user.id;
-  const quoted=data.carrierName && data.carrierName!==existing.carrierName && existing.carrierFreightCost==null && data.carrierFreightCost==null
+  const quoted=data.carrierName && (data.carrierName!==existing.carrierName || existing.carrierFreightCost==null) && data.carrierFreightCost==null
     ? await require("../services/tariffs").carrier(prisma,{...existing,...data}):null;
+  if(req.requirePettyCash&&data.carrierName!==undefined&&data.carrierName!==existing.carrierName&&existing.warehouseExitMode!=="DIRECT"&&quoted==null)data.carrierFreightCost=null;
   Object.assign(data, returnFields(body));
   // همان باگ «صفر/مقدار واقعی با پیش‌کرایه پاک می‌شد» که در
   // normalizeParcelFields (invoice.controller.js) رفع شد، اینجا هم بود:
@@ -188,6 +190,7 @@ async function updateParcel(req, res) {
   // اگر ادمین مرحله را دستی گذاشته باشد (stageManual)، ویرایش‌های معمولی
   // آن را تغییر نمی‌دهند؛ فقط وقتی تیک «رسیدن به مقصد» یا «تحویل» عوض شود،
   // یعنی ادمین عمداً وضعیت را عوض کرده، دوباره به حالت خودکار برمی‌گردد.
+  require("../services/manualFields").record(existing,data);
   const merged = { ...existing, ...data };
   let autoStage = existing.stage;
   if (existing.stageManual) {

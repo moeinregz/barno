@@ -150,6 +150,7 @@ function provinceFallbackResult(provinceName, provinceWarehouses) {
 }
 
 async function resolveNearestWarehouse({ address, city, lat, lng, company, method }) {
+  if((await prisma.appSettings.findUnique({where:{id:1}}))?.routingEnabled===false)return {warehouse:null,reason:"ROUTING_DISABLED"};
   const queryLat = lat !== undefined && lat !== null ? Number(lat) : null;
   const queryLng = lng !== undefined && lng !== null ? Number(lng) : null;
   const hasDirectPoint =
