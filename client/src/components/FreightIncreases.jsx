@@ -1,3 +1,4 @@
+import SearchChoice from "./SearchChoice";
 import { useEffect, useState } from "react";
 import { TrendingUp } from "lucide-react";
 import api from "../api/axios";
@@ -55,12 +56,9 @@ export default function FreightIncreases({ reload }) {
     <p className="my-2 text-xs leading-6 text-ink-soft">درصد روی نرخ پایهٔ پیش‌کرایه، پس‌کرایه و برگشتی در روز ثبت اعمال می‌شود. روز شروع و پایان هم محاسبه می‌شوند. مبلغ دستی و فاکتورهای قبلی تغییر نمی‌کنند.</p>
     <form onSubmit={submit}>
       <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-end gap-3">
-        <label className="min-w-0 grow basis-48">شرکت
-          <select className="input mt-1" required disabled={!!form.id} value={form.sender} onChange={e=>change({sender:e.target.value})}>
-            <option value="">انتخاب شرکت</option>
-            {data.companies.map(name=><option key={name}>{name}</option>)}
-          </select>
-        </label>
+        <div className="min-w-0 grow basis-48 space-y-1">شرکت
+          <SearchChoice label="شرکت" required disabled={!!form.id} value={form.sender} values={data.companies} onChange={sender=>change({sender})}/>
+        </div>
         <div className="space-y-1">از تاریخ<JalaliDateInput value={form.fromDate} onChange={fromDate=>change({fromDate})}/></div>
         <div className="space-y-1">تا تاریخ<JalaliDateInput value={form.toDate} onChange={toDate=>change({toDate})}/></div>
         <label className="w-28">درصد افزایش<input className="input mt-1" required dir="ltr" inputMode="decimal" placeholder="مثلاً ۱۰" value={form.percent} onChange={e=>change({percent:digits(e.target.value)})}/></label>

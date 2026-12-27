@@ -1,3 +1,4 @@
+import SearchChoice from "./SearchChoice";
 const unique=values=>[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fa"));
 export function Ambassadors({value,change,readOnly}){
   let rows=[];
@@ -28,10 +29,12 @@ export default function CatalogInput({table,field,form,row,options,setForm,child
   }
   if(t==="goods"&&k==="categoryCode")return read(form.category?(goods.find(g=>g.category===form.category.trim())?.categoryCode||options.categoryCode):"");
   if(t==="goods"&&k==="category")return <><input list="categories" className="input" value={v} onChange={e=>set(e.target.value)}/><datalist id="categories">{unique(goods.map(g=>g.category)).map(c=><option key={c}>{c}</option>)}</datalist></>;
-  if(t==="rates"&&k==="destCity")return select(["همه شهرها",...(options.cities||[])]);
+  const lookup=(values,change=set,free=false)=><SearchChoice label={field.label} value={v} values={values} onChange={change} required={field.required} free={free}/>;
+  if(t==="rates"&&k==="sender")return lookup(options.senders||[],set,true);
+  if(t==="rates"&&k==="destCity")return lookup(["همه شهرها",...(options.cities||[])]);
   if(t==="rates"&&k==="fromDate")return <>{children}<small>ماه ویرایش {new Intl.DateTimeFormat("fa-IR",{month:"long",year:"numeric",timeZone:"Asia/Tehran"}).format(new Date())}</small></>;
-  if(t==="rates"&&k==="goodsName")return select(goods.map(g=>g.name),name=>set(name,{goodsCategory:goods.find(g=>g.name===name)?.category||""}));
-  if(t==="rates"&&k==="goodsCategory")return select(goods.map(g=>g.category?.trim()));
+  if(t==="rates"&&k==="goodsName")return lookup(goods.map(g=>g.name),name=>set(name,{goodsCategory:goods.find(g=>g.name===name)?.category||""}));
+  if(t==="rates"&&k==="goodsCategory")return lookup(goods.map(g=>g.category?.trim()));
   if(t==="carrierContracts"&&k==="goodsName")return select(goods.map(g=>g.category));
   if(t==="carrierContracts"&&k==="carrier")return select(options.carriers||[]);
   return children;

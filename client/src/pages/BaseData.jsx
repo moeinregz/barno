@@ -193,7 +193,7 @@ function RowModal({ options, table, row, mode: initialMode, cities, senders, peo
                     {sec.fields.map((f) => (
                       <div key={f.key} className={f.type === "longtext" ? "sm:col-span-2" : ""}>
                         <label className="label">{f.label}{f.required && <span className="text-danger"> *</span>}</label>
-                        <CatalogInput options={{...options,cities}} table={table} field={f} form={form} setForm={setForm} row={row}>
+                        <CatalogInput options={{...options,cities,senders}} table={table} field={f} form={form} setForm={setForm} row={row}>
                         {f.readOnly ? (
                           <div className="input"><Cell field={f} row={row} people={people} /></div>
                         ) : f.personRef ? (
