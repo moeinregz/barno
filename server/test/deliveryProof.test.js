@@ -62,3 +62,29 @@ test("Manual confirmation reaches final stage for ordinary and return parcels",a
     assert.equal(result.body.row.stage,isReturnLoad?5:4);
   }
 });
+
+test("staff delivery leaves SMS open and a denial is recorded once before eventual confirmation",async()=>{
+  const {postConfirm}=require("../src/controllers/publicConfirm.controller");
+  const {signParcel}=require("../src/utils/confirmLink");
+  const date=new Date("2026-01-01");
+  const parcel={id:100,trackingCode:"sample",invoice,stage:4,isTahvil:true,actualDeliveryDate:date};
+  let problems=0;
+  db.parcel={findUnique:async()=>parcel,update:async({data})=>{
+    if(data.issues)problems++;
+    assert.equal(data.stage,undefined);
+    assert.equal(data.actualDeliveryDate,undefined);
+    return Object.assign(parcel,data);
+  }};
+  const respond=async received=>{
+    let result;
+    await postConfirm({headers:{},params:{code:parcel.trackingCode,sig:signParcel(parcel)},body:{received}},{json:v=>{result=v}});
+    return result;
+  };
+  assert.ok((await respond(false)).parcel.deniedAt);
+  assert.equal((await respond(false)).already,true);
+  assert.equal(problems,1);
+  assert.equal(parcel.hasIssue,true);
+  assert.ok((await respond(true)).parcel.confirmedAt);
+  assert.equal((await respond(true)).already,true);
+  assert.equal(parcel.actualDeliveryDate,date);
+});

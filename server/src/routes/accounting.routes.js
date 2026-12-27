@@ -34,10 +34,10 @@ router.post("/carrier-quote",run(async({body})=>{
 }));
 router.post("/quote",run(async({body:b})=>{
   check(money(b.companyId)&&Array.isArray(b.parcels));
-  const company=await db.partnerCompany.findUnique({where:{id:b.companyId},select:{name:true}});
+  const company=await db.partnerCompany.findUnique({where:{id:b.companyId},select:{name:true,externalCode:true}});
   check(company);
   const tariffs=require("../services/tariffs");
-  const config=await tariffs.setup(db,company.name);
+  const config=await tariffs.setup(db,company);
   return b.parcels.map(p=>tariffs.price(p,config));
 }));
 const {today,saveIncrease}=require("../services/freightIncreases");

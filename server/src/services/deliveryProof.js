@@ -16,7 +16,12 @@ function parseModes(value){
 }
 async function policy(db,invoice){
   const name=invoice.partnerCompany?.name||invoice.companyName||invoice.senderName;
-  const rows=name?await db.baseCustomer.findMany({where:{name},select:{deliveryProofMethods:true}}):[];
+  let rows=name?await db.baseCustomer.findMany({where:{name},select:{deliveryProofMethods:true}}):[];
+  if(name&&!rows.length){
+    const {customerKey}=require("./tariffs");
+    const configuredRows=await db.baseCustomer.findMany({where:{deliveryProofMethods:{not:null}},select:{name:true,deliveryProofMethods:true}});
+    rows=configuredRows.filter(c=>customerKey(c.name)===customerKey(name));
+  }
   const pakshoma=isPakshomaInvoice(invoice);
   const configured=rows.map(r=>parseModes(r.deliveryProofMethods)).filter(Boolean);
   const allowed=configured.length?modes.filter(m=>configured.every(list=>list.includes(m))):pakshoma?["RECEIPT"]:modes;

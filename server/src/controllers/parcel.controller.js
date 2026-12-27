@@ -51,7 +51,7 @@ function decorateParcel(parcel, partnerCompanyId = parcel.invoice?.partnerCompan
 // Adds one more receiver/parcel to an existing invoice.
 async function addParcel(req, res) {
   const invoiceId = Number(req.params.invoiceId);
-  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId },include:{partnerCompany:{select:{name:true}}} });
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId },include:{partnerCompany:{select:{name:true,externalCode:true}}} });
   if (!invoice) return res.status(404).json({ error: "فاکتور پیدا نشد." });
 
   if (!req.body.receiverName) return res.status(400).json({ error: "نام گیرنده الزامی است." });
@@ -61,7 +61,7 @@ async function addParcel(req, res) {
     return res.status(409).json({error:"تحویل این شرکت را در CRM یا وضعیت رسیدن به مقصد ثبت کنید."});
   const data = await buildParcelCreateData(req.body, trackingCode, invoice.partnerCompany?.name||invoice.companyName);
   const tariffs=require("../services/tariffs");
-  await tariffs.apply(prisma,data,await tariffs.setup(prisma,invoice.companyName),req.user.id);
+  await tariffs.apply(prisma,data,await tariffs.setup(prisma,invoice.partnerCompany||invoice.companyName),req.user.id);
 
   require("../services/manualFields").record({},data);
   let parcel;

@@ -1,5 +1,29 @@
 const {parseItems}=require("../utils/parcelItems");
 const norm=v=>String(v??"").replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/[\s‌]/g,"");
+const key=v=>norm(v).replace(/ى/g,"ی").replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15)).toLowerCase();
+function customerIndex(rows){
+  const groups=new Map();
+  for(const row of rows){
+    const k=key(row.name);
+    if(!groups.has(k))groups.set(k,[]);
+    groups.get(k).push(row);
+  }
+  return company=>{
+    const candidates=groups.get(key(company.name))||[];
+    const exact=candidates.filter(c=>c.name===company.name);
+    const matches=exact.length?exact:candidates;
+    if(matches.length<2)return matches[0]||null;
+    const coded=matches.filter(c=>company.externalCode&&c.code===company.externalCode);
+    return coded.length===1?coded[0]:null;
+  };
+}
+function invoiceDefaults(c){
+  return {
+    paymentMethod:c?.defFreight==="POSTPAID"?"POSTPAID":"PREPAID",
+    deliveryMethod:c?.defDelivery==="AT_ADDRESS"?"AT_ADDRESS":"AT_TERMINAL",
+    insuranceType:["GOLD","GOLDEN"].includes(c?.defInsurance)?"GOLDEN":"NORMAL"
+  };
+}
 const city=v=>norm(String(v||"").split(/\s*[-–]\s*/).shift());
 const {today,active,amount}=require("./freightIncreases");
 function quote(p,rates,field,rise=0,date=today()){
@@ -7,7 +31,7 @@ function quote(p,rates,field,rise=0,date=today()){
   const lines=items?.length?items:[{title:p.content,quantity:p.goodsQuantity}];
   let total=0;
   for(const item of lines){
-    const relevant=rates.filter(r=>active(r,date)&&norm(r.goodsName)===norm(item.title));
+    const relevant=rates.filter(r=>active(r,date)&&key(r.goodsName)===key(item.title));
     const local=relevant.filter(r=>city(r.destCity)===city(p.receiverCity)
       && (!/[-–]/.test(r.destCity)||norm(r.destCity)===norm(p.receiverCity)));
     const matches=local.length?local:relevant.filter(r=>norm(r.destCity)==="همهشهرها");
@@ -78,23 +102,33 @@ async function carrier(db,p){
   }
   return Number.isSafeInteger(total)?total:null;
 }
-async function setup(db,name,day=today()){
-  if(!name)return {};
-  const [customers,rates,window]=await Promise.all([
-    db.baseCustomer.findMany({where:{name},take:2}),
-    db.baseFreightRate.findMany({where:{sender:name}}),
-    db.freightIncrease.findFirst({where:{sender:name,fromDate:{lte:day},toDate:{gte:day}}})
+async function setup(db,company,day=today()){
+  if(!company)return {};
+  const partner=typeof company==="string"?{name:company}:company;
+  const [customers,senders]=await Promise.all([
+    db.baseCustomer.findMany({select:{name:true,code:true,defFreight:true,defDelivery:true,defInsurance:true,
+      insuranceGold:true,insuranceNormal:true,vatPercent:true,extraPerReceiver:true,freightRise:true,
+      clearancePercent:true,taxPercent:true,perReceiverCost:true}}),
+    db.baseFreightRate.groupBy({by:["sender"]})
   ]);
-  return {customer:customers.length===1?customers[0]:{},rates,day,increase:window?.percent||0};
+  const customer=customerIndex(customers)(partner);
+  const variants=senders.map(r=>r.sender).filter(name=>name&&key(name)===key(partner.name));
+  const sender=[customer?.name,partner.name].find(n=>variants.includes(n))||
+    (variants.length===1?variants[0]:partner.name);
+  const [rates,window]=await Promise.all([
+    db.baseFreightRate.findMany({where:{sender}}),
+    db.freightIncrease.findFirst({where:{sender,fromDate:{lte:day},toDate:{gte:day}}})
+  ]);
+  return {customer:customer||{},rates,day,increase:window?.percent||0};
 }
 function price(p,{customer:c={},rates=[],day=today(),increase=0}){
-  const field=p.isReturnLoad?"returnFreight":p.paymentMethod==="POSTPAID"?"postFreight":"freight";
+  const field=p.isReturnLoad?"returnFreight":(p.paymentMethod||c.defFreight)==="POSTPAID"?"postFreight":"freight";
   const rate=quote(p,rates,field,increase||c.freightRise||0,day);
   const base=p.freightCost==null||p.freightCost===""?null:Number(p.freightCost);
   const freightCost=rate??(base==null?null:Math.round(base*(1+(c.freightRise||0)/100)));
   const basis=p.agreedFreightCost??freightCost;
   const vatCost=c.vatPercent!=null&&basis!=null&&(p.vatCost==null||p.vatCost==="")?Math.round(basis*c.vatPercent/100):p.vatCost;
-  const insuranceRate=p.insuranceType==="GOLDEN"?c.insuranceGold:c.insuranceNormal;
+  const insuranceRate=(p.insuranceType||invoiceDefaults(c).insuranceType)==="GOLDEN"?c.insuranceGold:c.insuranceNormal;
   const insuranceCost=insuranceRate!=null&&basis!=null?Math.round(basis*insuranceRate/10000000):p.insuranceCost;
   const extraFreightCost=p.extraFreightCost==null||p.extraFreightCost===""?c.extraPerReceiver??p.extraFreightCost:p.extraFreightCost;
   return {freightCost,vatCost,insuranceCost,extraFreightCost,contract:rate!=null,increase:rate!=null?increase||c.freightRise||0:c.freightRise||0};
@@ -112,4 +146,4 @@ async function apply(db,p,config,userId){
   const cost=await carrier(db,p);
   if(cost!=null)p.carrierFreightCost=cost;
 }
-module.exports={parseRouting,routingFor,companyRoute,price,exactRoute,apply,setup,carrier,quote,city,norm};
+module.exports={customerKey:key,invoiceDefaults,customerIndex,parseRouting,routingFor,companyRoute,price,exactRoute,apply,setup,carrier,quote,city,norm};

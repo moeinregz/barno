@@ -37,10 +37,10 @@ export default function ConfirmDelivery() {
     return () => { alive = false; };
   }, [code, sig]);
 
-  async function confirm() {
+  async function confirm(received) {
     setBusy(true); setError("");
     try {
-      const { data } = await http.post(`/public/confirm/${encodeURIComponent(code)}/${encodeURIComponent(sig)}`);
+      const { data } = await http.post(`/public/confirm/${encodeURIComponent(code)}/${encodeURIComponent(sig)}`,{received});
       setParcel(data.parcel);
       setJustDone(!data.already);
     } catch (e) {
@@ -89,21 +89,23 @@ export default function ConfirmDelivery() {
                 ) : parcel.content ? <Row k="محتوای بار" v={parcel.content} /> : null}
               </div>
 
-              {parcel.delivered ? (
+              {parcel.confirmedAt ? (
                 <div className="flex items-start gap-2 rounded-xl bg-success/10 p-3 text-success">
                   <CheckCircle2 size={20} className="mt-0.5 shrink-0" />
                   <div className="text-sm">
-                    <div className="font-bold">{justDone ? "تایید شما ثبت شد؛ سپاس از شما." : "این بار قبلاً به عنوان تحویل‌شده ثبت شده است."}</div>
+                    <div className="font-bold">{justDone ? "تایید شما ثبت شد؛ سپاس از شما." : "شما دریافت این بار را قبلاً تأیید کرده‌اید."}</div>
                     {(parcel.confirmedAt || parcel.deliveredAt) && <div className="opacity-80">تاریخ: {faDate(parcel.confirmedAt || parcel.deliveredAt)}</div>}
                   </div>
                 </div>
               ) : parcel.arrived ? (
                 <>
-                  <p className="text-sm text-navy/80 leading-7">اگر بار شما به دستتان رسیده است، دکمه‌ی زیر را بزنید تا تحویل بار در سیستم ثبت شود.</p>
-                  <button type="button" onClick={confirm} disabled={busy}
+                  <p className="text-sm text-navy/80 leading-7">{parcel.deniedAt?"گزارش نرسیدن بار ثبت شد. اگر بعداً بار را گرفتید، دریافت آن را همین‌جا تأیید کنید.":"آیا این بار به دستتان رسیده است؟"}</p>
+                  <button type="button" onClick={()=>confirm(true)} disabled={busy}
                     className="w-full rounded-xl bg-success text-white font-bold py-3 flex items-center justify-center gap-2 disabled:opacity-60">
                     {busy ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />} بار به دستم رسید
                   </button>
+                  {!parcel.deniedAt&&<button type="button" className="w-full rounded-xl border border-danger py-3 font-bold text-danger disabled:opacity-60"
+                    disabled={busy} onClick={()=>confirm(false)}>بار به دستم نرسیده است</button>}
                 </>
               ) : (
                 <div className="flex items-start gap-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-800">

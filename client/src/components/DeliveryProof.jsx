@@ -19,7 +19,16 @@ export function DeliveryOptions({value,onChange}){
   </div>;
 }
 
-export default function DeliveryProof({row,detail,onTick}){
+export default function DeliveryProof(props){
+  const {row}=props;
+  return <div className="space-y-1">
+    <StaffDelivery {...props}/>
+    {row.confirmedAt?<p className="text-xs font-bold text-success">گیرنده دریافت را تأیید کرد</p>
+      :row.deniedAt?<p className="text-xs font-bold text-danger">گیرنده اعلام کرده بار نرسیده</p>:null}
+  </div>;
+}
+
+function StaffDelivery({row,detail,onTick}){
   const {allowed,pakshoma}=detail.deliveryPolicy||{allowed:detail.requiresDeliveryReceipt?["RECEIPT"]:["MANUAL"]};
   const [choice,choose]=useState("");
   const method=allowed.includes(choice)?choice:allowed[0];

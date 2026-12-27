@@ -46,3 +46,21 @@ test("return pickup must be distinct from dispatch",()=>{
   assert.equal(computeAutoStage(p),2);
   assert.equal(computeAutoStage({...p,isSend:true}),3);
 });
+
+test("partner defaults and rates tolerate Persian spelling variants without mixing duplicate customers",async()=>{
+  const {customerIndex,invoiceDefaults,setup}=require("../src/services/tariffs");
+  const customer={name:"یک مشتری",code:"21",defInsurance:"GOLD",defDelivery:"AT_ADDRESS",defFreight:"POSTPAID",vatPercent:10,extraPerReceiver:12000,insuranceGold:30000};
+  const partner={name:"يك‌مشتري"};
+  const match=customerIndex([customer,{...customer,code:"22"}]);
+  assert.equal(match(partner),null);
+  assert.equal(match({...partner,externalCode:"21"}),customer);
+  const db={
+    baseCustomer:{findMany:async()=>[customer]},
+    baseFreightRate:{groupBy:async()=>[{sender:customer.name}],findMany:async({where})=>where.sender===customer.name?[{goodsName:"کالا۱",destCity:"همه شهرها",postFreight:1200000}]:[]},
+    freightIncrease:{findFirst:async()=>null}
+  };
+  const config=await setup(db,partner);
+  assert.deepEqual(invoiceDefaults(config.customer),{paymentMethod:"POSTPAID",deliveryMethod:"AT_ADDRESS",insuranceType:"GOLDEN"});
+  const q=price({items:[{title:"كالا 1",quantity:2}]},config);
+  assert.deepEqual([q.freightCost,q.extraFreightCost,q.insuranceCost,q.vatCost],[2400000,12000,7200,240000]);
+});

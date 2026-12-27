@@ -10,7 +10,7 @@ function fixture(){
  const db={
    $transaction:fn=>fn(db),
    baseCustomer:{findMany:()=>[],updateMany:()=>({count:1})},
-   baseFreightRate:{findMany:()=>[rate],count:()=>1},
+   baseFreightRate:{groupBy:()=>[],findMany:()=>[rate],count:()=>1},
    freightIncrease:{
      create:({data})=>rows.push({...data,id:rows.length+1}),
      findFirst:({where:w})=>rows.find(r=>r.sender===w.sender && r.id!==w.id?.not && r.fromDate<=w.fromDate.lte && r.toDate>=w.toDate.gte),

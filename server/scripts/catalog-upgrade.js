@@ -22,6 +22,7 @@ const additions = {
     "routingEnabled": "BOOLEAN NOT NULL DEFAULT TRUE"
   },
   "Parcel": {
+    "receiverDeniedAt": "DATETIME(3) NULL",
     "manualFields": "TEXT NULL"
   }
 };

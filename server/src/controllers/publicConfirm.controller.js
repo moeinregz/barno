@@ -45,6 +45,7 @@ function summarize(parcel) {
     arrived: parcel.stage >= last - 1,
     delivered: parcel.stage >= last,
     confirmedAt: parcel.receiverConfirmedAt || null,
+    deniedAt: parcel.receiverDeniedAt || null,
     deliveredAt: parcel.actualDeliveryDate || null,
     demo: Boolean(parcel.demo),
   };
@@ -60,38 +61,49 @@ async function postConfirm(req, res) {
   const parcel = await loadParcel(req);
   if (!parcel) return res.status(404).json(NOT_FOUND);
 
-  if (parcel.demo) return res.json({ parcel: { ...summarize(parcel), delivered: true, confirmedAt: new Date(), demo: true }, already: false });
-  const isReturn = Boolean(parcel.isReturnLoad);
-  const last = finalStage(isReturn);
-  if (parcel.stage >= last) return res.json({ parcel: summarize(parcel), already: true });
-  const policy = await proof.policy(prisma,parcel.invoice);
-  if (policy.configured || policy.pakshoma) {
-    return res.status(409).json({ error: "ثبت تحویل این شرکت باید توسط کارمند طبق روش تعیین‌شده انجام شود." });
-  }
-  if (parcel.stage < last - 1) {
-    return res.status(409).json({ error: "هنوز بار شما به مقصد نرسیده است. بعد از رسیدن بار، پیامک تایید برایتان می‌آید." });
-  }
+  // Older SMS clients sent an empty POST for a positive response.
+  const received=req.body?.received===undefined?true:req.body.received;
+  if(typeof received!=="boolean")return res.status(400).json({error:"پاسخ معتبر نیست."});
+  const last=finalStage(Boolean(parcel.isReturnLoad));
+  if(parcel.receiverConfirmedAt||(!received&&parcel.receiverDeniedAt))
+    return res.json({parcel:summarize(parcel),already:true});
+  if(parcel.stage<last-1)
+    return res.status(409).json({error:"هنوز رسیدن بار به مقصد ثبت نشده است."});
+  const now=new Date();
+  if(parcel.demo)return res.json({parcel:{...summarize(parcel),...(received?{confirmedAt:now,delivered:true}:{deniedAt:now})},already:false});
 
-  const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "").split(",")[0].trim().slice(0, 64) || null;
-  const updated = await prisma.parcel.update({
-    where: { id: parcel.id },
-    data: {
-      stage: last,
-      // مرحله «چسبنده» است تا همگام‌سازی بعدی فاکس‌پرو (که هنوز IsTahvil=0 دارد) آن را برنگرداند.
-      stageManual: true,
-      isSend: true,
-      arrivedAtDestination: true,
-      isTahvil: true,
-      actualDeliveryDate: parcel.actualDeliveryDate || new Date(),
-      receiverConfirmedAt: new Date(),
-      receiverConfirmedIp: ip,
-      history: { create: { stage: last, note: "تایید تحویل توسط خود گیرنده (لینک پیامک)" } },
-    },
-    include: { invoice: { select: { senderName: true, companyName: true, partnerCompanyId: true, senderPhone: true, partnerCompany: { select: { name: true } } } } },
-  });
-
-  // فقط به «فرستنده» خبر می‌دهیم (گیرنده همین الان تایید کرده؛ پیامک مرحله‌ی تحویل برای خودش لازم نیست).
-  notifySenderDelivered(prisma, updated, { manual: true }).catch((err) => console.error("📱 پیامک تحویل کامل (فرستنده):", err.message));
+  // Confirmation is independent of staff proof. Never replace a staff delivery
+  // date or bypass a required code or uploaded receipt.
+  let advance=false;
+  if(received&&parcel.stage<last){
+    const policy=await proof.policy(prisma,parcel.invoice);
+    advance=!policy.configured&&!policy.pakshoma;
+  }
+  const note=received?"تأیید دریافت بار توسط گیرنده از لینک پیامک":"گیرنده از لینک پیامک اعلام کرد که بار به دستش نرسیده است.";
+  const data=received?{
+    receiverConfirmedAt:now,
+    receiverConfirmedIp:String(req.headers["x-forwarded-for"]||req.socket?.remoteAddress||"").split(",")[0].trim().slice(0,64)||null,
+    ...(advance?{stage:last,stageManual:true,isSend:true,arrivedAtDestination:true,isTahvil:true,
+      actualDeliveryDate:parcel.actualDeliveryDate||now}:{})
+  }:{
+    receiverDeniedAt:now,hasIssue:true,issueResolved:false,
+    issues:{create:{text:note}}
+  };
+  data.history={create:{stage:advance?last:parcel.stage,note}};
+  let updated;
+  try{
+    updated=await prisma.parcel.update({
+      where:{id:parcel.id,updatedAt:parcel.updatedAt,receiverConfirmedAt:null,...(!received?{receiverDeniedAt:null}:{})},
+      data,include:{invoice:{select:{senderName:true,companyName:true,partnerCompanyId:true,senderPhone:true}}}
+    });
+  }catch(e){
+    if(e.code!=="P2025")throw e;
+    const latest=await loadParcel(req);
+    if(latest&&(latest.receiverConfirmedAt||(!received&&latest.receiverDeniedAt)))
+      return res.json({parcel:summarize(latest),already:true});
+    return res.status(409).json({error:"وضعیت بار تغییر کرد. صفحه را تازه کنید و دوباره پاسخ دهید."});
+  }
+  if(advance)notifySenderDelivered(prisma,updated,{manual:true}).catch(err=>console.error("پیامک تحویل",err.message));
 
   res.json({ parcel: summarize(updated), already: false });
 }

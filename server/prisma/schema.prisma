@@ -459,6 +459,7 @@ model Parcel {
   damageAmount Float?
   warehouseIssue Boolean @default(false)
   issueResolved Boolean @default(false)
+  receiverDeniedAt DateTime?
   receiverConfirmedAt DateTime?
   receiverConfirmedIp String?   @db.VarChar(64)
 

@@ -321,14 +321,14 @@ async function createInvoiceInternal({ body, partnerCompanyId, approvalStatus, c
     const policy=await require("../services/deliveryProof").policy(prisma,{partnerCompany:partner,partnerCompanyId:partner?.id,companyName:resolvedCompanyName,senderName:finalSenderName});
     if(!policy.allowed.includes("MANUAL"))throw httpError(409,"تحویل این شرکت را در CRM یا وضعیت رسیدن به مقصد ثبت کنید.");
   }
-  const terms=await tariffs.setup(prisma,partner?.name||resolvedCompanyName);
+  const terms=await tariffs.setup(prisma,partner||resolvedCompanyName);
   const parcelsData = [];
   const takenCodes = new Set(); // کدهای رهگیری انتخاب‌شده در همین فاکتور (قبل از ذخیره)
   for (const p of parcels) {
     const trackingCode = await generateTrackingCode();
-    const c=terms.customer||{};
-    const input=p.foxproRowId!=null?p:{...p,paymentMethod:p.paymentMethod||c.defFreight,deliveryMethod:p.deliveryMethod||c.defDelivery,
-      insuranceType:p.insuranceType||(c.defInsurance==="GOLD"?"GOLDEN":c.defInsurance),pickupSender:p.pickupSender??partner?.name};
+    const defaults=tariffs.invoiceDefaults(terms.customer);
+    const input=p.foxproRowId!=null?p:{...p,paymentMethod:p.paymentMethod||defaults.paymentMethod,deliveryMethod:p.deliveryMethod||defaults.deliveryMethod,
+      insuranceType:p.insuranceType||defaults.insuranceType,pickupSender:p.pickupSender??partner?.name};
     const data = await buildParcelCreateData(input, trackingCode,partner?.name||resolvedCompanyName);
     await tariffs.apply(prisma,data,terms,createdByUserId);
     // شماره حواله (و در صورت تنظیم شرکت، کد رهگیری = شماره حواله)
@@ -539,7 +539,7 @@ async function updateInvoiceEntry(req, res) {
     } else {
       const trackingCode = await generateTrackingCode();
       const data = await buildParcelCreateData(pick(p), trackingCode,partner?.name||invoice.companyName);
-      await tariffs.apply(prisma,data,await tariffs.setup(prisma,partner?.name||invoice.companyName),req.user.id);
+      await tariffs.apply(prisma,data,await tariffs.setup(prisma,partner||invoice.companyName),req.user.id);
       await applyHavaleOnCreate(data, partner, head.invoiceNumber || invoice.invoiceNumber, takenCodes);
       fillItemTrackingNos(data, data.trackingCode);
       require("../services/manualFields").record({},data);

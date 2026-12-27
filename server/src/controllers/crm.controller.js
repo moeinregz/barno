@@ -46,7 +46,7 @@ const rowOf = (p) => ({
   isSend: p.isSend, dispatchDate: p.dispatchDate, arrivedAtDestination: p.arrivedAtDestination, arrivedDate: p.arrivedDate,
   isTahvil: p.isTahvil, actualDeliveryDate: p.actualDeliveryDate, receivedFromReceiver: p.receivedFromReceiver,
   stage: p.stage, stageLabel: stageLabel(p.stage, p.isReturnLoad), fromFoxpro: p.foxproRowId != null, hasIssue: p.hasIssue, crmResponse: p.crmResponse,
-  confirmedAt: p.receiverConfirmedAt || null,
+  confirmedAt: p.receiverConfirmedAt || null, deniedAt:p.receiverDeniedAt||null,
   destinationHub: p.destinationHub || "", outOfCity: Boolean(p.outOfCity), exactAddress: exactAddressOf(p.receiverAddress),
 });
 
