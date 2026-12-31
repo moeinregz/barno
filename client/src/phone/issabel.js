@@ -16,7 +16,7 @@ export function createPhone(JsSIP, { extension, username = extension, password }
     register: true, register_expires: 300, session_timers: false,
     connection_recovery_min_interval: 3, connection_recovery_max_interval: 30,
   });
-  let stopped = false, current = null, pending = null, mic = null;
+  let stopped = false, current = null, pending = null, mic = null, silentContext = null;
   let detach = () => {};
   const emit = data => { if (!stopped) update(data); };
   const status = (registration, registered = false) => emit({ registration, registered });
@@ -36,9 +36,12 @@ export function createPhone(JsSIP, { extension, username = extension, password }
     detach = () => {};
     release(mic);
     mic = null;
+    const context = silentContext;
+    silentContext = null;
+    if (context && context.state !== "closed") context.close().catch(() => {});
     audio.pause();
     audio.srcObject = null;
-    emit({ phase:"idle", peer:"", since:0, blocked:false, message });
+    emit({ phase:"idle", peer:"", since:0, blocked:false, silentTest:false, message });
   }
   async function play() {
     const source = audio.srcObject;
@@ -98,14 +101,34 @@ export function createPhone(JsSIP, { extension, username = extension, password }
   });
 
   // Own the microphone so cancelling before the permission dialog closes also releases it.
-  async function connect(number, incoming) {
+  async function connect(number, incoming, silentTest = false) {
     const request = {};
     pending = request;
-    emit({phase:"connecting",peer:number,message:"در انتظار دسترسی به میکروفون…"});
+    emit({phase:"connecting",peer:number,silentTest,message:silentTest?"در حال آماده‌سازی تست بی‌صدا…":"در انتظار دسترسی به میکروفون…"});
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false
-      });
+      let stream;
+      if (silentTest) {
+        // A local, zero-amplitude audio track gives SIP a normal audio offer without
+        // accessing a microphone, even on a machine with no recording device.
+        const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+        if (!Context) throw new Error("Web Audio unavailable");
+        const context = new Context();
+        silentContext = context;
+        const destination = context.createMediaStreamDestination();
+        stream = destination.stream;
+        mic = stream;
+        const source = context.createOscillator();
+        const mute = context.createGain();
+        mute.gain.value = 0;
+        source.connect(mute);
+        mute.connect(destination);
+        source.start();
+        await context.resume();
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false
+        });
+      }
       if (stopped || pending !== request) { release(stream); return; }
       mic = stream;
       const options = {mediaStream:stream,mediaConstraints:{audio:true,video:false},pcConfig:{iceServers:[]}};
@@ -116,16 +139,16 @@ export function createPhone(JsSIP, { extension, username = extension, password }
     } catch (e) {
       if (pending !== request) return;
       hangup();
-      emit({message:["NotAllowedError","NotFoundError","NotReadableError"].includes(e.name)
+      emit({message:silentTest?"شروع تست بی‌صدا ممکن نشد. مرورگر را بررسی کنید.":["NotAllowedError","NotFoundError","NotReadableError"].includes(e.name)
         ?"مجوز و اتصال میکروفون را بررسی کنید.":"شروع تماس ممکن نشد."});
     }
   }
-  function makeCall(targetNumber) {
+  function makeCall(targetNumber, silentTest = false) {
     if (stopped || current || pending) return;
     const number = dialNumber(targetNumber);
     if (!number) return emit({message:"یک شماره معتبر وارد کنید."});
     if (!ua.isRegistered()) return emit({message:"ابتدا داخلی را متصل کنید."});
-    return connect(number,null);
+    return connect(number,null,silentTest);
   }
   function answer() {
     if (!pending && current?.direction === "incoming" && !mic) return connect(current.remote_identity.uri.user,current);
@@ -138,5 +161,5 @@ export function createPhone(JsSIP, { extension, username = extension, password }
     ua.removeAllListeners();
   }
   ua.start();
-  return {makeCall,hangup,answer,play,dispose};
+  return {makeCall,makeTestCall: number => makeCall(number,true),hangup,answer,play,dispose};
 }

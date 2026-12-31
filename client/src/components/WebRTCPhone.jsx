@@ -46,16 +46,18 @@ export default forwardRef(function WebRTCPhone(_, ref) {
   const [target, setTarget] = useState("");
   const [status, setStatus] = useState(idle);
   const busy = status.phase !== "idle";
-  const supported = window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection;
+  const supported = window.isSecureContext && window.RTCPeerConnection;
+  const microphoneSupported = !!navigator.mediaDevices?.getUserMedia;
+  const silentSupported = !!(window.AudioContext || window.webkitAudioContext);
 
   useImperativeHandle(ref, () => ({
     dial(value) {
       setOpen(true);
       if (busy) return;
       setTarget(String(value));
-      if (status.registered) controls.current?.makeCall(value);
+      if (status.registered && microphoneSupported) controls.current?.makeCall(value);
     },
-  }), [busy, status.registered]);
+  }), [busy, status.registered, microphoneSupported]);
 
   function login(event) {
     event.preventDefault();
@@ -94,6 +96,7 @@ export default forwardRef(function WebRTCPhone(_, ref) {
           </form> : <>
             <p role="status" className={status.registered ? "text-emerald-700" : "text-amber-700"}>{status.registration}</p>
             {busy && <div dir="ltr" className="text-center text-xl font-bold">{status.peer}</div>}
+            {status.silentTest && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">تماس آزمایشی بدون میکروفون؛ صدای شما ارسال نمی‌شود.</p>}
             <div aria-live="polite" className="flex justify-between">{status.message}{!!status.since && <Duration since={status.since} />}</div>
             {status.blocked && <button className="underline" onClick={() => controls.current?.play()}>پخش صدای تماس</button>}
             <div className="flex gap-2">
@@ -101,10 +104,16 @@ export default forwardRef(function WebRTCPhone(_, ref) {
                 {status.phase === "incoming" && <button className={action} onClick={() => {setOpen(true); controls.current?.answer();}}>پاسخ</button>}
                 <button className={action+" !bg-red-600"} onClick={() => controls.current?.hangup()}><PhoneOff size={16}/>قطع تماس</button>
               </> : <>
-                <button className={action} disabled={!status.registered || !dialNumber(target)} onClick={() => controls.current?.makeCall(target)}>تماس</button>
+                <button className={action} disabled={!status.registered || !dialNumber(target) || !microphoneSupported} onClick={() => controls.current?.makeCall(target)}>تماس</button>
                 <button className="px-2 text-red-700" onClick={() => {setAccount(null); setStatus(idle);}}>قطع اتصال</button>
               </>}
             </div>
+            {!busy && <div className="space-y-1">
+              <button type="button" className="w-full rounded-xl border border-line px-3 py-2 text-sm font-bold text-navy disabled:opacity-50"
+                disabled={!status.registered || !dialNumber(target) || !silentSupported}
+                onClick={() => controls.current?.makeTestCall(target)}>تست تماس بدون میکروفون</button>
+              <p className="text-xs text-slate-500">فقط برای بررسی زنگ زدن و قطع تماس با یک شماره آزمایشی؛ صدای شما ارسال نمی‌شود.</p>
+            </div>}
           </>}
       </section>, document.body)}
   </>;

@@ -50,3 +50,85 @@ test("SIP registration and authentication use the web peer, reporting rejection 
   assert.equal(state.registered,true);
   phone.dispose();
 });
+
+function fakeSilentAudio(t, resume = () => Promise.resolve()) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis,"AudioContext");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis,"AudioContext",previous);
+    else delete globalThis.AudioContext;
+  });
+  const contexts = [];
+  const makeNode = () => ({connect(){}});
+  class Context {
+    constructor() { this.state = "suspended"; this.released = false; contexts.push(this); }
+    createMediaStreamDestination() {
+      this.track = {kind:"audio",stop:()=>{this.released = true;}};
+      this.stream = {getTracks:()=>[this.track]};
+      return {...makeNode(),stream:this.stream};
+    }
+    createOscillator() { return {...makeNode(),start(){}}; }
+    createGain() { this.gain = {value:1}; return {...makeNode(),gain:this.gain}; }
+    resume() { return resume().then(()=>{this.state = "running";}); }
+    close() { this.state = "closed"; return Promise.resolve(); }
+  }
+  Object.defineProperty(globalThis,"AudioContext",{configurable:true,value:Context});
+  return contexts;
+}
+
+test("silent test dials a registered peer using an audio track without asking for microphone permission", async t => {
+  const contexts = fakeSilentAudio(t);
+  const previous = Object.getOwnPropertyDescriptor(globalThis,"navigator");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis,"navigator",previous);
+    else delete globalThis.navigator;
+  });
+  let micRequests = 0, state, calls = [], registered = false;
+  Object.defineProperty(globalThis,"navigator",{configurable:true,value:{mediaDevices:{getUserMedia(){micRequests++;return Promise.reject(new Error("no microphone"));}}}});
+  class UA extends EventEmitter {
+    start() { this.emit("registered"); }
+    isRegistered() { return registered; }
+    call(target,options) { calls.push({target,options}); }
+    stop() {}
+  }
+  const phone = createPhone({UA,WebSocketInterface:class {}},{extension:"1001"},{pause(){}},patch=>{state = {...state,...patch};});
+  await phone.makeTestCall("1002");
+  assert.equal(contexts.length,0);
+  registered = true;
+  await phone.makeTestCall("۰۰۱۰۰۲");
+  assert.equal(micRequests,0);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].target,"sip:001002@192.168.20.2");
+  assert.equal(calls[0].options.mediaStream,contexts[0].stream);
+  assert.deepEqual(calls[0].options.mediaConstraints,{audio:true,video:false});
+  assert.equal(contexts[0].gain.value,0);
+  assert.equal(state.silentTest,true);
+  phone.hangup();
+  assert.equal(contexts[0].released,true);
+  assert.equal(contexts[0].state,"closed");
+  assert.equal(state.silentTest,false);
+  await phone.makeCall("1002");
+  assert.equal(micRequests,1);
+  assert.equal(calls.length,1);
+  phone.dispose();
+});
+
+test("cancelling a silent test while audio is starting closes the audio context without dialing", async t => {
+  let resume;
+  const contexts = fakeSilentAudio(t,()=>new Promise(resolve=>{resume=resolve;}));
+  let dialed = false;
+  class UA extends EventEmitter {
+    start() {}
+    isRegistered() { return true; }
+    call() { dialed=true; }
+    stop() {}
+  }
+  const phone = createPhone({UA,WebSocketInterface:class {}},{extension:"1001"},{pause(){}},()=>{});
+  const pending = phone.makeTestCall("1002");
+  phone.hangup();
+  assert.equal(contexts[0].released,true);
+  assert.equal(contexts[0].state,"closed");
+  resume();
+  await pending;
+  assert.equal(dialed,false);
+  phone.dispose();
+});
