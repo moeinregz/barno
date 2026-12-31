@@ -6,9 +6,20 @@ export function dialNumber(value) {
   const number = toLatinDigits(value).replace(/[()\s\u200e\u200f-]/g, "");
   return /^\+?\d{1,20}$/.test(number) ? number : "";
 }
+// CRM customer numbers use the PBX's outbound access digit. Manual dialing
+// and internal extensions are deliberately left unchanged.
+export function crmDialNumber(value) {
+  let number = dialNumber(value);
+  if (!number) return "";
+  if (/^(?:\+98|0098|98)\d{10}$/.test(number)) number = "0" + number.slice(-10);
+  else if (/^9\d{9}$/.test(number)) number = "0" + number;
+  else if (number.startsWith("+")) number = "00" + number.slice(1);
+  if (/^90\d{10}$/.test(number)) return number; // already prefixed domestic number
+  return dialNumber("9" + number);
+}
 const release = stream => stream?.getTracks().forEach(track => track.stop());
 
-export function createPhone(JsSIP, { extension, username = extension, password }, audio, update) {
+export function createPhone(JsSIP, { extension, username = extension, password }, audio, update, ringer = null) {
   const socket = new JsSIP.WebSocketInterface(endpoint);
   const ua = new JsSIP.UA({
     sockets: [socket], uri: "sip:" + username + "@" + host,
@@ -27,9 +38,13 @@ export function createPhone(JsSIP, { extension, username = extension, password }
     const code = e.response?.status_code;
     status(["ثبت ناموفق", code && "SIP " + code, e.cause].filter(Boolean).join(" · "));
   });
-  ua.on("disconnected", () => status("ارتباط قطع شد · شبکه و گواهی ایزابل را بررسی کنید"));
+  ua.on("disconnected", () => {
+    ringer?.stop();
+    status("ارتباط قطع شد · شبکه و گواهی ایزابل را بررسی کنید");
+  });
 
   function finish(message) {
+    ringer?.stop();
     pending = null;
     current = null;
     detach();
@@ -92,10 +107,13 @@ export function createPhone(JsSIP, { extension, username = extension, password }
       release(stream);
     };
     attach(session.connection);
-    if (incoming) emit({phase:"incoming",peer:session.remote_identity.uri.user,message:"تماس ورودی"});
+    if (incoming) {
+      emit({phase:"incoming",peer:session.remote_identity.uri.user,message:"تماس ورودی"});
+      ringer?.start();
+    }
     session.on("progress", () => { if (active() && !incoming) emit({message:"در حال زنگ خوردن…"}); });
-    session.on("accepted", () => { if (active()) emit({phase:"connecting",message:"در حال اتصال صدا…"}); });
-    session.on("confirmed", () => { if (active()) emit({phase:"active",since:Date.now(),message:"در حال مکالمه"}); });
+    session.on("accepted", () => { if (active()) { ringer?.stop(); emit({phase:"connecting",message:"در حال اتصال صدا…"}); } });
+    session.on("confirmed", () => { if (active()) { ringer?.stop(); emit({phase:"active",since:Date.now(),message:"در حال مکالمه"}); } });
     session.on("ended", () => { if (active()) finish("تماس پایان یافت"); });
     session.on("failed", e => { if (active()) finish("تماس برقرار نشد · " + e.cause); });
   });
@@ -151,7 +169,10 @@ export function createPhone(JsSIP, { extension, username = extension, password }
     return connect(number,null,silentTest);
   }
   function answer() {
-    if (!pending && current?.direction === "incoming" && !mic) return connect(current.remote_identity.uri.user,current);
+    if (!pending && current?.direction === "incoming" && !mic) {
+      ringer?.stop();
+      return connect(current.remote_identity.uri.user,current);
+    }
   }
   function dispose() {
     if (stopped) return;

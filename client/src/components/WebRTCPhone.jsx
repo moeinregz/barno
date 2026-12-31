@@ -1,7 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PhoneCall, PhoneOff, Minus } from "lucide-react";
-import { createPhone, dialNumber } from "../phone/issabel";
+import { createPhone, crmDialNumber, dialNumber } from "../phone/issabel";
+import { createIncomingRinger } from "../phone/ringtone";
 
 const idle = { registered:false, registration:"در حال اتصال…", phase:"idle", message:"" };
 const input = "w-full rounded-xl border border-line bg-white px-3 py-2 text-left text-navy";
@@ -25,7 +26,7 @@ function ConnectedPhone({ account, controls, setStatus }) {
       if (!alive) return;
       controls.current = createPhone(mod.default || mod, account, audio.current, patch => {
         if (alive) setStatus(old => ({ ...old, ...patch }));
-      });
+      }, account.ringer);
     }).catch(() => {
       if (alive) setStatus({ ...idle, registration:"راه‌اندازی تلفن ممکن نشد. دوباره تلاش کنید." });
     });
@@ -40,6 +41,8 @@ function ConnectedPhone({ account, controls, setStatus }) {
 
 export default forwardRef(function WebRTCPhone(_, ref) {
   const controls = useRef(null);
+  const ringer = useRef(null);
+  useEffect(() => () => { ringer.current?.dispose(); ringer.current = null; }, []);
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState(null);
   const [extension, setExtension] = useState("1001");
@@ -54,16 +57,19 @@ export default forwardRef(function WebRTCPhone(_, ref) {
     dial(value) {
       setOpen(true);
       if (busy) return;
-      setTarget(String(value));
-      if (status.registered && microphoneSupported) controls.current?.makeCall(value);
+      const number = crmDialNumber(value);
+      setTarget(number || String(value ?? ""));
+      if (status.registered && microphoneSupported && number) controls.current?.makeCall(number);
     },
   }), [busy, status.registered, microphoneSupported]);
 
   function login(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    if (!ringer.current) ringer.current = createIncomingRinger();
+    ringer.current.unlock();
     setStatus(idle);
-    setAccount({ extension, username:data.get("username"), password:data.get("password") });
+    setAccount({ extension, username:data.get("username"), password:data.get("password"), ringer:ringer.current });
     event.currentTarget.reset();
   }
 
@@ -96,6 +102,7 @@ export default forwardRef(function WebRTCPhone(_, ref) {
           </form> : <>
             <p role="status" className={status.registered ? "text-emerald-700" : "text-amber-700"}>{status.registration}</p>
             {busy && <div dir="ltr" className="text-center text-xl font-bold">{status.peer}</div>}
+            {status.phase === "incoming" && <p className="rounded-lg bg-emerald-50 p-2 text-center font-bold text-emerald-800 animate-pulse">☎ تماس ورودی</p>}
             {status.silentTest && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">تماس آزمایشی بدون میکروفون؛ صدای شما ارسال نمی‌شود.</p>}
             <div aria-live="polite" className="flex justify-between">{status.message}{!!status.since && <Duration since={status.since} />}</div>
             {status.blocked && <button className="underline" onClick={() => controls.current?.play()}>پخش صدای تماس</button>}

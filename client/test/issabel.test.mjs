@@ -1,12 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { createPhone, dialNumber } from "../src/phone/issabel.js";
+import { createPhone, crmDialNumber, dialNumber } from "../src/phone/issabel.js";
 
 test("normalize a single phone number without accepting SIP targets or multiple numbers", () => {
   assert.equal(dialNumber("۰۹۱۲-٣٤٥۶۷۸۹"), "09123456789");
   assert.equal(dialNumber("1001/1002"), "");
   assert.equal(dialNumber("sip:1001@example.org"), "");
+});
+
+test("CRM click adds the outbound digit once and manual dialing keeps the entered number", () => {
+  assert.equal(crmDialNumber("09123456789"), "909123456789");
+  assert.equal(crmDialNumber("۰۹۱۲-٣٤٥۶۷۸۹"), "909123456789");
+  assert.equal(crmDialNumber("+989123456789"), "909123456789");
+  assert.equal(crmDialNumber("00989123456789"), "909123456789");
+  assert.equal(crmDialNumber("9123456789"), "909123456789");
+  assert.equal(crmDialNumber("909123456789"), "909123456789");
+  assert.equal(crmDialNumber("02153486000"), "902153486000");
+  assert.equal(crmDialNumber("1001/1002"), "");
+  assert.equal(dialNumber("09123456789"), "09123456789");
+  assert.equal(dialNumber("1001"), "1001");
 });
 
 test("late microphone permission after leaving CRM releases the mic without dialing", async t => {
@@ -130,5 +143,56 @@ test("cancelling a silent test while audio is starting closes the audio context 
   resume();
   await pending;
   assert.equal(dialed,false);
+  phone.dispose();
+});
+
+test("incoming calls ring while unanswered and stop on answer, rejection, and disconnect", async t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis,"MediaStream");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis,"MediaStream",previous);
+    else delete globalThis.MediaStream;
+  });
+  Object.defineProperty(globalThis,"MediaStream",{configurable:true,value:class {getTracks(){return [];}}});
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis,"navigator");
+  t.after(()=>{
+    if (oldNavigator) Object.defineProperty(globalThis,"navigator",oldNavigator);
+    else delete globalThis.navigator;
+  });
+  let releasePermission;
+  Object.defineProperty(globalThis,"navigator",{configurable:true,value:{mediaDevices:{getUserMedia:()=>new Promise(resolve=>{releasePermission=resolve;})}}});
+  let ua, state, starts=0, ringing=false;
+  const ringer = {start(){starts++;ringing=true;},stop(){ringing=false;}};
+  class UA extends EventEmitter {
+    constructor(){super();ua=this;}
+    start(){}
+    stop(){}
+  }
+  class Session extends EventEmitter {
+    constructor(){super();this.direction="incoming";this.remote_identity={uri:{user:"09123456789"}};}
+    isEnded(){return false;}
+    terminate(){this.terminated=true;}
+    answer(){this.answered=true;}
+  }
+  const phone=createPhone({UA,WebSocketInterface:class {}},{extension:"1001"},{pause(){}},p=>{state={...state,...p};},ringer);
+  const first=new Session();
+  ua.emit("newRTCSession",{session:first,originator:"remote"});
+  assert.equal(state.phase,"incoming");assert.equal(state.peer,"09123456789");assert.equal(ringing,true);
+  const second=new Session();
+  ua.emit("newRTCSession",{session:second,originator:"remote"});
+  assert.equal(second.terminated,true);assert.equal(starts,1);
+  first.emit("failed",{cause:"Canceled"});
+  assert.equal(ringing,false);assert.equal(state.phase,"idle");
+  const third=new Session();
+  ua.emit("newRTCSession",{session:third,originator:"remote"});
+  const answer=phone.answer();
+  assert.equal(ringing,false);
+  releasePermission({getTracks:()=>[]});await answer;
+  assert.equal(third.answered,true);
+  third.emit("confirmed");assert.equal(state.phase,"active");
+  phone.hangup();assert.equal(third.terminated,true);assert.equal(ringing,false);
+  const fourth=new Session();
+  ua.emit("newRTCSession",{session:fourth,originator:"remote"});
+  assert.equal(ringing,true);
+  ua.emit("disconnected");assert.equal(ringing,false);
   phone.dispose();
 });
