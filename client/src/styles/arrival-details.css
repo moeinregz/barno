@@ -13,10 +13,6 @@
 .arrival-action-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
 .arrival-action-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .arrival-save-actions { margin-inline-start: auto; }
-@media (min-width: 1280px) {
-  .arrival-details .arrival-detail-column { height: var(--recipient-compact-height); }
-  .arrival-details .arrival-column-content { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #b7c9d9 transparent; }
-}
 @media (max-width: 1279px) { .arrival-details .arrival-detail-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 899px) { .arrival-details .arrival-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 529px) {

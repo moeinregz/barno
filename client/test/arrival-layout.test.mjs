@@ -25,16 +25,14 @@ test("expanded ArrivalStatus at its protected entry point has seven semantically
   assert.match(page,/section className="recipient-column arrival-detail-column" aria-label=\{title\}/);
 });
 
-test("wide arrival columns use one fixed compact height, and overflowing controls remain scrollable", () => {
-  const desktop = css.nodes.find(node=>node.type==="atrule" && node.params==="(min-width: 1280px)");
-  const col=desktop.nodes.find(node=>node.selector===".arrival-details .arrival-detail-column");
-  assert.equal(col.nodes.find(n=>n.prop==="height").value,"var(--recipient-compact-height)");
-  const content=desktop.nodes.find(node=>node.selector===".arrival-details .arrival-column-content");
-  assert.equal(content.nodes.find(n=>n.prop==="overflow-y").value,"auto");
-  const shared=postcss.parse(read("../src/styles/compact-recipient.css"));
-  assert.ok(shared.toString().includes("--recipient-compact-height: 15rem"));
+test("arrival columns remain equal height and grow with content instead of scrolling or clipping", () => {
+  const shared = postcss.parse(read("../src/styles/compact-recipient.css"));
+  const relevant = css.toString() + shared.toString();
+  assert.doesNotMatch(relevant, /overflow-y:\s*(auto|scroll)|height:\s*var\(--recipient-compact-height\)|overflow-x:\s*hidden/);
+  assert.match(relevant, /recipient-readonly-inline[\s\S]*grid-template-columns: minmax\(0, 2fr\) minmax\(0, 3fr\)/);
+  assert.match(relevant, /white-space: pre-line/);
+  assert.match(relevant, /overflow-wrap: anywhere/);
   assert.ok(shared.toString().includes("flex: 0 0 auto"));
-  assert.ok(shared.toString().includes("min-height: 0"));
 });
 
 test("responsive cards break into equal 4, 2 and single column layouts before controls become too narrow", () => {
@@ -63,7 +61,8 @@ import React,{act} from "react";
 
 test("actual arrival drawer opens with seven compact title-free columns and all controls mounted", async()=>{
   const row={id:71,invoiceNumber:"12345",sender:"فرستنده نمونه",receiverName:"گیرنده نمونه",trackingCode:"TEST-71",phone:"09120000000",city:"تبریز",destinationHub:"تبریز",carrierName:"باربری تست",stage:3,stageLabel:"رسیده به مقصد",isSend:true,arrivedAtDestination:true,isReturnLoad:true,receivedFromReceiver:true,arrivedDate:"2026-12-31",dispatchDate:"2026-12-30",paymentMethod:"POSTPAID"};
-  const detail={...row,postDue:200000,arrivalShowPickupTrip:true,outOfCityExtraFreightCost:10000,waitingCost:2000,carrierFreightCost:300000,carrierOtherCosts:1000,declaredCarrierFreightCost:320000,carrierCityCost:500,unloadPercent:2,unloadCarryToSite:1000,unloadCarryToTrip:4000,ambassador:"سفیر نمونه",ambassadorNote:"شرح",ambassadorCost:100,deliveryPolicy:{allowed:["MANUAL","RECEIPT","CODE"],pakshoma:false},receiptNote:"رسید آزمایشی",senderAddress:"نشانی فرستنده",senderNote:"توضیح فرستنده",issueNotes:["ایراد نمونه"],operatorContact:"متصدی نمونه",tehranContact:"متصدی تهران"};
+  const longUnloadNote="توضیحات کامل و طولانی تخلیه ".repeat(20);
+  const detail={...row,unloadNote:longUnloadNote,postDue:200000,arrivalShowPickupTrip:true,outOfCityExtraFreightCost:10000,waitingCost:2000,carrierFreightCost:300000,carrierOtherCosts:1000,declaredCarrierFreightCost:320000,carrierCityCost:500,unloadPercent:2,unloadCarryToSite:1000,unloadCarryToTrip:4000,ambassador:"سفیر نمونه",ambassadorNote:"شرح",ambassadorCost:100,deliveryPolicy:{allowed:["MANUAL","RECEIPT","CODE"],pakshoma:false},receiptNote:"رسید آزمایشی",senderAddress:"نشانی فرستنده",senderNote:"توضیح فرستنده",issueNotes:["ایراد نمونه"],operatorContact:"متصدی نمونه",tehranContact:"متصدی تهران"};
   const calls=[];
   globalThis.__arrivalFixture={get:async url=>{
     if(url==="/arrivals")return {data:{rows:[row],total:1,pageSize:50,summary:null}};
@@ -100,6 +99,16 @@ test("actual arrival drawer opens with seven compact title-free columns and all 
     assert.equal(panel.querySelectorAll(".arrival-detail-banner,.arrival-detail-column h3").length,0);
     const labels=[...panel.querySelectorAll(".recipient-label")].map(x=>x.textContent);
     for(const name of ["بار برگشتی","ارسال برگشتی","رسیده به باربری","تحویل به فرستنده","مبلغ وصول پس‌کرایه (ریال)","توضیحات رسید","کالا","آدرس گیرنده","انبار تخلیه","نام و شماره متصدی","توضیح هزینه‌ها","کرایه قراردادی باربری (ریال)","درصد کف تخلیه","هزینه تخلیه بار (ریال)","هزینه سفیر (ریال)"])assert.ok(labels.includes(name),name);
+    const warehouse = panel.querySelector('section[aria-label="انبار و متصدی"]');
+    const warehouseFields = [...warehouse.querySelectorAll(".recipient-readonly-inline")];
+    assert.equal(warehouseFields.length, 7);
+    assert.ok(warehouse.textContent.includes(longUnloadNote));
+    const disclosure = warehouse.querySelector(".recipient-long-value");
+    assert.ok(disclosure);
+    assert.equal(disclosure.open,false);
+    assert.equal(disclosure.querySelector(".recipient-note-full").textContent,longUnloadNote);
+    await act(async()=>disclosure.querySelector("summary").click());
+    assert.equal(disclosure.open,true);
     assert.ok(panel.querySelector(".arrival-reminder-strip input[type=time]"));
     const quick=[...panel.querySelectorAll(".arrival-reminder-strip button")].find(x=>x.textContent==="۱۰ دقیقه");
     await act(async()=>quick.click());

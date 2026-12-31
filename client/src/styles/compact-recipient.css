@@ -1,7 +1,6 @@
-/* Compact desktop detail panels. Equal outer column height means one row of
-   controls stays short even when an address, upload or note is unusually long. */
+/* Compact detail panels: the grid aligns equal-height columns to actual
+   content, so long values and expanded controls never need an inner scrollbar. */
 :is(.arrival-details, .crm-detail-panel) {
-  --recipient-compact-height: 15rem;
   --recipient-compact-gap: 3px;
 }
 .recipient-details:is(.arrival-details, .crm-detail-panel) {
@@ -48,6 +47,24 @@
 :is(.arrival-details, .crm-detail-panel) :is(.arrival-column-content, .crm-detail-section-body) .recipient-field + .recipient-field {
   border-top: 1px solid #dce5ef;
 }
+/* Read-only information is naturally dense: put label and value side by
+   side, allowing both to wrap instead of truncating long notes or addresses. */
+:is(.arrival-details, .crm-detail-panel) :is(.arrival-column-content, .crm-detail-section-body) .recipient-field.recipient-readonly-inline {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: baseline;
+  gap: 3px;
+  padding-block: 4px;
+}
+:is(.arrival-details, .crm-detail-panel) .recipient-readonly-inline .recipient-label { margin: 0; }
+:is(.arrival-details, .crm-detail-panel) .recipient-readonly-inline .recipient-value { text-align: end; }
+/* Long exceptions stay keyboard-accessible and open on demand, without
+   clipping the value or forcing every neighboring column taller on load. */
+.recipient-long-value summary { cursor: pointer; }
+.recipient-note-expand, .recipient-note-collapse { color: #136b90; text-decoration: underline; font-size: 10px; }
+.recipient-long-value:not([open]) .recipient-note-collapse,
+.recipient-long-value[open] :is(.recipient-note-preview, .recipient-note-expand) { display: none; }
+.recipient-note-full { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(.arrival-details, .crm-detail-panel) .recipient-label {
   color: #536c84;
   font-size: 10px;
@@ -129,23 +146,8 @@
   font-size: 10px;
   font-weight: 700;
 }
-.crm-reminder-strip > .recipient-field {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-  padding: 0;
-}
-.crm-reminder-strip > .recipient-field > .recipient-value,
-.crm-detail-reminder {
-  flex: 1;
-  min-width: 0;
-}
 .arrival-reminder-strip > .space-y-1,
-.crm-detail-reminder > .space-y-1,
-:is(.arrival-reminder-strip,.crm-detail-reminder) > .space-y-1 > .space-y-1 {
+.arrival-reminder-strip > .space-y-1 > .space-y-1 {
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
@@ -153,8 +155,8 @@
   flex-wrap: wrap;
   gap: 3px 5px;
 }
-:is(.arrival-reminder-strip,.crm-detail-reminder) .space-y-1 > * { margin-top: 0 !important; }
-:is(.arrival-reminder-strip,.crm-detail-reminder) .input {
+.arrival-reminder-strip .space-y-1 > * { margin-top: 0 !important; }
+.arrival-reminder-strip .input {
   height: 26px !important;
   min-height: 26px;
   min-width: 0;
@@ -163,11 +165,11 @@
   font-size: 11px;
   border-radius: 4px;
 }
-:is(.arrival-reminder-strip,.crm-detail-reminder) .flex[dir="ltr"] { gap: 2px; max-width: 100%; }
-:is(.arrival-reminder-strip,.crm-detail-reminder) .flex[dir="ltr"] select { padding-inline: 2px !important; }
-:is(.arrival-reminder-strip,.crm-detail-reminder) .flex.flex-wrap.gap-2 { gap: 3px; }
-:is(.arrival-reminder-strip,.crm-detail-reminder) .flex.flex-wrap.gap-2 > button { padding: 2px 4px; font-size: 10px; }
-:is(.arrival-reminder-strip,.crm-detail-reminder) .recipient-inline { gap: 3px; }
+.arrival-reminder-strip .flex[dir="ltr"] { gap: 2px; max-width: 100%; }
+.arrival-reminder-strip .flex[dir="ltr"] select { padding-inline: 2px !important; }
+.arrival-reminder-strip .flex.flex-wrap.gap-2 { gap: 3px; }
+.arrival-reminder-strip .flex.flex-wrap.gap-2 > button { padding: 2px 4px; font-size: 10px; }
+.arrival-reminder-strip .recipient-inline { gap: 3px; }
 
 :is(.arrival-details,.crm-detail-panel) :is(.arrival-action-bar,.recipient-actions) {
   margin-block-start: 3px;

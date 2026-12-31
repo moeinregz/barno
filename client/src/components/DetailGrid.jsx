@@ -17,3 +17,20 @@ export function Cell({ label, tone = "", children }) {
     </div>
   );
 }
+
+// The compact drawers display normal values inline. Exceptional text gets an
+// explicit, keyboard-accessible disclosure instead of growing every column
+// into a large empty card; the full original value is retained unchanged.
+export function CompactCell({ label, children }) {
+  const long = typeof children === "string" && children.length > 110;
+  return <Cell label={label} tone="recipient-readonly-inline">
+    {long ? <details className="recipient-long-value">
+      <summary>
+        <span className="recipient-note-preview">{children.slice(0, 58)}… </span>
+        <span className="recipient-note-expand">نمایش کامل</span>
+        <span className="recipient-note-collapse">بستن</span>
+      </summary>
+      <div className="recipient-note-full">{children}</div>
+    </details> : children}
+  </Cell>;
+}

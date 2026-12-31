@@ -7,11 +7,11 @@ import { Link, useSearchParams } from "react-router-dom";
 import ProblemCases from "./ProblemCases";
 import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PhoneCall, Search, Loader2, Lock, ChevronRight, ChevronLeft, RotateCcw, MessageSquare, Save } from "lucide-react";
+import { PhoneCall, Search, Loader2, Lock, ChevronRight, ChevronLeft, RotateCcw, MessageSquare, Save, Bell } from "lucide-react";
 import Layout from "../components/Layout";
 import JalaliDateInput from "../components/JalaliDateInput";
 import { stepsOf } from "../utils/steps";
-import { Cell } from "../components/DetailGrid";
+import { Cell, CompactCell } from "../components/DetailGrid";
 import "../styles/compact-recipient.css";
 import "../styles/crm-detail-panel.css";
 import DeliveryProof from "../components/DeliveryProof";
@@ -345,7 +345,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
     <form onSubmit={save} className="recipient-details crm-detail-panel">
       <div className="crm-detail-grid" role="region" aria-label="جزئیات گیرنده">
         <CrmDetailSection title="وضعیت مرسوله">
-          <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
+          <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={row.id} /></Cell>
           {row.isReturnLoad && <Cell label="تحویل از گیرنده">
             <label className="inline-flex items-center gap-1">
               <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(row.receivedFromReceiver)} disabled={row.isSend&&row.receivedFromReceiver}
@@ -360,27 +360,26 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
             <DeliveryProof key={row.id} row={row} detail={d} onTick={onTick}/>
           </Cell>
         </CrmDetailSection>
-        <CrmDetailSection title="پیگیری گیرنده">
-          <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={row.id} /></Cell>
-          <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
-          <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
-          <Cell label="آدرس فرستنده">{d.senderAddress}</Cell>
+        <CrmDetailSection title="فرستنده و موعد تحویل">
+          <CompactCell label="توضیح فرستنده">{d.senderNote}</CompactCell>
+          <CompactCell label="آدرس فرستنده">{d.senderAddress}</CompactCell>
+          <CompactCell label="موعود تحویل">{d.promisedDeliveryDate ? formatDate(d.promisedDeliveryDate) : null}</CompactCell>
+          <CompactCell label="توضیح موعود">{d.promisedDeliveryNote}</CompactCell>
         </CrmDetailSection>
         <CrmDetailSection title="کالا و اطلاعات ارسال">
-          <Cell label="کالا"><GoodsList parcel={d} quantity/></Cell>
-          <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
-          <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
-          <Cell label="آدرس دقیق">{row.exactAddress}</Cell>
+          <CompactCell label="کالا"><GoodsList parcel={d} quantity/></CompactCell>
+          <CompactCell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></CompactCell>
+          <CompactCell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</CompactCell>
+          <CompactCell label="آدرس دقیق">{row.exactAddress}</CompactCell>
+          <CompactCell label="توضیحات رسید">{d.receiptNote}</CompactCell>
         </CrmDetailSection>
-        <CrmDetailSection title="تخلیه و موعد تحویل">
-          <Cell label="شماره تخلیه بار (تهران)">{d.tehranContact||d.tehranAgentPhone}</Cell><Cell label="متصدی تخلیه بار">{d.operatorContact}</Cell>
-          <Cell label="آدرس تخلیه بار">{d.unloadAddress}</Cell>
-          <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
-          <Cell label="موعود تحویل">{d.promisedDeliveryDate ? formatDate(d.promisedDeliveryDate) : null}</Cell>
-          <Cell label="توضیح موعود">{d.promisedDeliveryNote}</Cell>
+        <CrmDetailSection title="تخلیه بار">
+          <CompactCell label="شماره تخلیه بار (تهران)">{d.tehranContact||d.tehranAgentPhone}</CompactCell><CompactCell label="متصدی تخلیه بار">{d.operatorContact}</CompactCell>
+          <CompactCell label="آدرس تخلیه بار">{d.unloadAddress}</CompactCell>
+          <CompactCell label="توضیح تخلیه بار">{d.unloadNote}</CompactCell>
         </CrmDetailSection>
         <CrmDetailSection title="هزینه و کرایه">
-          {d.paymentMethod==="POSTPAID"&&<Cell label="مبلغ وصول پس‌کرایه (ریال)">{d.postDue==null?"نامشخص":Number(d.postDue).toLocaleString("en-US")}</Cell>}
+          {d.paymentMethod==="POSTPAID"&&<CompactCell label="مبلغ وصول پس‌کرایه (ریال)">{d.postDue==null?"نامشخص":Number(d.postDue).toLocaleString("en-US")}</CompactCell>}
           <Cell label="خارج شهر">
             <select className={`input h-8 w-full ${changed.includes("outOfCity") ? "ring-1 ring-gold" : ""}`} value={draft.outOfCity} onChange={(e) => set("outOfCity", e.target.value)}>
               <option value="0">خیر</option><option value="1">بله</option>
@@ -398,9 +397,10 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
         </CrmDetailSection>
       </div>
 
-      <div className="crm-reminder-strip">
-          <Cell label="یادآوری"><div className="crm-detail-reminder"><RecipientReminder key={row.id} parcelId={row.id} /></div></Cell>
-      </div>
+      <section className="crm-reminder-strip arrival-reminder-strip" aria-label="یادآوری">
+        <header><Bell size={17} aria-hidden="true" /><h3>یادآوری</h3></header>
+        <RecipientReminder key={row.id} parcelId={row.id} />
+      </section>
       <div className="recipient-actions">
         <button type="submit" disabled={!changed.length || saving} className="btn-primary h-8 px-3 text-xs disabled:opacity-40">
           {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} ذخیره{changed.length ? ` (${changed.length})` : ""}

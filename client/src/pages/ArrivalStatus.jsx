@@ -8,7 +8,7 @@ import { useLiveRefresh } from "../hooks/useLiveRefresh";
 import MoneyInput from "../components/MoneyInput";
 import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { stepsOf } from "../utils/steps";
-import { Cell } from "../components/DetailGrid";
+import { Cell, CompactCell } from "../components/DetailGrid";
 import "../styles/compact-recipient.css";
 import "../styles/arrival-details.css";
 import { useSort, SortTh } from "../components/SortHeader";
@@ -506,20 +506,20 @@ export default function ArrivalStatus() {
                                 </Cell>
                               </ArrivalDetailColumn>
                               <ArrivalDetailColumn title="اطلاعات بار">
-                                <Cell label="کالا">{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>
-                                <Cell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</Cell>
-                                <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
-                                <Cell label="آدرس گیرنده">{d.receiverAddress}</Cell>
-                                <Cell label="آدرس فرستنده">{d.senderAddress}</Cell><Cell label="توضیح فرستنده">{d.senderNote}</Cell>
-                                <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
+                                <CompactCell label="کالا">{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</CompactCell>
+                                <CompactCell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</CompactCell>
+                                <CompactCell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></CompactCell>
+                                <CompactCell label="آدرس گیرنده">{d.receiverAddress}</CompactCell>
+                                <CompactCell label="آدرس فرستنده">{d.senderAddress}</CompactCell><CompactCell label="توضیح فرستنده">{d.senderNote}</CompactCell>
+                                <CompactCell label="توضیحات رسید">{d.receiptNote}</CompactCell>
                               </ArrivalDetailColumn>
                               <ArrivalDetailColumn title="انبار و متصدی">
-                                <Cell label="انبار تخلیه">{d.destinationHub}</Cell>
-                                <Cell label="نام تخلیه بار">{d.unloadName}</Cell><Cell label="آدرس تخلیه بار">{d.unloadAddress}</Cell><Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
-                                <Cell label="نام و شماره متصدی">{d.operatorContact}</Cell>
-                                {d.tehranContact&&d.tehranContact!==d.operatorContact&&<Cell label="متصدی تهران">{d.tehranContact}</Cell>}
+                                <CompactCell label="انبار تخلیه">{d.destinationHub}</CompactCell>
+                                <CompactCell label="نام تخلیه بار">{d.unloadName}</CompactCell><CompactCell label="آدرس تخلیه بار">{d.unloadAddress}</CompactCell><CompactCell label="توضیح تخلیه بار">{d.unloadNote}</CompactCell>
+                                <CompactCell label="نام و شماره متصدی">{d.operatorContact}</CompactCell>
+                                {d.tehranContact&&d.tehranContact!==d.operatorContact&&<CompactCell label="متصدی تهران">{d.tehranContact}</CompactCell>}
                                 <IssueSummary notes={d.issueNotes} offset={0} />
-                                <Cell label="توضیحات موعود">{d.promisedDeliveryNote}</Cell>
+                                <CompactCell label="توضیحات موعود">{d.promisedDeliveryNote}</CompactCell>
                               </ArrivalDetailColumn>
                               <ArrivalDetailColumn title="هزینه‌های جانبی">
                                 {d.arrivalShowOutOfCity !== false && field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true })}

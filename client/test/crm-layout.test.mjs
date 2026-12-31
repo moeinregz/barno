@@ -17,9 +17,8 @@ test("CRM layout keeps equal desktop columns and responsive single/two-column fa
     if (col) tracks.push([rule.parent.type === "atrule" ? rule.parent.params : "base", col.value]);
     if (rule.parent.type !== "atrule") assert.equal(rule.nodes.find(n => n.prop === "align-items")?.value, "stretch");
   });
-  const desktop = css.nodes.find(node=>node.type==="atrule" && node.params==="(min-width: 69rem)");
-  assert.equal(desktop.nodes.find(n=>n.selector===".crm-detail-panel .crm-detail-section").nodes.find(n=>n.prop==="height").value,"var(--recipient-compact-height)");
-  assert.equal(desktop.nodes.find(n=>n.selector===".crm-detail-panel .crm-detail-section-body").nodes.find(n=>n.prop==="overflow-y").value,"auto");
+  const shared = readFileSync(new URL("../src/styles/compact-recipient.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css.toString()+shared, /overflow-y:\s*(auto|scroll)|height:\s*var\(--recipient-compact-height\)/);
   assert.deepEqual(tracks, [
     ["base", "minmax(0, 1fr)"],
     ["(min-width: 33rem)", "repeat(2, minmax(0, 1fr))"],
@@ -108,12 +107,22 @@ test("CRM / ERM row drawer renders every section, preserves editable fields and 
     assert.ok(panel);
     assert.equal(panel.querySelectorAll(".crm-detail-heading, .crm-detail-section h3").length,0);
     assert.deepEqual([...panel.querySelectorAll(".crm-detail-section")].map(h=>h.getAttribute("aria-label")), [
-      "وضعیت مرسوله","پیگیری گیرنده","کالا و اطلاعات ارسال","تخلیه و موعد تحویل","هزینه و کرایه"
+      "وضعیت مرسوله","فرستنده و موعد تحویل","کالا و اطلاعات ارسال","تخلیه بار","هزینه و کرایه"
     ]);
-    for (const label of ["مرحله","ارسال","رسیده به مقصد","تحویل به گیرنده","مبلغ وصول پس‌کرایه (ریال)","آدرس فرستنده","توضیح فرستنده","پیگیری گیرنده","یادآوری","توضیحات رسید","کالا","ش حواله","کرایه و تحویل","آدرس دقیق","شماره تخلیه بار (تهران)","متصدی تخلیه بار","آدرس تخلیه بار","توضیح تخلیه بار","موعود تحویل","توضیح موعود","خارج شهر","اضافه خارج از شهر (ریال)","هزینه معطلی (ریال)","توضیح معطلی"]) {
+    for (const label of ["ارسال","رسیده به مقصد","تحویل به گیرنده","مبلغ وصول پس‌کرایه (ریال)","آدرس فرستنده","توضیح فرستنده","پیگیری گیرنده","توضیحات رسید","کالا","ش حواله","کرایه و تحویل","آدرس دقیق","شماره تخلیه بار (تهران)","متصدی تخلیه بار","آدرس تخلیه بار","توضیح تخلیه بار","موعود تحویل","توضیح موعود","خارج شهر","اضافه خارج از شهر (ریال)","هزینه معطلی (ریال)","توضیح معطلی"]) {
       assert.ok([...panel.querySelectorAll(".recipient-label")].some(e=>e.textContent===label), label);
     }
     const field = label => [...panel.querySelectorAll(".recipient-field")].find(el=>el.querySelector(".recipient-label")?.textContent===label);
+    assert.equal(field("مرحله"), undefined);
+    assert.equal(panel.querySelector(".crm-detail-section .recipient-label").textContent,"پیگیری گیرنده");
+    const sections = [...panel.querySelectorAll(".crm-detail-section")];
+    for(const [label,index] of [["پیگیری گیرنده",0],["موعود تحویل",1],["توضیح موعود",1],["توضیحات رسید",2]]) {
+      assert.ok(sections[index].contains(field(label)), label);
+    }
+    const reminder = panel.querySelector('.crm-reminder-strip.arrival-reminder-strip[aria-label="یادآوری"]');
+    assert.ok(reminder);
+    assert.equal(reminder.querySelector("header h3").textContent,"یادآوری");
+    assert.ok(reminder.querySelector("input[type=time]"));
     const option = field("خارج شهر").querySelector("select");
     await act(async () => {
       option.value = "1"; option.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
@@ -132,8 +141,8 @@ test("CRM / ERM row drawer renders every section, preserves editable fields and 
     assert.ok(calls.some(([verb,url,body])=>verb==="put"&&url==="/crm/parcels/501/info"&&body.waitingNote==="یادداشت جدید"&&body.pettyCashAccountId===null));
     const proof = field("تحویل به گیرنده");
     assert.ok(proof.querySelector('[aria-label="روش تأیید تحویل"]'));
-    await click([...field("یادآوری").querySelectorAll("button")].find(btn=>btn.textContent==="۱۰ دقیقه"));
-    const activate = [...field("یادآوری").querySelectorAll("button")].find(btn=>btn.textContent==="فعال کردن");
+    await click([...reminder.querySelectorAll("button")].find(btn=>btn.textContent==="۱۰ دقیقه"));
+    const activate = [...reminder.querySelectorAll("button")].find(btn=>btn.textContent==="فعال کردن");
     assert.equal(activate.disabled,false);
     await click(activate);
     assert.ok(calls.some(([verb,url,body])=>verb==="put"&&url==="/crm/parcels/501/reminder"&&typeof body.startAt==="string"));

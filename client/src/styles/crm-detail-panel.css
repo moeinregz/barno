@@ -19,8 +19,6 @@
 @container (min-width: 69rem) {
   .crm-detail-panel .crm-detail-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .crm-detail-panel .crm-detail-section:last-child { grid-column: auto; }
-  .crm-detail-panel .crm-detail-section { height: var(--recipient-compact-height); }
-  .crm-detail-panel .crm-detail-section-body { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #b7c9d9 transparent; }
 }
 .crm-detail-panel .crm-step-edit {
   display: flex;
@@ -34,4 +32,16 @@
   padding: 3px 4px 0;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+/* Keep equal-width grid tracks, but let the visible white field blocks end
+   immediately after their last field. No tall empty boxes under short groups. */
+.crm-detail-panel .crm-detail-section {
+  border: 0;
+  background: transparent;
+}
+.crm-detail-panel .crm-detail-section-body {
+  flex: 0 0 auto;
+  border: 1px solid #d9e5ef;
+  border-radius: 5px;
+  background: white;
 }
