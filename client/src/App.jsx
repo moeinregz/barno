@@ -33,7 +33,6 @@ import InvoiceDocPrint from "./pages/InvoiceDocPrint";
 import WarehouseBijakPrint from "./pages/WarehouseBijakPrint";
 import WarehouseExit from "./pages/WarehouseExit";
 import PendingApprovals from "./pages/PendingApprovals";
-import PendingFoxproEntries from "./pages/PendingFoxproEntries";
 import PaymentRequests from "./pages/PaymentRequests";
 import MyRequests from "./pages/MyRequests";
 import PartnersAdmin from "./pages/PartnersAdmin";
@@ -58,7 +57,6 @@ import ReportAffairs from "./pages/ReportAffairs";
 import ReportStatement from "./pages/ReportStatement";
 import ReportSpecial from "./pages/ReportSpecial";
 import FinanceReport from "./pages/FinanceReport";
-import DeliveryCodes from "./pages/DeliveryCodes";
 import TicketDetail from "./pages/TicketDetail";
 import FinancialFund from "./pages/FinancialFund";
 
@@ -118,7 +116,7 @@ export default function App() {
         path="/invoices/pending-foxpro"
         element={
           <ProtectedRoute roles={["ADMIN", "EMPLOYEE"]}>
-            <PendingFoxproEntries />
+            <Navigate to="/shipments" replace />
           </ProtectedRoute>
         }
       />
@@ -190,7 +188,7 @@ export default function App() {
         path="/delivery-codes"
         element={
           <ProtectedRoute roles={["ADMIN", "EMPLOYEE"]}>
-            <DeliveryCodes />
+            <Navigate to="/crm" replace />
           </ProtectedRoute>
         }
       />

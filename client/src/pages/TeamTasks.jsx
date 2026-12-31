@@ -1,16 +1,14 @@
 import { useState, useCallback, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Plus, Check, ArrowRight, Users, ClipboardList } from "lucide-react";
+import { Plus, Users, ClipboardList, Inbox, Send, ShieldCheck, CheckCircle2, Search, ChevronLeft, Paperclip, CalendarDays } from "lucide-react";
+import TaskDetail, { TaskStatusBadge as Badge } from "../components/TaskDetail";
 import AlarmTime from "../components/AlarmTime";
 import Layout from "../components/Layout";
 import api from "../api/axios";
 import { formatDate } from "../stages";
 import { useLiveRefresh } from "../hooks/useLiveRefresh";
 
-const states = { OPEN: "در حال انجام", REVIEW: "منتظر تأیید فرستنده", CLOSED: "بسته شده" };
-const actions = { COMMENT: "بازخورد", DONE: "انجام شد", APPROVE: "تأیید و بستن", REOPEN: "بازگشت برای اصلاح" };
-const tone = { OPEN: "bg-accent-soft text-navy", REVIEW: "bg-gold-soft text-gold-dark", CLOSED: "bg-success/10 text-success" };
-const Badge = ({ status }) => <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${tone[status]}`}>{states[status]}</span>;
+const tabIcons = { in: Inbox, sent: Send, review: ShieldCheck, closed: CheckCircle2, all: ClipboardList };
 
 function TeamMembers({ users, teams, run, busy }) {
   const [selected, setSelected] = useState(null);
@@ -80,16 +78,29 @@ export default function TeamTasks() {
   });
   const choices = draft ? users.filter(u => u.id !== me.id && u.teams.includes(draft.toTeam)) : [];
   return <Layout wide>
-    <header className="mb-4 flex flex-wrap items-center gap-2">
-      <ClipboardList className="text-teal"/><h1 className="me-auto text-xl font-extrabold text-navy">تسک‌ها</h1>
-      {!!me.teams.length && <button className="btn-ghost" onClick={()=>{go();setTransfer({from:"اهواز",to:"تهران",mode:"نیسان"});setDraft({toTeam:"WAREHOUSE",assigneeId:""})}}>اعلام بار بین شعب</button>}
-      {me.role === "ADMIN" && <button className="btn-ghost" onClick={() => { go(); setTab("members"); }}><Users size={16}/> مدیریت تیم‌ها</button>}
-      <button className="btn-primary" disabled={!!draft} onClick={() => { go(); setTransfer(null);setDraft({ personal:!me.teams.length,toTeam: "", assigneeId: "" }); }}><Plus size={16}/> تسک جدید</button>
+    <div dir="rtl" className="mx-auto max-w-7xl space-y-4 pb-8">
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-4 shadow-card sm:p-6">
+      <div className="flex items-center gap-3">
+        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-navy text-accent"><ClipboardList size={25}/></span>
+        <div><h1 className="text-xl font-black text-navy">کارتابل تسک‌ها</h1><p className="mt-1 text-xs text-ink-soft">ارسال، پیگیری و تأیید کارهای تیمی</p></div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {!!me.teams.length && <button className="btn-ghost" onClick={()=>{go();setTransfer({from:"اهواز",to:"تهران",mode:"نیسان"});setDraft({toTeam:"WAREHOUSE",assigneeId:""})}}>اعلام بار بین شعب</button>}
+        {me.role === "ADMIN" && <button className="btn-ghost" onClick={() => { go(); setTab("members"); }}><Users size={16}/> مدیریت تیم‌ها</button>}
+        <button className="btn-primary" disabled={!!draft} onClick={() => { go(); setTransfer(null);setDraft({ personal:!me.teams.length,toTeam: "", assigneeId: "" }); }}><Plus size={16}/> تسک جدید</button>
+      </div>
     </header>
-    <div className="mb-4 flex flex-wrap gap-2">
-      {tabs.map(([key,title,filter]) => <button key={key} className={`rounded-lg px-3 py-2 text-sm font-bold ${tab === key && !item && !draft ? "bg-navy text-white" : "bg-white text-navy"}`}
-        onClick={() => { go(); setTab(key); setQuery(""); }}>{title} · {tasks.filter(filter).length}</button>)}
-    </div>
+    <nav aria-label="دسته‌بندی تسک‌ها" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      {tabs.map(([key,title,filter]) => {
+        const Icon=tabIcons[key];
+        const active=tab===key && !item && !draft;
+        return <button key={key} aria-pressed={active} className={`flex min-w-0 items-center gap-3 rounded-xl border p-3 text-right transition ${active?"border-navy bg-navy text-white shadow-bold-sm":"border-line bg-white text-navy hover:border-accent-dark"}`}
+          onClick={() => { go(); setTab(key); setQuery(""); }}>
+          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${active?"bg-white/15 text-accent":"bg-accent-soft text-teal"}`}><Icon size={18}/></span>
+          <div className="min-w-0 flex-1"><span className="block text-xs font-bold">{title}</span><span className="mt-1 block text-lg font-black tabular-nums">{tasks.filter(filter).length}</span></div>
+        </button>;
+      })}
+    </nav>
     {error && <p role="alert" className="mb-3 rounded-lg bg-danger-soft p-3 text-danger">{error}</p>}
     {!me.teams.length && <p className="mb-3">برای دریافت یا ارسال تسک تیمی، مدیر باید شما را عضو تیم کند.</p>}
     {draft ? <form className="card mx-auto grid max-w-3xl gap-4 p-5 sm:grid-cols-2" onSubmit={e => {
@@ -125,11 +136,7 @@ export default function TeamTasks() {
       {draft.toTeam && !choices.length && <p className="col-span-full text-danger">این تیم گیرنده‌ای غیر از شما ندارد.</p>}
       <button disabled={busy || draft.invalidFile || (!draft.personal && !choices.length)} className="btn-primary">ارسال تسک</button>
       <button type="button" className="btn-ghost" onClick={() => go()}>انصراف</button>
-    </form> : item ? <section className="card mx-auto max-w-3xl space-y-4 break-words p-5">
-      <div className="flex items-center justify-between"><button className="btn-ghost" onClick={() => go()}><ArrowRight size={16}/>کارتابل</button><Badge status={item.status}/></div>
-      <h2 className="text-lg font-extrabold">{item.title}</h2>
-      <p className="text-sm text-ink-soft">{item.senderName} · {teams[item.fromTeam]||"شخصی"} ← {teams[item.toTeam]||"خودم"} · {item.assigneeName || "کل تیم"} · {formatDate(item.createdAt)}</p>
-      {item.attachment && <button className="btn-ghost max-w-full" onClick={async () => {
+    </form> : item ? <TaskDetail {...{item,teams,message,setMessage,submit,busy}} onBack={()=>go()} onDownload={async () => {
         try {
           const {data} = await api.get(`/tasks/${item.id}/attachment`, {responseType:"blob"});
           const a = document.createElement("a");
@@ -138,31 +145,23 @@ export default function TeamTasks() {
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         } catch { setError("دانلود پیوست انجام نشد."); }
-      }}>دانلود پیوست · <bdi>{item.attachment}</bdi></button>}
-      {(item.dueAt || item.repeatMinutes) && <div className="rounded-lg bg-gold-soft p-2 text-sm">{item.dueAt && "مهلت پاسخ "+new Date(item.dueAt).toLocaleString("fa-IR",{timeZone:"Asia/Tehran"})} {item.repeatMinutes && " · هر "+item.repeatMinutes+" دقیقه"}</div>}
-      <p className="whitespace-pre-wrap">{item.description}</p>
-      {item.events.map(e => <article key={e.id} className="rounded-xl bg-bg p-3"><b>{e.authorName} · {actions[e.action]}</b> <small>{formatDate(e.createdAt)}</small><p className="whitespace-pre-wrap">{e.text}</p></article>)}
-      {item.status !== "CLOSED" && (item.sender || item.recipient) && <>
-        <textarea className="input w-full" placeholder="بازخورد یا توضیح انجام کار" maxLength={5000} value={message} onChange={e => setMessage(e.target.value)}/>
-        <div className="flex flex-wrap gap-2">
-          <button disabled={busy || !message.trim()} className="btn-ghost" onClick={() => submit("COMMENT")}>ارسال بازخورد</button>
-          {item.recipient && item.status === "OPEN" && <button className="btn-primary" disabled={busy} onClick={() => submit("DONE")}><Check size={16}/> انجام شد</button>}
-          {item.sender && item.status === "REVIEW" && <>
-            <button className="btn-primary" disabled={busy} onClick={() => submit("APPROVE")}>تأیید و بستن</button>
-            <button className="btn-ghost" disabled={busy || !message.trim()} onClick={() => submit("REOPEN")}>بازگشت برای اصلاح با توضیح</button>
-          </>}
+      }}/> : tab === "members" ? <TeamMembers {...{users,teams,run,busy}}/> : <>
+      <section className="rounded-2xl border border-line bg-white p-4 shadow-card sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-extrabold text-navy">{tabs.find(x=>x[0]===tab)?.[1] || "تسک‌ها"}</h2><p className="text-xs text-ink-soft">{shown.length} تسک در این بخش</p></div>
+          <label className="relative block w-full sm:w-80"><Search size={17} className="pointer-events-none absolute start-3 top-3 text-ink-soft"/><input aria-label="جستجوی تسک" className="input w-full !ps-10" value={query} onChange={e=>setQuery(e.target.value)} placeholder="جستجوی تسک، تیم، نام"/></label>
         </div>
-      </>}
-    </section> : tab === "members" ? <TeamMembers {...{users,teams,run,busy}}/> : <>
-      <input className="input mb-3 w-full max-w-lg" value={query} onChange={e => setQuery(e.target.value)} placeholder="جستجوی تسک، تیم، نام"/>
-      <section className="card divide-y divide-line">
-        {shown.map(t => <button key={t.id} className="grid w-full items-center gap-2 p-4 text-right hover:bg-accent-soft md:grid-cols-[2fr_1fr_auto_auto]" onClick={() => go(t.id)}>
-          <div className="min-w-0"><p className="truncate font-bold text-navy">{t.title}</p><small>{t.senderName} · {teams[t.fromTeam]||"شخصی"} ← {teams[t.toTeam]||"خودم"}</small></div>
-          <span className="text-sm">{t.assigneeName || "کل تیم"} {t.attachment && " · پیوست"}</span>
-          <small>{formatDate(t.updatedAt)}</small><Badge status={t.status}/>
+        <div className="space-y-2">
+        {shown.map(t => <button key={t.id} className="grid w-full min-w-0 items-center gap-3 rounded-xl border border-line bg-bg/50 p-3 text-right transition hover:border-accent-dark hover:bg-accent-soft md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto]" onClick={()=>go(t.id)}>
+          <div className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-teal"><ClipboardList size={19}/></span><div className="min-w-0"><p className="break-words text-sm font-extrabold text-navy">{t.title}</p><p className="mt-1 break-words text-xs text-ink-soft">{t.senderName} · {teams[t.fromTeam]||"شخصی"} ← {teams[t.toTeam]||"خودم"}</p></div></div>
+          <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-bold text-ink-soft"><Users size={14}/>{t.assigneeName || "کل تیم"} {t.attachment && <Paperclip size={14}/>}</span>
+          <span className="flex items-center gap-2 text-xs text-ink-soft"><CalendarDays size={14}/><bdi>{formatDate(t.updatedAt)}</bdi></span>
+          <span className="flex items-center justify-between gap-2"><Badge status={t.status}/><ChevronLeft size={18} className="text-ink-soft"/></span>
         </button>)}
-        {!shown.length && <p className="p-8 text-center text-ink-soft">تسکی در این بخش نیست.</p>}
+        {!shown.length && <div className="grid justify-items-center gap-2 rounded-xl border border-dashed border-line p-8 text-center text-ink-soft"><Inbox size={30}/><p className="text-sm font-bold">تسکی در این بخش نیست.</p></div>}
+        </div>
       </section>
     </>}
+    </div>
   </Layout>;
 }

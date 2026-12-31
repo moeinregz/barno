@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { PackageOpen, Truck, MapPin, FilePlus2, AlertTriangle, Clock, ClipboardList, Phone, Wallet, PlusCircle } from "lucide-react";
+import { PackageOpen, Truck, MapPin, FilePlus2, AlertTriangle, Clock, Phone, Wallet, PlusCircle } from "lucide-react";
 import api from "../api/axios";
 import { useLiveRefresh } from "../hooks/useLiveRefresh";
 
@@ -47,9 +47,8 @@ export default function StaffOverview({ role }) {
         <span className="text-sm font-extrabold text-navy">کارهای امروز</span>
         <Link to="/invoices/new" className="btn-accent ms-auto h-8 px-3 text-xs"><PlusCircle size={14} /> ثبت فاکتور جدید</Link>
       </div>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
         <Card to="/invoices/pending" icon={Clock} label="درخواست در انتظار تایید" value={s?.pendingApprovals} tone={s?.pendingApprovals ? "gold" : "navy"} />
-        <Card to="/invoices/pending-foxpro" icon={ClipboardList} label="در انتظار ثبت در VFP" value={s?.pendingFoxpro} tone={s?.pendingFoxpro ? "gold" : "navy"} />
         <Card to="/warehouse-stock" icon={PackageOpen} label="در انبار — آماده ارسال" value={s?.inWarehouse} tone="teal" />
         <Card to="/crm" icon={Phone} label="رسیده — نیاز به پیگیری" value={s?.arrivedWaiting} tone="gold" />
         <Card to="/crm" icon={AlertTriangle} label="اشکال باز" value={s?.openIssues} tone={s?.openIssues ? "danger" : "ok"} />

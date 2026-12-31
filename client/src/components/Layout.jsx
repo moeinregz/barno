@@ -1,11 +1,12 @@
-import { financeSection, funds, accounting } from "../financeSections";
+import { financeSection } from "../financeSections";
+import { panelNavGroups } from "../panelNavGroups";
 import TaskAlert from "./TaskAlert";
+import ReminderStack from "./ReminderStack";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import {
-  LayoutDashboard, PlusCircle, Building2, Users, LogOut, Truck, MapPinned,
-  Ticket, Receipt, Clock, ClipboardList, Menu, X, Wallet, KeyRound, Boxes, FileWarning, Warehouse,
-  ShieldCheck, Sparkles, Handshake, Bell, MessageSquare, Send, Database, ChevronDown, HandCoins, BookOpen, Phone, FileBarChart, PackageOpen, PackageCheck,
+  Building2, Users, LogOut, Truck, Ticket, Menu, X, Boxes, FileWarning,
+  ShieldCheck, Bell, ChevronDown,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/axios";
@@ -83,13 +84,11 @@ export default function Layout({ children, wide }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [parcelReminder, setParcelReminder] = useState(null);
   const isAdmin = user?.role === "ADMIN";
   const isEmployee = user?.role === "EMPLOYEE";
   const isCompany = user?.role === "COMPANY";
   const isStaff = user?.role === "ADMIN" || user?.role === "EMPLOYEE";
   const [pendingCount, setPendingCount] = useState(0);
-  const [pendingFoxproCount, setPendingFoxproCount] = useState(0);
   const [paymentRequestCount, setPaymentRequestCount] = useState(0);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -103,7 +102,6 @@ export default function Layout({ children, wide }) {
         setPendingCount(data.items.length);
         prevPendingCountRef.current = data.items.length;
       }).catch(() => {});
-      api.get("/invoices/pending-foxpro").then(({ data }) => setPendingFoxproCount(data.total ?? data.items.length)).catch(() => {});
     }
     if (isAdmin) {
       api.get("/invoices/payment-requests").then(({ data }) => setPaymentRequestCount(data.total ?? data.items.length)).catch(() => {});
@@ -147,7 +145,6 @@ export default function Layout({ children, wide }) {
           prevPendingCountRef.current = count;
         })
         .catch(() => {});
-      api.get("/invoices/pending-foxpro").then(({ data }) => setPendingFoxproCount(data.total ?? data.items.length)).catch(() => {});
     }
     if (isAdmin) {
       api.get("/invoices/payment-requests").then(({ data }) => setPaymentRequestCount(data.total ?? data.items.length)).catch(() => {});
@@ -166,15 +163,6 @@ export default function Layout({ children, wide }) {
   useLiveRefresh(["invoices", "parcels", "fund"], refreshStaffCounts);
   useLiveRefresh(["notifications", "tickets"], refreshNotifications);
   useSocketEvent("ticket:new", alarmForUnansweredTickets);
-  useSocketEvent("notification:new", (notification) => {
-    if (notification.kind === "PARCEL_REMINDER") {setParcelReminder(notification);playLoudAlarm({beeps:2,freq:540});}
-  });
-  useEffect(() => {
-    if (!parcelReminder) return;
-    const timeout = setTimeout(() => setParcelReminder(null), 12000);
-    return () => clearTimeout(timeout);
-  }, [parcelReminder]);
-
   // پشتیبان (اگر اتصال سوکت به هر دلیل برقرار نبود): چک دوره‌ای قبلی.
   useEffect(() => {
     if (!isAdmin && !isEmployee) return;
@@ -212,70 +200,8 @@ export default function Layout({ children, wide }) {
     navigate("/login");
   }
 
-  // منو در ۴ دسته‌ی کشویی: فقط دسته‌ی فعال باز است؛ شمارنده‌ی هر دسته وقتی بسته است روی عنوانش دیده می‌شود.
-  const ticketLabel = isCompany ? "تیکت و بارگذاری فایل" : "تیکت‌های پشتیبانی";
-  const navGroups = [
-    {
-      key: "shipments", label: "محموله‌ها و فاکتورها", icon: Boxes,
-      items: [
-        { to: "/dashboard", icon: LayoutDashboard, label: isCompany ? "محموله‌ها" : "داشبورد" },
-        { to: "/shipments", icon: Truck, label: "محموله‌ها", show: isStaff },
-        { to: "/pickup-contracts", icon: Truck, label: "قرارداد رانندگان ورودی", show: isAdmin },
-        { to: "/invoices/new", icon: PlusCircle, label: isCompany ? "ثبت درخواست بار جدید" : "ثبت فاکتور جدید", show: isStaff || isCompany },
-        { to: "/my-requests", icon: ClipboardList, label: "درخواست‌های من", show: isCompany },
-        { to: "/invoices/pending", icon: Clock, label: "درخواست‌های در انتظار تایید", badge: pendingCount, show: isStaff },
-        { to: "/invoices/pending-foxpro", icon: ClipboardList, label: "در انتظار ثبت در VFP", badge: pendingFoxproCount, show: isStaff },
-        { to: "/warehouse-stock", icon: PackageOpen, label: "انبار", show: isStaff },
-        { to: "/arrival-status", icon: PackageCheck, label: "وضعیت رسیدن به مقصد", show: isStaff },
-        { to: "/warehouse-exit", icon: Receipt, label: "رسید خروج از انبار", show: isStaff || user?.role === "WAREHOUSE" },
-        { to: "/crm", icon: Phone, label: "CRM / ERM (پیگیری گیرنده‌ها)", show: isStaff },
-        { to: "/delivery-codes", icon: KeyRound, label: "کد تحویل", show: isStaff },
-        { to: "/track", icon: MapPinned, label: "رهگیری عمومی" },
-      ],
-    },
-    {
-      key: "finance", label: "مالی", icon: Wallet,
-      items: [
-        { to: funds[0][0], icon: Wallet, label: "صندوق مالی", show: isAdmin },
-        { to: "/fund", icon: Building2, label: "صندوق مالی مشتریان", show: isAdmin || isCompany },
-        { to: accounting[0][0], icon: BookOpen, label: "امور مالی", badge: paymentRequestCount, show: isAdmin },
-      ],
-    },
-    {
-      key: "reports", label: "گزارشات", icon: FileBarChart,
-      items: [
-        { to: "/reports/affairs", icon: ClipboardList, label: "گزارش امور مشتریان", show: isAdmin },
-        { to: "/reports/statement", icon: Receipt, label: "صورت‌حساب مشتریان", show: isAdmin },
-        { to: "/reports/special", icon: Sparkles, label: "گزارش ویژه", show: isAdmin },
-      ],
-    },
-    {
-      key: "support", label: "ارتباطات و پشتیبانی", icon: MessageSquare,
-      items: [
-
-        { to: "/tasks", icon: ClipboardList, label: "تسک‌ها", show: isStaff || user?.role === "WAREHOUSE" },
-        { to: "/notifications", icon: Bell, label: "یادآوری‌ها", badge: unreadNotifCount },
-        { to: "/tickets", icon: Ticket, label: ticketLabel },
-        { to: "/call-reports", icon: Phone, label: "گزارشات تماس", show: isAdmin },
-        { to: "/sms-panel", icon: MessageSquare, label: "پنل SMS", show: isAdmin },
-      ],
-    },
-    {
-      key: "settings", label: "اطلاعات و تنظیمات", icon: Database,
-      items: [
-        { to: "/settings/maintenance", icon: ShieldCheck, label: "پاک‌سازی انتخابی", show: isAdmin },
-        { to: "/base-data", icon: Database, label: "اطلاعات پایه", show: isAdmin },
-        { to: "/partners", icon: Building2, label: "شرکت‌های طرف قرارداد", show: isAdmin },
-        { to: "/leads", icon: Handshake, label: "درخواست‌های همکاری", show: isAdmin },
-        { to: "/base-data/unloadingWarehouses", icon: Warehouse, label: "انبارهای تخلیه بار", show: isAdmin },
-        { to: "/route-finder", icon: MapPinned, label: "مسیریاب", show: isStaff },
-        { to: "/employees", icon: Users, label: "کاربران و کارمندان", show: isAdmin },
-        { to: "/pakshoma-test", icon: Send, label: "وب‌سرویس پاکشوما", show: isAdmin },
-      ],
-    },
-  ]
-    .map((g) => ({ ...g, items: g.items.filter((it) => it.show === undefined || it.show) }))
-    .filter((g) => g.items.length > 0);
+  // The sidebar and the desktop dropdowns use the same menu.
+  const navGroups = panelNavGroups(user?.role, { pendingCount, paymentRequestCount });
 
   const financeHome = financeSection(location.pathname)?.[0][0];
   const matches = (to, path) => path === to || path.startsWith(`${to}/`) || to === financeHome;
@@ -375,6 +301,13 @@ export default function Layout({ children, wide }) {
     </div>
   );
 
+  const reminderLink = (
+    <NavLink to="/notifications" className="relative rounded-lg p-1.5 text-white/80 hover:bg-white/10" title="یادآوری‌ها" aria-label="یادآوری‌ها">
+          <Bell size={18} />
+          {unreadNotifCount > 0 && <span className="absolute -top-0.5 -left-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-extrabold text-navy-darker">{unreadNotifCount}</span>}
+        </NavLink>
+  );
+
   const topBar = (
     <header className="brn-navy-bg sticky top-0 z-40 hidden md:flex h-14 items-center gap-3 border-b border-white/10 px-4 text-white shadow-bold-sm">
       <NavLink to="/dashboard" className="flex shrink-0 items-center gap-2 pe-2">
@@ -431,10 +364,7 @@ export default function Layout({ children, wide }) {
 
       <div className="flex shrink-0 items-center gap-2">
         <span title={liveOk ? "اتصال لحظه‌ای برقرار است" : "اتصال لحظه‌ای برقرار نیست؛ صفحه‌ها هر ۱۵ ثانیه خودکار به‌روز می‌شوند"} className={`inline-block h-2 w-2 rounded-full ${liveOk ? "animate-pulse bg-success" : "bg-gold"}`} />
-        <NavLink to="/notifications" className="relative rounded-lg p-1.5 text-white/80 hover:bg-white/10" title="یادآوری‌ها">
-          <Bell size={18} />
-          {unreadNotifCount > 0 && <span className="absolute -top-0.5 -left-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-extrabold text-navy-darker">{unreadNotifCount}</span>}
-        </NavLink>
+        {reminderLink}
         <div className="flex items-center gap-2 rounded-tag border border-white/10 bg-white/[0.06] py-1 pe-3 ps-1.5">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-dark/50 text-[11px] font-black text-navy-darker">{initialsOf(user?.name)}</span>
           <div className="leading-tight">
@@ -550,19 +480,12 @@ export default function Layout({ children, wide }) {
           <span className="font-black tracking-tight flex items-center gap-1.5">
             <Truck size={16} className="text-accent" /> بارنو
           </span>
-          <button onClick={handleLogout} className="text-sm font-bold text-white/70">
-            خروج
-          </button>
-        </header>
-        <main className="w-full max-w-none p-3 md:px-5 md:py-4">{(isStaff||user?.role==="WAREHOUSE")&&<TaskAlert userId={user.id}/>}{parcelReminder && <aside className="fixed bottom-4 end-4 z-[70] m-2 max-w-sm rounded-xl border border-accent bg-white p-3 text-navy shadow-card" role="status">
-          <div className="flex gap-2">
-            <button type="button" className="flex-1 text-start" onClick={() => { navigate(parcelReminder.link); setParcelReminder(null); }}>
-              <span className="block text-sm font-bold">{parcelReminder.title}</span>
-              <span className="text-xs text-teal">باز کردن جزئیات گیرنده</span>
-            </button>
-            <button type="button" aria-label="بستن یادآوری" className="px-2 text-lg" onClick={() => setParcelReminder(null)}>×</button>
+          <div className="flex items-center gap-2">
+            {reminderLink}
+            <button onClick={handleLogout} className="text-sm font-bold text-white/70">خروج</button>
           </div>
-        </aside>}
+        </header>
+        <main className="w-full max-w-none p-3 md:px-5 md:py-4">{(isStaff||user?.role==="WAREHOUSE")&&<TaskAlert userId={user.id}/>}{user?.id != null && <ReminderStack key={user.id} userId={user.id} onAlert={()=>playLoudAlarm({beeps:2,freq:540})}/>}
         {children}</main>
       </div>
     </div>
