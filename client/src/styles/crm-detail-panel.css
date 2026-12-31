@@ -19,6 +19,13 @@
 @container (min-width: 69rem) {
   .crm-detail-panel .crm-detail-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .crm-detail-panel .crm-detail-section:last-child { grid-column: auto; }
+  /* The middle three groups are read-only. Spread their field rows evenly
+     across the shared natural card height instead of leaving an empty lower
+     block. The status/proof and cost controls keep their original sizes. */
+  .crm-detail-panel .crm-detail-section:nth-child(n+2):nth-child(-n+4) .crm-detail-section-body > .recipient-readonly-inline {
+    flex: 1 0 auto;
+    align-items: center;
+  }
 }
 .crm-detail-panel .crm-step-edit {
   display: flex;
@@ -33,15 +40,6 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-/* Keep equal-width grid tracks, but let the visible white field blocks end
-   immediately after their last field. No tall empty boxes under short groups. */
-.crm-detail-panel .crm-detail-section {
-  border: 0;
-  background: transparent;
-}
-.crm-detail-panel .crm-detail-section-body {
-  flex: 0 0 auto;
-  border: 1px solid #d9e5ef;
-  border-radius: 5px;
-  background: white;
-}
+/* The shared compact card styles provide a white, bordered section and
+   flexing body. Grid stretch makes every card as tall as the tallest
+   natural content in its row; field spacing stays compact. */

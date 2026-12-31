@@ -19,6 +19,26 @@ test("CRM layout keeps equal desktop columns and responsive single/two-column fa
   });
   const shared = readFileSync(new URL("../src/styles/compact-recipient.css", import.meta.url), "utf8");
   assert.doesNotMatch(css.toString()+shared, /overflow-y:\s*(auto|scroll)|height:\s*var\(--recipient-compact-height\)/);
+  // The visible white card must be the stretched grid item, not a short
+  // inner box that stops after its last field. Both layouts share this rule.
+  const common = postcss.parse(shared);
+  const section = common.nodes.find(n => n.type === "rule" && n.selector.includes(":is(.arrival-detail-column, .crm-detail-section)"));
+  assert.equal(section.nodes.find(n=>n.prop==="display").value,"flex");
+  assert.equal(section.nodes.find(n=>n.prop==="background").value,"white");
+  assert.equal(section.nodes.find(n=>n.prop==="border").value,"1px solid #d9e5ef");
+  const body = common.nodes.find(n => n.type === "rule" && n.selector.endsWith(":is(.arrival-column-content, .crm-detail-section-body)"));
+  assert.equal(body.nodes.find(n=>n.prop==="flex").value,"1 1 auto");
+  const middle = css.nodes.find(n=>n.type==="atrule" && n.params==="(min-width: 69rem)").nodes
+    .find(n=>n.type==="rule" && n.selector.includes(":nth-child(n+2):nth-child(-n+4)"));
+  assert.match(middle.selector, / > \.recipient-readonly-inline$/);
+  assert.equal(middle.nodes.find(n=>n.prop==="flex").value,"1 0 auto");
+  assert.equal(middle.nodes.find(n=>n.prop==="align-items").value,"center");
+  css.walkRules(rule=>{
+    if (!rule.selector.includes(".crm-detail-section") || rule === middle) return;
+    assert.ok(!rule.nodes.some(n=>n.type==="decl" && ["height","min-height","max-height","align-self","flex","background","border"].includes(n.prop)),
+      "CRM must not override shared natural-height card styling: "+rule.selector);
+  });
+
   assert.deepEqual(tracks, [
     ["base", "minmax(0, 1fr)"],
     ["(min-width: 33rem)", "repeat(2, minmax(0, 1fr))"],
