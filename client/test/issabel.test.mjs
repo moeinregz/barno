@@ -56,6 +56,7 @@ test("SIP registration and authentication use the web peer, reporting rejection 
     {extension:"1001", username:"1001-web"}, {pause(){}}, patch => {state = patch;});
   assert.equal(config.uri,"sip:1001-web@192.168.20.2");
   assert.equal(config.authorization_user,"1001-web");
+  assert.match(config.contact_uri,/^sip:[a-f0-9]{20}@[a-f0-9]{20}\.invalid;transport=wss$/);
   ua.emit("registrationFailed",{response:{status_code:403},cause:"Rejected"});
   assert.match(state.registration,/SIP 403/);
   assert.equal(state.registered,false);

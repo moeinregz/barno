@@ -21,8 +21,15 @@ const release = stream => stream?.getTracks().forEach(track => track.stop());
 
 export function createPhone(JsSIP, { extension, username = extension, password }, audio, update, ringer = null) {
   const socket = new JsSIP.WebSocketInterface(endpoint);
+  // Asterisk 18 chan_sip uses the REGISTER Contact transport to select its
+  // return socket. JsSIP defaults to transport=ws even on a secure WSS socket.
+  // Announce the actual WSS transport for this PBX without changing the SIP
+  // account identity or the random, non-resolvable browser contact host.
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(10));
+  const contactToken = Array.from(bytes, byte => byte.toString(16).padStart(2,"0")).join("");
   const ua = new JsSIP.UA({
     sockets: [socket], uri: "sip:" + username + "@" + host,
+    contact_uri: "sip:" + contactToken + "@" + contactToken + ".invalid;transport=wss",
     authorization_user: username, password,
     register: true, register_expires: 300, session_timers: false,
     connection_recovery_min_interval: 3, connection_recovery_max_interval: 30,
