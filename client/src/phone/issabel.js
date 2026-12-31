@@ -175,10 +175,10 @@ export function createPhone(JsSIP, { extension, username = extension, password }
     if (!ua.isRegistered()) return emit({message:"ابتدا داخلی را متصل کنید."});
     return connect(number,null,silentTest);
   }
-  function answer() {
+  function answer(silentTest = false) {
     if (!pending && current?.direction === "incoming" && !mic) {
       ringer?.stop();
-      return connect(current.remote_identity.uri.user,current);
+      return connect(current.remote_identity.uri.user,current,silentTest);
     }
   }
   function dispose() {
@@ -189,5 +189,5 @@ export function createPhone(JsSIP, { extension, username = extension, password }
     ua.removeAllListeners();
   }
   ua.start();
-  return {makeCall,makeTestCall: number => makeCall(number,true),hangup,answer,play,dispose};
+  return {makeCall,makeTestCall: number => makeCall(number,true),hangup,answer,answerTest: () => answer(true),play,dispose};
 }

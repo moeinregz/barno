@@ -197,3 +197,62 @@ test("incoming calls ring while unanswered and stop on answer, rejection, and di
   ua.emit("disconnected");assert.equal(ringing,false);
   phone.dispose();
 });
+
+test("silent incoming answer uses a zero-gain track, plays remote audio and releases it on hangup", async t => {
+  const contexts = fakeSilentAudio(t);
+  const previous = Object.getOwnPropertyDescriptor(globalThis,"MediaStream");
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis,"navigator");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis,"MediaStream",previous);
+    else delete globalThis.MediaStream;
+    if (oldNavigator) Object.defineProperty(globalThis,"navigator",oldNavigator);
+    else delete globalThis.navigator;
+  });
+  class Stream {
+    tracks = [];
+    getTracks(){return this.tracks;}
+    addTrack(track){this.tracks.push(track);}
+  }
+  Object.defineProperty(globalThis,"MediaStream",{configurable:true,value:Stream});
+  let micRequests=0,ua,state,ringing=false,played=0,remoteStopped=false;
+  Object.defineProperty(globalThis,"navigator",{configurable:true,value:{mediaDevices:{getUserMedia(){micRequests++;return Promise.reject(new Error("no microphone"));}}}});
+  class UA extends EventEmitter {
+    constructor(){super();ua=this;}
+    start(){}
+    stop(){}
+    call(){assert.fail("answer must not originate another call");}
+  }
+  class Session extends EventEmitter {
+    direction="incoming";
+    remote_identity={uri:{user:"09123456789"}};
+    isEnded(){return false;}
+    terminate(){this.terminated=true;}
+    answer(options){this.options=options;}
+  }
+  const audio={pause(){},play(){played++;return Promise.resolve();}};
+  const phone=createPhone({UA,WebSocketInterface:class {}},{extension:"1001"},audio,p=>{state={...state,...p};},
+    {start(){ringing=true;},stop(){ringing=false;}});
+  const session=new Session();
+  ua.emit("newRTCSession",{session,originator:"remote"});
+  assert.equal(ringing,true);
+  const answer=phone.answerTest();
+  assert.equal(ringing,false);
+  await answer;
+  assert.equal(micRequests,0);
+  assert.equal(session.options.mediaStream,contexts[0].stream);
+  assert.equal(contexts[0].gain.value,0);
+  assert.equal(state.silentTest,true);
+  const track={kind:"audio",readyState:"live",stop(){remoteStopped=true;}};
+  const pc={getReceivers:()=>[{track}],addEventListener(){},removeEventListener(){}};
+  session.emit("peerconnection",{peerconnection:pc});
+  session.emit("confirmed");
+  assert.equal(state.phase,"active");
+  assert.equal(audio.srcObject.getTracks()[0],track);
+  assert.equal(played,1);
+  phone.hangup();
+  assert.ok(session.terminated && remoteStopped && contexts[0].released);
+  assert.equal(contexts[0].state,"closed");
+  assert.equal(audio.srcObject,null);
+  assert.equal(state.silentTest,false);
+  phone.dispose();
+});

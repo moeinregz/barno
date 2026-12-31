@@ -108,13 +108,18 @@ export default forwardRef(function WebRTCPhone(_, ref) {
             {status.blocked && <button className="underline" onClick={() => controls.current?.play()}>پخش صدای تماس</button>}
             <div className="flex gap-2">
               {busy ? <>
-                {status.phase === "incoming" && <button className={action} onClick={() => {setOpen(true); controls.current?.answer();}}>پاسخ</button>}
+                {status.phase === "incoming" && <button className={action} disabled={!microphoneSupported} onClick={() => {setOpen(true); controls.current?.answer();}}>پاسخ</button>}
                 <button className={action+" !bg-red-600"} onClick={() => controls.current?.hangup()}><PhoneOff size={16}/>قطع تماس</button>
               </> : <>
                 <button className={action} disabled={!status.registered || !dialNumber(target) || !microphoneSupported} onClick={() => controls.current?.makeCall(target)}>تماس</button>
                 <button className="px-2 text-red-700" onClick={() => {setAccount(null); setStatus(idle);}}>قطع اتصال</button>
               </>}
             </div>
+            {status.phase === "incoming" && <div className="space-y-1">
+              <button type="button" className="w-full rounded-xl border border-line px-3 py-2 text-sm font-bold text-navy disabled:opacity-50"
+                disabled={!silentSupported} onClick={() => {setOpen(true); controls.current?.answerTest();}}>پاسخ آزمایشی بدون میکروفون</button>
+              <p className="text-xs text-slate-500">صدای تماس‌گیرنده پخش می‌شود؛ صدای شما ارسال نمی‌شود.</p>
+            </div>}
             {!busy && <div className="space-y-1">
               <button type="button" className="w-full rounded-xl border border-line px-3 py-2 text-sm font-bold text-navy disabled:opacity-50"
                 disabled={!status.registered || !dialNumber(target) || !silentSupported}
