@@ -1,4 +1,5 @@
 const {memberTeams,access,roles}=require("./teamTasks");
+const { randomUUID }=require("node:crypto");
 const {emitToUser,emitTopics}=require("../realtime");
 const {parseItems}=require("../utils/parcelItems");
 const day = (date, offset=0)=>new Date(+date+210*60000+offset*86400000).toISOString().slice(0,10);
@@ -20,7 +21,9 @@ function dueFilter(rule,now){
 async function notify(db,users,title,body,link){
   const messages=users.map(u=>({userId:u.id,title:title.slice(0,191),body,link:typeof link==="function"?link(u):link}));
   if(messages.length)await db.notification.createMany({data:messages});
-  return messages;
+  // createMany does not return MySQL row IDs. A unique wire ID lets the client
+  // stack each reminder without confusing later alarms for the same task.
+  return messages.map(n=>({...n,id:"work:"+randomUUID()}));
 }
 async function alarms(db,now=new Date()){
   const jobs=await db.teamTask.findMany({where:{status:"OPEN",nextAlarm:{lte:now}},take:100,orderBy:{nextAlarm:"asc"}});

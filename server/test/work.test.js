@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const realtime = require.resolve('../src/realtime');
 const events = [];
-require.cache[realtime] = { exports: {emitTopics(){}, emitToUser(id){ events.push(id); }} };
+const payloads = [];
+require.cache[realtime] = { exports: {emitTopics(){}, emitToUser(id,name,payload){ events.push(id); payloads.push(payload); }} };
 const { alarms, statement, dueFilter } = require('../src/services/work');
 const { transition, access } = require('../src/services/teamTasks');
 
@@ -65,4 +66,8 @@ test('task alarm delivered to designated person once per interval, stops in revi
   task.status='REVIEW';
   await alarms(db,task.nextAlarm);
   assert.deepEqual(events,[2,2]);
+  assert.equal(payloads.length,2);
+  assert.match(payloads[0].id,/^work:/);
+  assert.notEqual(payloads[0].id,payloads[1].id);
+  assert.equal(payloads[0].link,"/tasks?id=4");
 });

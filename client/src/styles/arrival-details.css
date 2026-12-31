@@ -1,0 +1,132 @@
+/* Scoped to the expanded row in ArrivalStatus. The CRM/warehouse grids retain their own layouts. */
+.recipient-details.arrival-details {
+  padding: .65rem;
+  background: #f3f7fb;
+  color: #17304b;
+  font-size: 12px;
+  white-space: normal;
+}
+.arrival-detail-banner {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .55rem .75rem;
+  margin-bottom: .55rem;
+  border: 1px solid #d9e5ef;
+  border-radius: .75rem;
+  background: #fff;
+}
+.arrival-detail-banner-icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: .6rem;
+  flex-shrink: 0;
+  background: #e1eff8;
+  color: #315e87;
+}
+.arrival-detail-banner > div { min-width: 0; }
+.arrival-detail-banner h2 { font-size: 13px; font-weight: 800; }
+.arrival-detail-banner p { color: #64788c; margin-top: .12rem; overflow-wrap: anywhere; }
+.arrival-stage-chip {
+  margin-inline-start: auto;
+  padding: .3rem .7rem;
+  border-radius: 999px;
+  background: #dff0ec;
+  color: #176b60;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  flex-shrink: 0;
+}
+.arrival-details .arrival-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: stretch;
+  gap: .45rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.arrival-details .arrival-detail-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border: 1px solid #d9e5ef;
+  border-radius: .7rem;
+  background: #fff;
+}
+.arrival-column-heading {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  min-height: 2.25rem;
+  padding: .4rem .5rem;
+  border-bottom: 1px solid #d9e5ef;
+  border-radius: .65rem .65rem 0 0;
+  background: #edf4fa;
+  color: #183a5b;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.arrival-column-heading svg { flex-shrink: 0; color: #4c789f; }
+.arrival-column-content { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: .35rem; gap: .25rem; }
+.arrival-details .arrival-column-content .recipient-field {
+  min-width: 0;
+  min-height: 3.7rem;
+  padding: .3rem .4rem;
+  border: 1px solid #e7edf3;
+  border-radius: .5rem;
+  background-color: #f8fafc;
+}
+.arrival-details .arrival-column-content .recipient-field.bg-success\/5 { background: #edf8f3; border-color: #cce8d9; }
+.arrival-details .arrival-column-content .recipient-field.bg-danger-soft { background: #fff2ef; border-color: #f7d5cb; }
+.arrival-details .arrival-column-content .recipient-field.bg-gold-soft { background: #faf5e7; border-color: #eaddbe; }
+.arrival-details .recipient-label { color: #536c84; font-size: 11px; font-weight: 700; margin-bottom: .2rem; line-height: 1.35; overflow-wrap: anywhere; }
+.arrival-details .recipient-value { line-height: 1.5; font-size: 12px; overflow-wrap: anywhere; }
+.arrival-details .recipient-value .input { display: block; width: 100%; min-width: 0; min-height: 1.8rem; padding: .3rem .4rem; border-radius: .4rem; background: #fff; line-height: 1.4; font-size: 12px; }
+.arrival-details .recipient-value textarea.input { min-height: 3.1rem; resize: vertical; }
+.arrival-details .recipient-value input[type="checkbox"] { flex-shrink: 0; accent-color: #257eae; }
+.arrival-details .recipient-value [dir="ltr"].flex { flex-wrap: nowrap; gap: .1rem; max-width: 100%; }
+.arrival-details .recipient-value [dir="ltr"].flex select[aria-label] { min-width: 0; width: auto !important; flex: 1 1 0; padding-inline: .05rem !important; font-size: 11px; }
+.arrival-details .recipient-value [dir="ltr"].flex select[aria-label="سال"] { flex: 1.35 1 0; }
+.arrival-details .recipient-value [dir="ltr"].flex > button { flex-shrink: 0; }
+.arrival-ambassador-actions { display: grid; gap: .25rem; margin-top: auto; padding-top: .15rem; }
+.arrival-ambassador-actions small { color: #536c84; overflow-wrap: anywhere; }
+.arrival-reminder-strip {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  margin-top: .55rem;
+  padding: .55rem .7rem;
+  border: 1px solid #d9e5ef;
+  border-radius: .7rem;
+  background: #fff;
+}
+.arrival-reminder-strip > header { display: flex; flex-shrink: 0; align-items: center; gap: .35rem; color: #315e87; font-weight: 800; }
+.arrival-reminder-strip > .space-y-1 { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .6rem; }
+.arrival-reminder-strip > .space-y-1 > * { margin-top: 0 !important; }
+.arrival-reminder-strip > .space-y-1 > .space-y-1 { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .6rem; flex: 1; min-width: 0; }
+.arrival-reminder-strip > .space-y-1 > .space-y-1 > * { margin-top: 0 !important; }
+.arrival-reminder-strip .input { height: 1.95rem; min-width: 0; width: auto; padding: .2rem .4rem; border-radius: .4rem; font-size: 12px; }
+.arrival-reminder-strip .flex[dir="ltr"] { gap: .25rem; max-width: 100%; }
+.arrival-reminder-strip .flex[dir="ltr"] select { padding-inline: .2rem !important; }
+.arrival-reminder-strip .recipient-inline { display: flex; align-items: center; gap: .4rem; }
+.arrival-action-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .55rem; padding: .5rem .65rem; border: 1px solid #d9e5ef; border-radius: .7rem; background: #fff; }
+.arrival-action-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-width: 0; }
+.arrival-save-actions { margin-inline-start: auto; }
+@media (max-width: 1279px) { .arrival-details .arrival-detail-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 899px) { .arrival-details .arrival-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 529px) {
+  .recipient-details.arrival-details { padding: .35rem; }
+  .arrival-detail-banner { flex-wrap: wrap; }
+  .arrival-stage-chip { max-width: 100%; }
+  .arrival-details .arrival-detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .arrival-reminder-strip { align-items: flex-start; flex-direction: column; }
+  .arrival-reminder-strip > .space-y-1, .arrival-reminder-strip > .space-y-1 > .space-y-1 { width: 100%; flex: auto; }
+  .arrival-reminder-strip .flex[dir="ltr"] { flex-wrap: wrap; }
+  .arrival-action-buttons, .arrival-save-actions { width: 100%; margin-inline-start: 0; }
+  .arrival-action-buttons button { flex: 1 1 auto; }
+}

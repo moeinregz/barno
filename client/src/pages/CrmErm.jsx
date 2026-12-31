@@ -7,11 +7,12 @@ import { Link, useSearchParams } from "react-router-dom";
 import ProblemCases from "./ProblemCases";
 import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PhoneCall, Search, Loader2, Lock, ChevronRight, ChevronLeft, RotateCcw, MessageSquare, Save } from "lucide-react";
+import { PhoneCall, Search, Loader2, Lock, ChevronRight, ChevronLeft, RotateCcw, MessageSquare, Save, Truck, Bell, Package, MapPin, Wallet } from "lucide-react";
 import Layout from "../components/Layout";
 import JalaliDateInput from "../components/JalaliDateInput";
 import { stepsOf } from "../utils/steps";
-import { Grid, Column, Cell } from "../components/DetailGrid";
+import { Cell } from "../components/DetailGrid";
+import "../styles/crm-detail-panel.css";
 import DeliveryProof from "../components/DeliveryProof";
 
 
@@ -281,7 +282,7 @@ const StepChip = ({ label, on, date }) => (
 function StepEdit({ label, on, date, onChange }) {
   const iso = (v) => (v ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date(v)) : "");
   return (
-    <span className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] ${on ? "border-success/40 bg-success/10" : "border-line-strong bg-white"}`}>
+    <span className={`crm-step-edit w-full rounded-md border px-1.5 py-0.5 text-[10.5px] ${on ? "border-success/40 bg-success/10" : "border-line-strong bg-white"}`}>
       <label className="inline-flex items-center gap-1 whitespace-nowrap font-bold text-navy">
         <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(on)} onChange={(e) => onChange(e.target.checked)} /> {label || (on ? "ثبت شد" : "ثبت نشده")}
       </label>
@@ -290,7 +291,18 @@ function StepEdit({ label, on, date, onChange }) {
   );
 }
 
-// کشوی اطلاعات زیر هر ردیف: فیلدها خطی‌اند؛ فیلدهای نوشتنی (با placeholder) و انتخابی قابل ویرایش‌اند، هزینه‌ها و مرحله‌ها فقط نمایشی.
+// Each section is a named, same-width card. Keep all controls mounted inline in
+// the expanded row (including delivery proof and reminder) rather than hiding them.
+function CrmDetailSection({ title, icon: Icon, children }) {
+  return (
+    <section className="crm-detail-section" aria-label={title}>
+      <h3 className="crm-detail-section-title"><Icon size={16} aria-hidden="true" />{title}</h3>
+      <div className="crm-detail-section-body">{children}</div>
+    </section>
+  );
+}
+
+// کشوی اطلاعات زیر هر ردیف: فیلدهای ویرایش‌شدنی و وضعیت‌ها به صورت کارت‌های هم‌تراز.
 function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved }) {
   const { pick, picker } = usePettyCashPicker();
   const [draft, setDraft] = useState(null);
@@ -330,9 +342,14 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
   const iso = (v) => (v ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran" }).format(new Date(v)) : "");
 
   return (
-    <form onSubmit={save} className="recipient-details crm-panel">
-      <Grid>
-        <Column wide>
+    <form onSubmit={save} className="recipient-details crm-detail-panel">
+      <div className="crm-detail-heading">
+        <div className="crm-detail-heading-label"><Package size={18} aria-hidden="true" /><span>جزئیات گیرنده</span></div>
+        <div className="crm-detail-heading-name">{row.receiverName}</div>
+        <bdi className="crm-detail-heading-code">{row.trackingCode}</bdi>
+      </div>
+      <div className="crm-detail-grid" role="region" aria-label="جزئیات گیرنده">
+        <CrmDetailSection title="وضعیت مرسوله" icon={Truck}>
           <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
           {row.isReturnLoad && <Cell label="تحویل از گیرنده">
             <label className="inline-flex items-center gap-1">
@@ -347,28 +364,29 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label={row.isReturnLoad ? "تحویل به فرستنده" : "تحویل به گیرنده"} tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
             <DeliveryProof key={row.id} row={row} detail={d} onTick={onTick}/>
           </Cell>
-          {d.paymentMethod==="POSTPAID"&&<Cell label="مبلغ وصول پس‌کرایه (ریال)">{d.postDue==null?"نامشخص":Number(d.postDue).toLocaleString("en-US")}</Cell>}<Cell label="آدرس فرستنده">{d.senderAddress}</Cell><Cell label="توضیح فرستنده">{d.senderNote}</Cell>
-        </Column>
-        <Column>
+        </CrmDetailSection>
+        <CrmDetailSection title="پیگیری گیرنده" icon={Bell}>
           <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={row.id} /></Cell>
-          <Cell label="یادآوری"><RecipientReminder key={row.id} parcelId={row.id} /></Cell>
+          <Cell label="یادآوری"><div className="crm-detail-reminder"><RecipientReminder key={row.id} parcelId={row.id} /></div></Cell>
           <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
-        </Column>
-        <Column>
+        </CrmDetailSection>
+        <CrmDetailSection title="کالا و اطلاعات ارسال" icon={Package}>
           <Cell label="کالا"><GoodsList parcel={d} quantity/></Cell>
           <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
           <Cell label="کرایه و تحویل">{(PAY_DELIVERY.find(([v]) => v === draft.payDelivery) || [])[1]}</Cell>
           <Cell label="آدرس دقیق">{row.exactAddress}</Cell>
-        </Column>
-        <Column wide>
+          <Cell label="آدرس فرستنده">{d.senderAddress}</Cell>
+          <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
+        </CrmDetailSection>
+        <CrmDetailSection title="تخلیه و موعد تحویل" icon={MapPin}>
           <Cell label="شماره تخلیه بار (تهران)">{d.tehranContact||d.tehranAgentPhone}</Cell><Cell label="متصدی تخلیه بار">{d.operatorContact}</Cell>
           <Cell label="آدرس تخلیه بار">{d.unloadAddress}</Cell>
           <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
-          <hr className="mx-1.5 my-1 h-[3px] rounded-full border-0 bg-blue-700" />
           <Cell label="موعود تحویل">{d.promisedDeliveryDate ? formatDate(d.promisedDeliveryDate) : null}</Cell>
           <Cell label="توضیح موعود">{d.promisedDeliveryNote}</Cell>
-        </Column>
-        <Column>
+        </CrmDetailSection>
+        <CrmDetailSection title="هزینه و کرایه" icon={Wallet}>
+          {d.paymentMethod==="POSTPAID"&&<Cell label="مبلغ وصول پس‌کرایه (ریال)">{d.postDue==null?"نامشخص":Number(d.postDue).toLocaleString("en-US")}</Cell>}
           <Cell label="خارج شهر">
             <select className={`input h-8 w-full ${changed.includes("outOfCity") ? "ring-1 ring-gold" : ""}`} value={draft.outOfCity} onChange={(e) => set("outOfCity", e.target.value)}>
               <option value="0">خیر</option><option value="1">بله</option>
@@ -383,8 +401,8 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
             <MoneyInput className="input h-8 w-full" value={draft.waitingCost} onChange={(e) => set("waitingCost", e.target.value)} />
           </Cell>
           <Cell label="توضیح معطلی">{ti("waitingNote")}</Cell>
-        </Column>
-      </Grid>
+        </CrmDetailSection>
+      </div>
 
       <div className="recipient-actions">
         <button type="submit" disabled={!changed.length || saving} className="btn-primary h-8 px-3 text-xs disabled:opacity-40">
@@ -398,7 +416,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
         </button>
         <button type="button" onClick={onCalls} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
       </div>
-      {row.fromFoxpro && <div className="flex items-center gap-1.5 text-[11px] text-amber-800"><Lock size={12} /> این گیرنده از فاکتور فاکس‌پرو می‌آید؛ تغییرها در سایت ذخیره می‌شود ولی همگام‌سازی بعدی ممکن است مقدارهایی را که فاکس‌پرو دارد برگرداند. ارسال و توضیحات از صفحه‌ی «انبار» و ماشین از «ثبت فاکتور» ثبت می‌شود.</div>}
+      {row.fromFoxpro && <div className="crm-detail-footnote flex items-start gap-1.5 text-[11px] text-amber-800"><Lock size={12} className="shrink-0 mt-0.5" /> این گیرنده از فاکتور فاکس‌پرو می‌آید؛ تغییرها در سایت ذخیره می‌شود ولی همگام‌سازی بعدی ممکن است مقدارهایی را که فاکس‌پرو دارد برگرداند. ارسال و توضیحات از صفحه‌ی «انبار» و ماشین از «ثبت فاکتور» ثبت می‌شود.</div>}
       {picker}
     </form>
   );

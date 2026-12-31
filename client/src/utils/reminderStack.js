@@ -11,9 +11,11 @@ export function readReminderStack(storage, userId) {
 export function saveReminderStack(storage, userId, state) {
   try { storage.setItem(reminderStorageKey(userId),JSON.stringify(state)); } catch {}
 }
-export function addReminder(state, notification) {
-  if (notification?.kind !== "PARCEL_REMINDER" || notification.id == null) return state;
-  const id = String(notification.id);
+export function addReminder(state, notification, fallbackId) {
+  if (notification?.kind !== "PARCEL_REMINDER") return state;
+  const identifier = notification.id ?? fallbackId;
+  if (identifier == null) return state;
+  const id = String(identifier);
   if (state.dismissed.includes(id) || state.items.some(r=>r.id===id)) return state;
   // IDs identify individual events, so two reminders for the same shipment stack independently.
   const {title = "",body = "",link = "",createdAt = null} = notification;

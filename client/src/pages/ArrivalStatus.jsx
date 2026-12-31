@@ -8,10 +8,11 @@ import { useLiveRefresh } from "../hooks/useLiveRefresh";
 import MoneyInput from "../components/MoneyInput";
 import { usePettyCashPicker } from "../components/PettyCashPicker";
 import { stepsOf } from "../utils/steps";
-import { Grid, Column, Cell } from "../components/DetailGrid";
+import { Cell } from "../components/DetailGrid";
+import "../styles/arrival-details.css";
 import { useSort, SortTh } from "../components/SortHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PackageCheck, Search, Loader2, Lock, ChevronRight, ChevronLeft, ChevronDown, RotateCcw, PhoneCall, AlertTriangle, CheckCheck, Undo2 } from "lucide-react";
+import { PackageCheck, Search, Loader2, Lock, ChevronRight, ChevronLeft, ChevronDown, RotateCcw, PhoneCall, AlertTriangle, CheckCheck, Undo2, Bell, ClipboardList, Package, Warehouse, Wallet, Truck, Calculator, UserRound, Save } from "lucide-react";
 import Layout from "../components/Layout";
 import JalaliDateInput from "../components/JalaliDateInput";
 import ParcelCallsModal from "../components/ParcelCallsModal";
@@ -41,7 +42,14 @@ const Chip = ({ label, children }) => (children === undefined || children === nu
   </span>
 ));
 
-function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
+function ArrivalDetailColumn({ title, icon: Icon, children }) {
+  return <section className="recipient-column arrival-detail-column" aria-label={title}>
+    <header className="arrival-column-heading"><Icon aria-hidden="true" size={14} /><h3>{title}</h3></header>
+    <div className="arrival-column-content">{children}</div>
+  </section>;
+}
+
+function ArrivalCostEditor({ detail, isAdmin, onSaved, actions, children }) {
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
@@ -108,7 +116,7 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
     } finally { setSaving(false); }
   }
 
-  return <form className="recipient-details" onSubmit={save}>
+  return <form className="recipient-details arrival-details" onSubmit={save}>
     {children({
       field,
       notesField: <Cell label="توضیح هزینه‌ها">
@@ -121,9 +129,12 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
       }),
       total,
     })}
-    <div className="recipient-actions">
-      <button type="submit" className="btn-primary h-8 px-4 text-xs" disabled={saving || !changed.length}>ذخیره هزینه‌ها</button>
-      {message && <span role={message.ok ? "status" : "alert"} className={message.ok ? "text-success" : "text-danger"}>{message.text}</span>}
+    <div className="arrival-action-bar">
+      <div className="arrival-action-buttons">{actions}</div>
+      <div className="arrival-action-buttons arrival-save-actions">
+        {message && <span role={message.ok ? "status" : "alert"} className={message.ok ? "text-success" : "text-danger"}>{message.text}</span>}
+        <button type="submit" className="btn-primary h-9 px-4 text-xs" disabled={saving || !changed.length}><Save size={15} />ذخیره هزینه‌ها</button>
+      </div>
     </div>
     {picker}
   </form>;
@@ -150,7 +161,7 @@ function IssueSummary({ notes, offset }) {
   </Cell>;
 }
 
-function ArrivalNoteFields({ detail, keys, onSaved }) {
+function ArrivalNoteFields({ detail, keys, onSaved, children }) {
   const [values, setValues] = useState({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -192,8 +203,11 @@ function ArrivalNoteFields({ detail, keys, onSaved }) {
           </div>
         : <textarea className="input w-full" aria-label={label} maxLength={5000} rows={2} value={values[key] ?? detail[key] ?? ""} onChange={(e) => setValues((draft) => ({ ...draft, [key]: e.target.value }))} />}
     </Cell>)}
-    <button data-ambassador-dirty={changed ? "true" : undefined} className="btn-ghost" type="button" disabled={!changed || saving} onClick={saveNotes}>ذخیره سفیر</button>
-    {message && <small role="status">{message}</small>}
+    {children}
+    <div className="arrival-ambassador-actions">
+      <button data-ambassador-dirty={changed ? "true" : undefined} className="btn-ghost h-8 w-full px-2 text-xs" type="button" disabled={!changed || saving} onClick={saveNotes}><Save size={13} /> ذخیره سفیر</button>
+      {message && <small role="status">{message}</small>}
+    </div>
   </>;
 }
 
@@ -471,10 +485,19 @@ export default function ArrivalStatus() {
                       <td colSpan={cols} className="p-0">
                         {!d ? <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div> : (
                           <ArrivalCostEditor key={r.id} detail={{ ...d, id: r.id }} isAdmin={isAdmin}
-                            onSaved={(costs) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...costs } }))}>
+                            onSaved={(costs) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...costs } }))}
+                            actions={<>
+                              <button type="button" className="btn-ghost h-9 px-3 text-xs text-red-700" disabled={r.arrivalIssue&&!d.receiptNote?.trim()} title={r.arrivalIssue&&!d.receiptNote?.trim()?"ابتدا توضیحات رسید را ثبت کنید":""} onClick={()=>arrivalProblem(r)}><AlertTriangle size={14} />{r.arrivalIssue?"رفع مشکل مقصد":"مشکل‌دار در مقصد"}</button>
+                              <button type="button" onClick={() => setCallsFor(r.id)} className="btn-primary h-9 px-3 text-xs"><PhoneCall size={14} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
+                            </>}>
                             {({ field, notesField, unloadFeeField, total }) => <>
-                            <Grid>
-                              <Column wide>
+                            <div className="arrival-detail-banner">
+                              <span className="arrival-detail-banner-icon"><ClipboardList size={19} aria-hidden="true" /></span>
+                              <div><h2>جزئیات محموله</h2><p>{r.receiverName} · {r.invoiceNumber || "—"}</p></div>
+                              <span className="arrival-stage-chip">{r.stageLabel}</span>
+                            </div>
+                            <div className="recipient-fields arrival-detail-grid" role="region" aria-label="جزئیات گیرنده">
+                              <ArrivalDetailColumn title="وضعیت و تحویل" icon={PackageCheck}>
                                 {r.isReturnLoad&&<Cell label="بار برگشتی"><label className="flex items-center gap-1"><input type="checkbox" checked={!!r.receivedFromReceiver} disabled={r.isSend&&r.receivedFromReceiver} onChange={e=>tickFlags(r,{receivedFromReceiver:e.target.checked})}/>بار برگشتی تحویل گرفته شد</label></Cell>}
                                 {r.isReturnLoad&&<Cell label="ارسال برگشتی"><label className="flex items-center gap-1"><input type="checkbox" checked={!!r.isSend} disabled={!r.receivedFromReceiver||stepsOf(r).arrived} onChange={e=>tickFlags(r,{isSend:e.target.checked})}/>ارسال به باربری</label></Cell>}
                                 <Cell label={r.isReturnLoad?"رسیده به باربری":"رسیده به مقصد"} tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
@@ -486,52 +509,53 @@ export default function ArrivalStatus() {
                                 <Cell label={r.isReturnLoad?"تحویل به فرستنده":"تحویل به گیرنده"}>
                                   <DeliveryProof key={r.id} row={r} detail={d} onTick={patch=>tickFlags(r,patch)}/>
                                 </Cell>
-                                <Cell label="یادآوری"><RecipientReminder key={r.id} parcelId={r.id} /></Cell>
                                 {d.paymentMethod==="POSTPAID"&&<Cell label="مبلغ وصول پس‌کرایه (ریال)">{money(d.postDue)}</Cell>}<Cell label="توضیحات رسید">{d.receiptNote}</Cell>
-                              </Column>
-                              <Column>
+                              </ArrivalDetailColumn>
+                              <ArrivalDetailColumn title="اطلاعات بار" icon={Package}>
                                 <Cell label="کالا">{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>
                                 <Cell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</Cell>
                                 <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
                                 <Cell label="آدرس گیرنده">{d.receiverAddress}</Cell>
                                 <Cell label="آدرس فرستنده">{d.senderAddress}</Cell><Cell label="توضیح فرستنده">{d.senderNote}</Cell>
-                              </Column>
-                              <Column>
+                              </ArrivalDetailColumn>
+                              <ArrivalDetailColumn title="انبار و متصدی" icon={Warehouse}>
                                 <Cell label="انبار تخلیه">{d.destinationHub}</Cell>
                                 <Cell label="نام تخلیه بار">{d.unloadName}</Cell><Cell label="آدرس تخلیه بار">{d.unloadAddress}</Cell><Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
                                 <Cell label="نام و شماره متصدی">{d.operatorContact}</Cell>
                                 {d.tehranContact&&d.tehranContact!==d.operatorContact&&<Cell label="متصدی تهران">{d.tehranContact}</Cell>}
                                 <IssueSummary notes={d.issueNotes} offset={0} />
                                 <Cell label="توضیحات موعود">{d.promisedDeliveryNote}</Cell>
-                              </Column>
-                              <Column>
+                              </ArrivalDetailColumn>
+                              <ArrivalDetailColumn title="هزینه‌های جانبی" icon={Wallet}>
                                 {d.arrivalShowOutOfCity !== false && field("outOfCityExtraFreightCost", "هزینه اضافه خارج از شهر", { editable: true })}
                                 {d.arrivalShowWaiting !== false && field("waitingCost", "هزینه معطلی", { editable: true })}
                                 {d.arrivalShowPickupTrip && field("unloadCarryToTrip", "رفت و برگشت نیسان")}
                                 {notesField}
-                              </Column>
-                              <Column>
+                              </ArrivalDetailColumn>
+                              <ArrivalDetailColumn title="کرایه باربری" icon={Truck}>
                                 {field("carrierFreightCost", "کرایه قراردادی باربری", { editable: false })}
                                 {field("carrierOtherCosts", "سایر هزینه باربری")}
                                 {field("declaredCarrierFreightCost", "کرایه اعلامی باربری")}
                                 {field("carrierCityCost", "طلب خرج شهری از باربری")}
                                 <IssueSummary notes={d.issueNotes} offset={1} />
-                              </Column>
-                              <Column>
+                              </ArrivalDetailColumn>
+                              <ArrivalDetailColumn title="هزینه تخلیه" icon={Calculator}>
                                 {field("unloadPercent", "درصد کف تخلیه")}
                                 {unloadFeeField}
                                 {field("unloadCarryToSite", "هزینه حمل تا محل")}
                                 <Cell label="جمع کل هزینه‌های تخلیه بار (ریال)" tone="bg-gold-soft"><div className="input font-bold text-gold-dark">{money(total)}</div></Cell>
-                              </Column>
-                              <Column>
+                              </ArrivalDetailColumn>
+                              <ArrivalDetailColumn title="اطلاعات سفیر" icon={UserRound}>
                                 <ArrivalNoteFields detail={{ ...d, id: r.id }} keys={[["ambassador", "نام سفیر"], ["ambassadorNote", "توضیح سفیر"]]}
-                                  onSaved={(patch) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...patch } }))} />
-                                {field("ambassadorCost", "هزینه سفیر")}
-                              </Column>
-                            </Grid>
-                            <div className="recipient-actions">
-                              <button type="button" className="btn-secondary text-red-700" disabled={r.arrivalIssue&&!d.receiptNote?.trim()} title={r.arrivalIssue&&!d.receiptNote?.trim()?"ابتدا توضیحات رسید را ثبت کنید":""} onClick={()=>arrivalProblem(r)}>{r.arrivalIssue?"رفع مشکل مقصد":"مشکل‌دار در مقصد"}</button><button type="button" onClick={() => setCallsFor(r.id)} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
+                                  onSaved={(patch) => setDetails((current) => ({ ...current, [r.id]: { ...current[r.id], ...patch } }))}>
+                                  {field("ambassadorCost", "هزینه سفیر")}
+                                </ArrivalNoteFields>
+                              </ArrivalDetailColumn>
                             </div>
+                            <section className="arrival-reminder-strip" aria-label="یادآوری">
+                              <header><Bell size={17} aria-hidden="true" /><h3>یادآوری</h3></header>
+                              <RecipientReminder key={r.id} parcelId={r.id} />
+                            </section>
                             </>}
                           </ArrivalCostEditor>
                         )}

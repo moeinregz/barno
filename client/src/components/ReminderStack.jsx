@@ -15,7 +15,8 @@ export default function ReminderStack({userId, onAlert}) {
     return true;
   }
   useSocketEvent("notification:new", notification=>{
-    if (change(addReminder(current.current,notification))) onAlert?.();
+    const fallbackId = notification?.id == null ? "legacy:" + (globalThis.crypto?.randomUUID?.() || Date.now() + ":" + Math.random()) : undefined;
+    if (change(addReminder(current.current,notification,fallbackId))) onAlert?.();
   });
   useEffect(()=>{
     const onStorage = event=>{
