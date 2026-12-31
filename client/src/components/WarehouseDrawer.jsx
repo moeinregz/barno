@@ -65,7 +65,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
     return ()=>{clearTimeout(timer);c.abort()};
   },[p.id,p.warehouseExitMode,isAdmin,draft.carrierName]);
   const fare=draft.carrierName===p.carrierName?p.carrierFreightCost??contract:contract;
-  const carrierTotal = num(fare) + num(draft.carrierOtherCosts) + num(draft.carrierCityCost);
+  const carrierTotal = num(fare) + num(draft.carrierOtherCosts) - num(draft.carrierCityCost);
   const declaredTotal = num(draft.declaredCarrierFreightCost) + num(draft.declaredCarrierOtherCosts) + num(draft.declaredCarrierCityCost);
   async function save(e) {
     e?.preventDefault();
@@ -181,7 +181,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
                 بارگذاری اکسل
                 <input type="file" accept=".xlsx" className="sr-only" aria-label="بارگذاری اکسل انبار" disabled={saving} onChange={fillFromExcel} />
               </label>
-              <button type="button" className="rounded border border-danger/30 text-danger leading-6" disabled={saving} onClick={markAsProblem}>
+              <button type="button" className="rounded border border-danger/30 text-danger leading-6" disabled={saving||(p.warehouseIssue&&!p.notes?.trim())} title={p.warehouseIssue&&!p.notes?.trim()?"ابتدا توضیحات رسید را ذخیره کنید":""} onClick={markAsProblem}>
                 {p.warehouseIssue ? "رفع مشکل انبار" : "مشکل‌دار"}
               </button>
             </div>
@@ -199,7 +199,7 @@ export default function WarehouseDrawer({ parcel: p, isAdmin, carriers = [], onS
         <Column>
           {cost("carrierFreightCost", "کرایه قراردادی باربری", false, fare)}
           {cost("carrierOtherCosts", "سایر هزینه‌ها")}
-          {cost("carrierCityCost", "خرج شهری")}
+          {cost("carrierCityCost", "طلب خرج شهری از باربری")}
           <Cell label="جمع بدهی این رسید (ریال)" tone="bg-danger-soft"><div className="input tabular-nums text-danger" dir="ltr">{fmt(carrierTotal)}</div></Cell>
         </Column>
         <Column>

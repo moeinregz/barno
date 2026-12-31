@@ -287,7 +287,7 @@ export default function InvoiceEntry() {
     const r = await suggestNearestWarehouse(address, parcels[pi]?.receiverCity, point,company,method);
     if(routingSeq.current[hk]!==seq)return;
     setHub((m) => ({ ...m, [hk]: { busy: false, text: r?.matchType==="COMPANY_RULE"?"پیش‌فرض اختصاصی شرکت":r?.distanceKm==null&&r ? r.label : r ? `پیشنهاد: ${r.label} (~${r.distanceKm} کیلومتر)` : "انباری پیدا نشد - دستی وارد کنید." } }));
-    setParcels((list) => list.map((p) => (p._k === hk && p.receiverCity===parcels[pi]?.receiverCity && p.receiverAddress === address && (!p.destinationHub || p._hubAuto) ? { ...p, destinationHub: r?.label || "", _hubAuto: Boolean(r) } : p)));
+    setParcels((list) => list.map((p) => (p._k === hk && p.receiverCity===parcels[pi]?.receiverCity && p.receiverAddress === address && (!p.destinationHub || p._hubAuto) ? { ...p, destinationHub: r?.label || "", unloadingWarehouseId:r?.warehouse?.id??null, _hubAuto: Boolean(r) } : p)));
   }
 
   const [quote,setQuote]=useState(null);
@@ -318,11 +318,6 @@ export default function InvoiceEntry() {
     receivers: parcels.length,
     items: parcels.reduce((s, x) => s + itemCount(x), 0),
     goods: parcels.reduce((s, x) => s + goodsValueOf(x), 0),
-    costs: Object.fromEntries(COST_KEYS.map(key=>[key,
-      parcels.reduce((sum,x,j)=>sum+costOf(priced(x,j),key),0)
-    ])),
-    due: parcels.reduce((s, x,j) => s + totalDueOf(priced(x,j)), 0),
-    missing: parcels.filter((x,j)=>itemCount(x)>0 && (priced(x,j).freightCost??"")==="").length,
   }), [parcels,prices]);
 
   function buildPayload() {
@@ -335,7 +330,7 @@ export default function InvoiceEntry() {
         goodsValue: it.goodsValue === "" ? null : Number(it.goodsValue),
       }));
       return {
-        id: x.id, ...(!x.id?{isReturnLoad:Boolean(x.isReturnLoad)}:{}),
+        unloadingWarehouseId:x.unloadingWarehouseId??null,id: x.id, ...(!x.id?{isReturnLoad:Boolean(x.isReturnLoad)}:{}),
         postCollector:x.paymentMethod==="POSTPAID"?x.postCollector||null:null, pickupSender:x.pickupSender?.trim() || senderName.trim() || null,
         customerCode: out(x.customerCode),
         receiverName: x.receiverName.trim(), receiverPhone: out(x.receiverPhone), receiverTel: out(x.receiverTel), receiverCity: out(x.receiverCity),
@@ -365,6 +360,8 @@ export default function InvoiceEntry() {
     setError("");
     if (!partnerCompanyId) { setError("شرکت (طرف قرارداد) را انتخاب کنید تا فاکتور برای همان شرکت هم قابل مشاهده باشد."); return; }
 
+    const invalid=parcels.findIndex(x=>!/^09[0-9]{9}$/.test(x.receiverPhone));
+    if(invalid>=0){setSel(invalid);setError("موبایل گیرنده "+(invalid+1)+" باید ۱۱ رقم و با ۰۹ شروع شود.");return;}
     const bad = parcels.findIndex((x) => !x.receiverName.trim());
     if (bad !== -1) { setSel(bad); setError(`نام گیرنده‌ی ${bad + 1} را وارد کنید.`); return; }
     const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
@@ -544,17 +541,17 @@ export default function InvoiceEntry() {
             <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 xl:grid-cols-3">
               <Field label="فرستنده این گیرنده"><input className="input" list="pickup-senders" placeholder="پیش‌فرض شرکت" value={p.pickupSender||""} onChange={upd(i,"pickupSender")}/></Field>
               <datalist id="pickup-senders">{[...new Set(parcels.map(x=>x.pickupSender).filter(Boolean))].map(n=><option key={n}>{n}</option>)}</datalist>
-              <Field label="موبایل گیرنده" hint="اگر قبلاً ثبت شده باشد، نام خودکار می‌آید."><input className="input" dir="ltr" inputMode="tel" value={p.receiverPhone} onChange={(e) => onReceiverPhone(i, digitsOnly(e.target.value))} /></Field>
+              <Field label="موبایل گیرنده *" hint="اگر قبلاً ثبت شده باشد، نام خودکار می‌آید."><input className="input" dir="ltr" inputMode="tel" placeholder="09xxxxxxxxx" value={p.receiverPhone} onChange={(e) => onReceiverPhone(i, digitsOnly(e.target.value))} /></Field>
               <Field label="نام گیرنده *"><input className={p.isReturnLoad?"input !bg-amber-100 !border-amber-400 font-bold":"input"} value={p.receiverName} onChange={upd(i, "receiverName")} /></Field>
               <Field label="کد مشتری"><input className="input" dir="ltr" value={p.customerCode} onChange={upd(i, "customerCode")} /></Field>
               <Field label="تلفن"><input className="input" dir="ltr" value={p.receiverTel} inputMode="numeric" onChange={(e) => setP(i, { receiverTel: digitsOnly(e.target.value) })} /></Field>
-              <Field label="شهر مقصد گیرنده" className="xl:col-span-2"><input className="input" list="inv-cities" value={p.receiverCity} onBlur={()=>suggestHub(i,p.receiverAddress)} onChange={e=>setP(i,{receiverCity:e.target.value,...(p._hubAuto?{destinationHub:"",_hubAuto:false}:{})})} /></Field>
+              <Field label="شهر مقصد گیرنده" className="xl:col-span-2"><input className="input" list="inv-cities" value={p.receiverCity} onBlur={()=>suggestHub(i,p.receiverAddress)} onChange={e=>setP(i,{receiverCity:e.target.value,destinationHub:"",_hubAuto:false})} /></Field>
               <div className="col-span-full">
                 <label className="label">آدرس گیرنده <span className="font-normal text-ink-soft">(اول استان، بعد شهر و خیابان)</span></label>
                 <textarea rows={2} className="input" value={p.receiverAddress} onChange={upd(i, "receiverAddress")} onBlur={() => suggestHub(i, p.receiverAddress)} />
                 <div data-no-enter-nav><AddressMapPicker onPick={(pt) => suggestHub(i, p.receiverAddress, pt)} /></div>
               </div>
-              <Field label="تخلیه بار" hint={hub[p._k]?.busy ? "در حال بررسی مسیر شرکت و تخلیه بار…" : hub[p._k]?.text}><input className="input" value={p.destinationHub} onChange={(e) => setP(i, { destinationHub: e.target.value, _hubAuto: false })} /></Field>
+              <Field label="تخلیه بار" hint={hub[p._k]?.busy ? "در حال بررسی مسیر شرکت و تخلیه بار…" : hub[p._k]?.text}><input className="input" value={p.destinationHub} onChange={(e) => setP(i, { destinationHub: e.target.value, unloadingWarehouseId:null,_hubAuto: false })} /></Field>
 
               {p.paymentMethod==="POSTPAID"&&<Field label="وصول پس‌کرایه"><select className="input" value={p.postCollector||""} onChange={upd(i,"postCollector")}><option value="">تعیین نشده</option><option value="OFFICE">مستقیم از گیرنده</option><option value="CARRIER">توسط باربری</option></select></Field>}
               <Field label="نوع کرایه"><Seg name="نوع کرایه" value={p.paymentMethod} onChange={(v) => setP(i, { paymentMethod: v })} options={[["PREPAID", "پیش‌کرایه"], ["POSTPAID", "پس‌کرایه"]]} /></Field>
@@ -568,27 +565,10 @@ export default function InvoiceEntry() {
                 <div className="col-span-full mt-1 rounded-xl border border-line-strong bg-bg/60 p-2.5">
                   <label className="flex cursor-pointer items-center gap-1.5 text-xs font-extrabold text-navy">
                     <input type="checkbox" className="h-3.5 w-3.5" checked={showCosts} onChange={(e) => setShowCosts(e.target.checked)} />
-                    <Wallet size={14} /> هزینه‌های کل فاکتور · {totals.receivers} گیرنده
+                    <Wallet size={14} /> هزینه‌های گیرنده {i+1} · {p.receiverName}
                     {!showCosts && <span className="font-normal text-ink-soft">(برای دیدن یا تغییر، تیک بزنید)</span>}
                   </label>
                   {showCosts && <>
-                  <section aria-label="جمع هزینه‌های فاکتور" className="mt-2 overflow-hidden rounded-xl border border-line bg-white">
-                    <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
-                      {COST_KEYS.map(key=><div key={key} className="min-w-0 bg-white px-3 py-2">
-                        <dt className="text-[11px] text-ink-soft">{COST_LABELS[key]}</dt>
-                        <dd className={`mt-1 break-words text-sm font-bold tabular-nums ${key==="discount"&&totals.costs[key]?"text-danger":"text-navy"}`}>
-                          {quoteStatus?"—":<><bdi dir="ltr">{fmt(totals.costs[key])}</bdi> <small>ریال</small></>}
-                        </dd>
-                      </div>)}
-                    </dl>
-                    <div className="flex flex-wrap items-center justify-between gap-2 bg-navy px-3 py-2 text-white" role="status">
-                      <span className="text-xs font-bold">جمع طلب همهٔ گیرنده‌ها</span>
-                      <strong>{quoteStatus||<><bdi dir="ltr">{fmt(totals.due)}</bdi> ریال</>}</strong>
-                    </div>
-                    {!quoteStatus&&totals.missing>0&&<p className="bg-amber-50 px-3 py-2 text-xs text-amber-900">کرایهٔ {totals.missing} گیرنده هنوز مشخص نشده و در جمع لحاظ نشده است.</p>}
-                  </section>
-                  <details className="mt-2" key={p._k}>
-                  <summary className="cursor-pointer text-xs font-bold text-navy">ویرایش هزینه‌های گیرندهٔ {i+1} {p.receiverName&&`· ${p.receiverName}`}</summary>
                   {partnerCompanyId&&!p.id&&<p role="status" className="mt-1 text-xs text-ink-soft">
                     {quote?.key!==quoteBody?"محاسبه هزینه‌ها…":quote.error||(
                       prices[i]?.contract?"کرایه از نرخ ثبت‌شده شرکت محاسبه شد.":
@@ -609,7 +589,7 @@ export default function InvoiceEntry() {
                   <div className="mt-2 flex items-center justify-between rounded-xl bg-navy px-3 py-2 text-white">
                     <span className="text-xs font-bold">جمع طلب این گیرنده (ریال)</span>
                     <b className="tabular-nums" dir="ltr">{!p.id&&quoteStatus||fmt(totalDueOf(priced(p,i)))}</b>
-                  </div></details></>}
+                  </div></>}
                 </div>
               )}
               <p className="col-span-full text-[11px] text-ink-soft">ماشین (نوع، پلاک، ساعت خروج) یک‌بار بالای فرم ثبت می‌شود. بیجک، باربری و ارسال از «انبار»؛ «رسیدن به مقصد»، «تحویل از گیرنده» و «خارج شهر» از «CRM / ERM».</p>
@@ -626,7 +606,7 @@ export default function InvoiceEntry() {
             <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-line-strong">
               <table className="w-full min-w-[560px] text-xs">
                 <thead className="sticky top-0 bg-bg text-[11px] text-ink-soft">
-                  <tr>{["", "نام کالا", "کد کالا", "ش حواله", "تعداد", "ارزش کالا"].map((h, k) => <th key={k} className="px-1.5 py-1.5 text-right font-bold">{h}</th>)}</tr>
+                  <tr>{["", "نام کالا", "کد کالا", "ش حواله", "تعداد", "ارزش کالا", ...(isAdmin?["کرایه ردیف (ریال)"]:[])].map((h, k) => <th key={k} className="px-1.5 py-1.5 text-right font-bold">{h}</th>)}</tr>
                 </thead>
                 <tbody>
                   {p.items.map((it, k) => (
@@ -638,6 +618,7 @@ export default function InvoiceEntry() {
                       <td className="px-1 py-1"><input className="input" dir="ltr" value={it.receiptNumber} onChange={(e) => setItem(i, k, { receiptNumber: e.target.value })} /></td>
                       <td className="w-16 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" value={it.quantity} onChange={(e) => setItem(i, k, { quantity: digitsOnly(e.target.value) })} /></td>
                       <td className="px-1 py-1"><MoneyInput className="input" value={it.goodsValue} onChange={(e) => setItem(i, k, { goodsValue: e.target.value })} /></td>
+                      {isAdmin&&<td className="px-2 text-center font-bold text-navy">{it.title.trim()?((v)=>v==null?"تعرفه ندارد":fmt(v))(prices[i]?.lineFares?.[p.items.slice(0,k).filter(x=>x.title.trim()).length]):"—"}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -658,7 +639,7 @@ export default function InvoiceEntry() {
         <div className="card flex flex-wrap items-center gap-3 bg-teal-soft p-2">
           <span className="text-xs font-bold text-navy">{totals.receivers} گیرنده • {totals.items} قلم • جمع ارزش کالا: <span className="text-teal">{fmt(totals.goods)} ریال</span></span>
           {error && <span className="flex items-center gap-1 rounded-lg bg-danger-soft px-2 py-1 text-xs text-danger"><AlertTriangle size={13} /> {error}</span>}
-          <span className="me-auto text-[11px] text-ink-soft">{isAdmin ? `جمع طلب همه‌ی رسیدها: ${quoteStatus||fmt(totals.due)+" ریال"} • ` : ""}هزینه‌ها را از «مالی ← هزینه‌های فاکتور» هم می‌شود تغییر داد.</span>
+          <span className="me-auto text-[11px] text-ink-soft">هزینه‌ها را از «مالی ← هزینه‌های فاکتور» هم می‌شود تغییر داد.</span>
           <button type="button" onClick={() => { clearDraft(draftKey); navigate(-1); }} className="btn-ghost h-8 border border-line-strong px-3 text-xs" title="انصراف و دور ریختن پیش‌نویس">انصراف</button>
           <button type="submit" disabled={saving || receiptUploading} className="btn-primary inline-flex h-8 items-center gap-1.5 px-4 text-xs">
             {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {editId ? "ذخیره‌ی تغییرات" : "ثبت فاکتور"}

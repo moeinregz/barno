@@ -189,7 +189,7 @@ export default function ParcelCallsModal({ parcelId, onClose }) {
               <label className="flex items-center gap-2 text-sm">مبلغ کل خسارت (ریال)
                 <input className={`${inp} w-44`} inputMode="numeric" value={info.damageAmount} onChange={(e) => setInfo({ ...info, damageAmount: e.target.value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/[^\d]/g, "") })} />
               </label>
-              {chk("مشکل برطرف شده است", info.resolved, (v) => setInfo({ ...info, resolved: v }))}
+              {data?.info?.canResolve===false&&!info.resolved?<span className="text-xs text-amber-800">برای رفع مشکل، ابتدا توضیحات رسید را ثبت کنید.</span>:chk("مشکل برطرف شده است", info.resolved, (v) => setInfo({ ...info, resolved: v }))}
               <button type="button" disabled={busy} onClick={saveInfo} className="btn-primary text-sm"><Save size={14} /> ذخیره</button>
             </div>
           </section>

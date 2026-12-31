@@ -8,10 +8,8 @@ const prisma = require("../config/prisma");
 const { stageLabel } = require("../utils/stages");
 
 const IN_WAREHOUSE = {
-  isSend: false,
-  dispatchDate: null,
-  invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false },
-  OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { in: [1, 2] } }],
+ invoice:{approvalStatus:"APPROVED",pendingFoxproEntry:false},
+ OR:[{isReturnLoad:false,stage:1,isSend:false,dispatchDate:null},{isReturnLoad:true,stage:4,returnWarehouseAt:{not:null},returnSentAt:null,isTahvil:false}]
 };
 
 function parseItems(raw) {
@@ -34,7 +32,7 @@ async function warehouseStock(req, res) {
       ],
     }];
   }
-  where.AND = [...(where.AND || []), ...shipmentFilters({ ...req.query, search: "" }), ...await receiptRangeFilter(prisma, req.query)];
+  where.AND = [{OR:[{isReturnLoad:false},{isReturnLoad:true,returnWarehouseAt:{not:null}}]},...(where.AND || []), ...shipmentFilters({ ...req.query, search: "" }), ...await receiptRangeFilter(prisma, req.query)];
   const rows = await prisma.parcel.findMany({
     where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3000,
     include: { invoice: { select: { id: true, invoiceNumber: true, senderName: true, companyName: true, partnerCompanyId: true, registeredAt: true } } },
@@ -43,7 +41,7 @@ async function warehouseStock(req, res) {
   const parcels = rows.map((p) => {
     const since = p.invoice?.registeredAt || p.createdAt;
     return {
-      warehouseIssue: p.warehouseIssue, id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, senderName: p.pickupSender || p.invoice?.senderName, companyName: p.invoice?.companyName,
+      returnWarehouseAt:p.returnWarehouseAt,returnSentAt:p.returnSentAt,returnDriver:p.returnDriver,warehouseIssue: p.warehouseIssue, id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, senderName: p.pickupSender || p.invoice?.senderName, companyName: p.invoice?.companyName,
       trackingCode: p.trackingCode, havaleNumber: p.havaleNumber, bijakNumber: p.bijakNumber,
       receiverName: p.receiverName, receiverPhone: p.receiverPhone, receiverCity: p.receiverCity, destinationHub: p.destinationHub,
       items: parseItems(p.items), content: p.content, goodsQuantity: p.goodsQuantity, goodsValue: p.goodsValue,

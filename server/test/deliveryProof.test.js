@@ -56,8 +56,12 @@ test("Manual confirmation reaches final stage for ordinary and return parcels",a
   const {applyFlags}=require("../src/controllers/crm.controller");
   config.deliveryProofMethods="MANUAL";
   for(const isReturnLoad of [false,true]){
-    const p={id:8,invoice,isReturnLoad,isTahvil:false,stage:3};
+    const p={id:8,invoice,isReturnLoad,isTahvil:false,stage:isReturnLoad?4:3,isSend:true,arrivedAtDestination:isReturnLoad};
     db.parcel={findUnique:async()=>p,update:async({data})=>({...p,...data})};
+    if(isReturnLoad){
+      assert.equal((await applyFlags(8,{isTahvil:true,sendSms:false},{name:"کارمند"})).status,409);
+      p.returnWarehouseAt=new Date();
+    }
     const result=await applyFlags(8,{isTahvil:true,sendSms:false},{name:"کارمند"});
     assert.equal(result.body.row.stage,isReturnLoad?5:4);
   }

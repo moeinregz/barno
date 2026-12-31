@@ -11,7 +11,7 @@ function carrierDirectory(db) {
 function unloadingDirectory(db) {
   return db.unloadingWarehouse.findMany({
     orderBy: [{ city: "asc" }, { province: "asc" }],
-    include: { person: { select: { name: true } } },
+    include: { defaultCarrier:{select:{name:true}},person: { select: { name: true } } },
   });
 }
 

@@ -83,7 +83,7 @@ function StockList({ initialSearch, problems }) {
   useEffect(() => { load(); return () => request.current?.abort(); }, [load]);
   useLiveRefresh(["parcels", "invoices"], () => load({ silent: true }));
 
-  const STATUS = { inWh: ["در انبار (ارسال‌نشده)", (p) => !p.isSend || lingering.has(p.id)], sent: ["ارسال‌شده (در راه)", (p) => p.isSend && !p.arrivedAtDestination], arrived: ["رسیده به مقصد", (p) => p.arrivedAtDestination && !p.isTahvil], delivered: ["تحویل‌شده", (p) => p.isTahvil] };
+  const STATUS = { inWh: ["در انبار (ارسال‌نشده)", (p) => (p.isReturnLoad?!!p.returnWarehouseAt&&!p.returnSentAt&&!p.isTahvil:!p.isSend) || lingering.has(p.id)], sent: ["ارسال‌شده (در راه)", (p) => p.isSend && !p.arrivedAtDestination], arrived: ["رسیده به مقصد", (p) => p.arrivedAtDestination && !p.isTahvil], delivered: ["تحویل‌شده", (p) => p.isTahvil] };
   const parcels = useMemo(() => data.parcels.filter((p) => (!city || (p.receiverCity || "بدون شهر") === city) && (!status || STATUS[status][1](p))), [data.parcels, city, status, lingering]); // eslint-disable-line react-hooks/exhaustive-deps
   // نمای «کالا»: هر قلم کالا یک ردیف
   const rows = useMemo(() => {

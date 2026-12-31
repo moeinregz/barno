@@ -156,7 +156,7 @@ export default function CompanyInvoiceForm() {
                     </div>
                     <div>
                       <label className="label">شماره گیرنده *</label>
-                      <input required className="input" value={p.receiverPhone} onChange={updateParcel(i, "receiverPhone")} />
+                      <input required pattern="09[0-9]{9}" title="موبایل ۱۱ رقمی با شروع ۰۹" className="input" value={p.receiverPhone} onChange={e=>updateParcel(i,"receiverPhone")({target:{value:e.target.value.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15))}})} />
                     </div>
                     <div>
                       <label className="label">شهر مقصد *</label>

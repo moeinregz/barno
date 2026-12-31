@@ -254,6 +254,7 @@ model UnloadingWarehouse {
   tehranKeeperMobile     String?
   lineSheba              String?
   unloadCarrierName      String?
+  unloadOperatorMobile   String?
   unloadOperatorName     String?
   cardNumber             String?
   cardOwner              String?
@@ -265,7 +266,9 @@ model UnloadingWarehouse {
   shortDesc              String? @db.Text
 
   @@index([personId])
-  @@unique([province, city])
+  defaultForCity Boolean @default(false)
+  active Boolean @default(true)
+  @@index([province, city])
 }
 
 // آرشیو گیرنده‌ها برای جستجو/تکمیل خودکار هنگام ثبت مرسوله جدید.
@@ -457,6 +460,14 @@ model Parcel {
   issueCauses  String? @db.Text // JSON: کلید علت‌های اشکال
   issueBlames  String? @db.Text // JSON: مقصران (SENDER | CARRIER | UNLOADER | BARNO)
   damageAmount Float?
+  arrivalIssue Boolean @default(false)
+  returnSentAt DateTime?
+  returnSenderDriver String?
+  returnSenderMode String?
+  returnWarehouseAt DateTime?
+  returnDriver String?
+  returnMode String?
+  unloadingWarehouseId Int?
   warehouseIssue Boolean @default(false)
   issueResolved Boolean @default(false)
   receiverDeniedAt DateTime?

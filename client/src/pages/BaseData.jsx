@@ -85,7 +85,7 @@ function groupFields(fields) {
 import CatalogInput,{Ambassadors} from "../components/CatalogInput";
 function RowModal({ options, table, row, mode: initialMode, cities, senders, people, onClose, onSaved }) {
   const [mode, setMode] = useState(initialMode); // view | edit | new
-  const [form, setForm] = useState(() => Object.fromEntries(table.fields.filter((f) => !f.readOnly).map((f) => [f.key, row?.[f.key] ?? (!row&&table.key==="rates"&&f.key==="fromDate"?new Date(Date.now()+12600000).toISOString().slice(0,10):"")])));
+  const [form, setForm] = useState(() => Object.fromEntries(table.fields.filter((f) => !f.readOnly).map((f) => [f.key, row?.[f.key] ?? (f.key==="active"?true:!row&&table.key==="rates"&&f.key==="fromDate"?new Date(Date.now()+12600000).toISOString().slice(0,10):"")])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setForm((x) => ({ ...x, [k]: v }));

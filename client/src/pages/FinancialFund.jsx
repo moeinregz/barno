@@ -382,6 +382,11 @@ export default function FinancialFund() {
             <SummaryCard icon={<Wallet size={16} className="text-danger" />} label={`بدهی جاری (${summary.unpaidInvoiceCount} فاکتور)`} value={formatMoney(summary.debtTotal)} highlight="text-danger" />
           </div>
 
+          {!!summary.extraCharges?.length&&<details className="card mb-4 p-4"><summary className="cursor-pointer font-bold">ریز هزینه‌های فرستنده · {summary.extraCharges.length} گیرنده</summary>
+            <div className="overflow-auto"><table className="w-full text-sm"><thead><tr>{["فاکتور","گیرنده","رهگیری","خارج شهر","معطلی","نیسان","جمع (ریال)","توضیح هزینه"].map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>
+            {summary.extraCharges.map(x=><tr key={x.id} className="border-t"><td>{x.invoice.invoiceNumber}</td><td>{x.receiverName}</td><td>{x.trackingCode}</td>
+              {[x.outOfCityExtraFreightCost,x.waitingCost,x.unloadCarryToTrip,(x.outOfCityExtraFreightCost||0)+(x.waitingCost||0)+(x.unloadCarryToTrip||0)].map((v,i)=><td key={i}>{formatMoney(v||0)}</td>)}<td>{x.waitingNote}</td></tr>)}
+            </tbody></table></div></details>}
           {!isAdmin && (
             <div className="grid md:grid-cols-2 gap-4 mb-6 items-start">
               <form onSubmit={handleRequestDeposit} className="card p-5 space-y-3">

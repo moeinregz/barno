@@ -30,8 +30,9 @@ async function accountChoices(db, p, roles) {
     const exact = rows.filter((row) => name(warehouseLabel(row)) === name(hub));
     const hubCity = rows.filter((row) => cityMatches(warehouseLabel(row), hub));
     const destination = exact.length ? exact : hubCity.length ? hubCity : rows.filter((row) => cityMatches(warehouseLabel(row), p.receiverCity));
-    result.UNLOADER = destination.map((row) => ({
-      key: warehouseKey(row), name: warehouseLabel(row), label: warehouseLabel(row),
+    const linked=rows.find(w=>w.id===p.unloadingWarehouseId)||require("./warehouseMatch").choose(rows,p);
+    result.UNLOADER = (linked?[linked]:destination).map((row) => ({
+      key: warehouseKey(row), name: warehouseLabel(row), label: [warehouseLabel(row),row.unloadName,row.defaultCarrier?.name||row.originCarrier].filter(Boolean).join(" · "),
     }));
   }
   return result;

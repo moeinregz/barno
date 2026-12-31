@@ -18,7 +18,7 @@ async function overview(parcelId) {
   const parcel = await prisma.parcel.findUnique({
     where: { id: parcelId },
     select: {
-      isReturnLoad:true, returnKind:true, returnDetail:true, id: true, crmResponse: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, carrierName: true, destinationHub: true, hasIssue: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
+      isReturnLoad:true, returnKind:true, returnDetail:true, id: true, crmResponse: true, trackingCode: true, receiverName: true, receiverPhone: true, receiverCity: true, carrierName: true, destinationHub: true, unloadingWarehouseId:true,notes:true, hasIssue: true, issueCauses: true, issueBlames: true, damageAmount: true, issueResolved: true,
       calls: { orderBy: { callDate: "desc" } }, issues: { orderBy: { issueDate: "desc" } },
     },
   });
@@ -32,7 +32,7 @@ async function overview(parcelId) {
   return {
     parcel: { isReturnLoad:parcel.isReturnLoad, returnKind:parcel.returnKind, returnDetail:parcel.returnDetail, id: parcel.id, crmResponse: parcel.crmResponse, trackingCode: parcel.trackingCode, receiverName: parcel.receiverName, receiverPhone: parcel.receiverPhone, receiverCity: parcel.receiverCity },
     calls: parcel.calls, issues: parcel.issues,
-    info: { extraPayment, causes: json(parcel.issueCauses), blames: json(parcel.issueBlames), damageAmount: parcel.damageAmount, resolved: parcel.issueResolved, problem: parcel.hasIssue, accounts, damageAccounts },
+    info: { canResolve:!!parcel.notes?.trim(),extraPayment, causes: json(parcel.issueCauses), blames: json(parcel.issueBlames), damageAmount: parcel.damageAmount, resolved: parcel.issueResolved, problem: parcel.hasIssue, accounts, damageAccounts },
   };
 }
 
@@ -54,6 +54,13 @@ async function addCall(req, res) {
     const now = new Date();
     const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const call = await prisma.$transaction(async (db) => {
+      if(flags.hasRefund||flags.hasReturn){
+        const updated=await db.parcel.updateMany({where:{id:pid(req),isReturnLoad:false},data:{
+          isReturnLoad:true,returnKind:flags.hasRefund?"RETURN":null,stage:1,stageManual:true,receivedFromReceiver:false,
+          isSend:false,arrivedAtDestination:false,isTahvil:false,dispatchDate:null,arrivedDate:null,actualDeliveryDate:null,receiverConfirmedAt:null,receiverDeniedAt:null,
+          returnWarehouseAt:null,returnSentAt:null,returnDriver:null,returnMode:null,returnSenderDriver:null,returnSenderMode:null}});
+        if(updated.count)await db.parcelStatusHistory.create({data:{parcelId:pid(req),stage:1,note:flags.hasRefund?"ثبت مرجوعی از تماس":"ثبت برگشتی از تماس"}});
+      }
       if (result === "NO_ANSWER_2") await db.parcel.update({ where: { id: pid(req) }, data: { crmResponse: result } });
       return db.parcelCall.create({
         data: {
@@ -122,6 +129,7 @@ async function saveInfo(req, res) {
         },
         include: { invoice: { select: { invoiceNumber: true, senderName: true, partnerCompanyId: true } } },
       });
+      if(b.resolved&&!parcel.notes?.trim())throw Object.assign(new Error("ابتدا توضیحات رسید را ذخیره کنید."),{status:422});
       await payments.reconcile(db, parcel, extraPayment, req.user.id, b.previousExtraPayment);
       await syncDamage(db, parcel, blames, b.damageAccounts, amount, req.user?.id ?? null);
     });
@@ -146,7 +154,9 @@ async function saveType(req,res) {
       if (!old) throw Object.assign(new Error("گیرنده پیدا نشد."),{status:404});
       if (req.body.isReturnLoad !== false && !req.body.returnKind) throw Object.assign(new Error("نوع بار را انتخاب کنید."),{status:400});
       const data={isReturnLoad:req.body.isReturnLoad!==false,...require("../utils/returnType").returnFields({...req.body,receiverCity:old.receiverCity})};
-      if (!old.stageManual) data.stage=require("../utils/autoStage").computeAutoStage({...old,...data});
+      if(data.isReturnLoad&&!old.isReturnLoad){
+        Object.assign(data,{stage:1,stageManual:true,receivedFromReceiver:false,isSend:false,arrivedAtDestination:false,isTahvil:false,dispatchDate:null,arrivedDate:null,actualDeliveryDate:null,receiverConfirmedAt:null,receiverDeniedAt:null,returnWarehouseAt:null,returnSentAt:null,returnDriver:null,returnMode:null,returnSenderDriver:null,returnSenderMode:null,history:{create:{stage:1,note:"شروع مسیر برگشت از گیرنده"}}});
+      }else if(!old.stageManual||old.isReturnLoad!==data.isReturnLoad)data.stage=require("../utils/autoStage").computeAutoStage({...old,...data});
       await db.parcel.update({where:{id},data});
     },{isolationLevel:"Serializable"});
     require("../realtime").emitTopics(["parcels","invoices"]);

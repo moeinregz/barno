@@ -42,7 +42,7 @@ const unloadingProfileFields = [
   f("floorPercent", "درصد کف تخلیه", "float", { group: "تخلیه بار" }),
   f("cityKind", "نوع شهر", "enum", { options: KIND , group: "اطلاعات اصلی" }),
   f("ambassadorInfo", "مشخصات سفیر", "longtext", { group: "سفیر و توضیحات" }),
-  f("shortDesc", "شرح مختصر", "longtext", { group: "سفیر و توضیحات" }),
+  f("shortDesc", "توضیحات تخلیه بار", "longtext", { group: "سفیر و توضیحات" }),
 ];
 
 const TABLES = {
@@ -101,6 +101,7 @@ const TABLES = {
       f("postalCode", "کد پستی", undefined, { group: "نشانی و تماس" }),
       f("mobile", "موبایل", undefined, { group: "نشانی و تماس" }),
       f("phone", "تلفن", undefined, { group: "نشانی و تماس" }),
+      f("notes","توضیحات فرستنده","longtext",{group:"نشانی و تماس"}),
       f("supportPhones", "شماره‌های پشتیبانی", "longtext", { group: "نشانی و تماس" }),
       f("registrationContactPhone", "شماره تلفن امور ثبت", "text", { group: "امور ثبت" }),
       f("registrationContactName", "نام خانوادگی امور ثبت", "text", { group: "امور ثبت" }),
@@ -126,9 +127,11 @@ const TABLES = {
   unloadingWarehouses: {
     icon: "Warehouse", model: "unloadingWarehouse", title: "انبارهای تخلیه بار", existingRowsOnly: true,
     orderBy: [{ province: "asc" }, { city: "asc" }],
-    list: ["province", "city", "personId", "defaultCarrierCode", "address"], search: ["province", "city", "address"],
+    list: ["province","city","unloadName","personId","defaultCarrierCode","defaultForCity","active","address"], search: ["province", "city", "address"],
     filters: [{ key: "province", label: "جستجو بر اساس استان" }],
     fields: [
+      f("active","فعال در مسیریابی","bool",{group:"مشخصات انبار"}),
+      f("defaultForCity","مسیر پیش‌فرض شهر (سایر مسیرها زاپاس)","bool",{group:"مشخصات انبار"}),
       f("acceptsReturns", "برگشتی دارد", "bool", { group: "تخلیه بار" }),
       f("province", "استان", "text", { required: true, group: "مشخصات انبار" }),
       f("city", "شهرستان", "text", { required: true, group: "مشخصات انبار" }),
@@ -137,6 +140,7 @@ const TABLES = {
       f("lat", "عرض جغرافیایی", "float", { min: -90, max: 90, group: "نشانی و موقعیت" }),
       f("lng", "طول جغرافیایی", "float", { min: -180, max: 180, group: "نشانی و موقعیت" }),
       ...unloadingProfileFields,
+      f("unloadOperatorMobile","موبایل متصدی تخلیه بار","text",{group:"تخلیه بار"}),
     ],
   },
   unloadings: {

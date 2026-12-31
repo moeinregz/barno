@@ -54,6 +54,7 @@ async function addParcel(req, res) {
   const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId },include:{partnerCompany:{select:{name:true,externalCode:true}}} });
   if (!invoice) return res.status(404).json({ error: "فاکتور پیدا نشد." });
 
+  if(!/^09[0-9]{9}$/.test(req.body.receiverPhone))return res.status(400).json({error:"موبایل ۱۱ رقمی با شروع ۰۹ الزامی است."});
   if (!req.body.receiverName) return res.status(400).json({ error: "نام گیرنده الزامی است." });
 
   const trackingCode = await generateTrackingCode();
@@ -138,6 +139,11 @@ async function updateParcel(req, res) {
   if (!existing) return res.status(404).json({ error: "مرسوله پیدا نشد." });
 
   const body = { ...req.body };
+  if(body.receiverPhone!==undefined && body.receiverPhone!==existing.receiverPhone && !/^09[0-9]{9}$/.test(body.receiverPhone))return res.status(400).json({error:"فرمت موبایل گیرنده معتبر نیست."});
+  if(body.receiverCity!==undefined&&body.receiverCity!==existing.receiverCity){
+    const cities=await prisma.baseCity.findMany({select:{name:true,province:true}});
+    if(!cities.some(c=>(c.province&&!c.name.includes(" - ")?c.name+" - "+c.province:c.name)===body.receiverCity))return res.status(400).json({error:"شهر مقصد را از فهرست انتخاب کنید."});
+  }
   if(existing.postReceivedAt&&body.paymentMethod&&body.paymentMethod!==existing.paymentMethod)return res.status(409).json({error:"این پس‌کرایه قبلاً وصول شده است."});
   // اگر نوع بیمه عوض شده (یا ارزش کالا تغییر کرده) و insuranceCost صریحاً
   // نیامده، دوباره طبق فرمول ثابت محاسبه‌اش می‌کنیم.
@@ -160,6 +166,23 @@ async function updateParcel(req, res) {
     if (value !== null && NUMBER_FIELDS.includes(field)) value = Number(value);
     if (field === "items") value = stringifyItems(value);
     data[field] = value;
+  }
+  const changedCity=data.receiverCity!==undefined&&data.receiverCity!==existing.receiverCity;
+  if(changedCity || (data.destinationHub!==undefined&&data.destinationHub!==existing.destinationHub) || (data.carrierName!==undefined&&data.carrierName!==existing.carrierName)){
+    const match=require("../services/warehouseMatch");
+    const company=existing.invoice.partnerCompany?.name||existing.invoice.companyName;
+    const next={...existing,...data};
+    if(changedCity&&(!next.destinationHub||next.destinationHub===existing.destinationHub)){
+      const route=await resolveNearestWarehouse({company,city:next.receiverCity,address:next.receiverAddress,method:next.deliveryMethod});
+      const w=route?.warehouse;
+      data.destinationHub=w?w.province+" - "+w.city:null;
+      data.unloadingWarehouseId=w?.id??null;
+      if(!existing.isSend&&next.carrierName===existing.carrierName)data.carrierName=w?match.routeCarrier(await match.resolve(prisma,{...next,...data,carrierName:null},company)||{})||null:null;
+    }else{
+      const w=await match.resolve(prisma,next,company);
+      data.unloadingWarehouseId=w?.id??null;
+    }
+    if(data.unloadingWarehouseId!==existing.unloadingWarehouseId&&data.unloadPercent===undefined)data.unloadPercent=null;
   }
   if(data.receiptNumber && !existing.receiptNumber)data.receiptUserId=req.user.id;
   const quoted=data.carrierName && (data.carrierName!==existing.carrierName || existing.carrierFreightCost==null) && data.carrierFreightCost==null
@@ -192,6 +215,8 @@ async function updateParcel(req, res) {
   // یعنی ادمین عمداً وضعیت را عوض کرده، دوباره به حالت خودکار برمی‌گردد.
   require("../services/manualFields").record(existing,data);
   const merged = { ...existing, ...data };
+  if(existing.returnWarehouseAt&&(!merged.isReturnLoad||!merged.arrivedAtDestination))return res.status(409).json({error:"ورود برگشتی به انبار قبلاً ثبت شده است."});
+  if(merged.isReturnLoad&&!existing.returnWarehouseAt&&!existing.isTahvil&&(merged.isTahvil||merged.actualDeliveryDate))return res.status(409).json({error:"ابتدا ورود بار برگشتی به انبار ثبت شود."});
   let autoStage = existing.stage;
   if (existing.stageManual) {
     const explicitChange =
@@ -355,6 +380,10 @@ async function updateParcelStatus(req, res) {
     const sentAt = existing.isReturnLoad ? 3 : 2;
     const arrivedAt = sentAt + 1;
     const doneAt = sentAt + 2;
+    if(existing.isReturnLoad){
+      if(existing.returnWarehouseAt&&stageNum<4)return res.status(409).json({error:"ورود به انبار قبلاً ثبت شده است."});
+      data.receivedFromReceiver=stageNum>=2;
+    }
     data.isSend = stageNum >= sentAt;
     data.arrivedAtDestination = stageNum >= arrivedAt;
     data.isTahvil = stageNum >= doneAt;
@@ -366,6 +395,7 @@ async function updateParcelStatus(req, res) {
     if (stageNum < sentAt) data.dispatchDate = null;
   }
 
+  if(existing.isReturnLoad&&stageNum===5&&!existing.returnWarehouseAt&&!existing.isTahvil)return res.status(409).json({error:"ابتدا ورود برگشتی به انبار ثبت شود."});
   if (stageNum === stageCountFor(existing.isReturnLoad) && !existing.isTahvil && !(await proof.policy(prisma,existing.invoice)).allowed.includes("MANUAL")) {
     return res.status(400).json({ error: "تحویل این شرکت را در CRM یا وضعیت رسیدن به مقصد ثبت کنید." });
   }
@@ -446,16 +476,20 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
   }
 
   if (req.user.role !== "COMPANY" && exitFilter === "pending") {
-    where.AND.push({
-      warehouseExitAt: null,
-      AND: [
-        { OR: [{ warehouseExitDriver: null }, { warehouseExitDriver: "" }] },
-        { OR: [{ warehouseExitMode: null }, { warehouseExitMode: "" }] },
-      ],
-      isSend: false, dispatchDate: null, arrivedAtDestination: false, isTahvil: false,
-      invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false },
-      OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { lte: 2 } }],
-    });
+    const normal={isReturnLoad:false,stage:1,isSend:false,dispatchDate:null,arrivedAtDestination:false,warehouseExitAt:null,
+      AND:[{OR:[{warehouseExitDriver:null},{warehouseExitDriver:""}]},{OR:[{warehouseExitMode:null},{warehouseExitMode:""}]}]};
+    const back={isReturnLoad:true,stage:4,arrivedAtDestination:true,returnSentAt:null};
+    const choices={normal:[normal],incoming:[{...back,returnWarehouseAt:null}],stored:[{...back,returnWarehouseAt:{not:null}}]};
+    where.AND.push({invoice:{approvalStatus:"APPROVED",pendingFoxproEntry:false},isTahvil:false,OR:Object.hasOwn(choices,req.query.leg)?choices[req.query.leg]:[normal,back]});
+  } else if(req.user.role!=="COMPANY"&&exitFilter==="registered"&&req.query.leg==="returns"){
+    where.AND.push({isReturnLoad:true,returnWarehouseAt:{not:null},invoice:{approvalStatus:"APPROVED",pendingFoxproEntry:false}});
+    if(search)where.AND.push({OR:["returnDriver","returnSenderDriver","receiverName","trackingCode"].map(field=>({[field]:{contains:search}}))});
+    const [items,total]=await Promise.all([
+      prisma.parcel.findMany({where,select:{id:true,receiverName:true,trackingCode:true,returnDriver:true,returnMode:true,returnWarehouseAt:true,returnSenderDriver:true,returnSenderMode:true,returnSentAt:true,isTahvil:true,pickupSender:true,invoice:{select:{senderName:true}}},
+        orderBy:[{returnWarehouseAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize}),
+      prisma.parcel.count({where})
+    ]);
+    return res.json({items,total,page,pageSize,totalPages:Math.ceil(total/pageSize)});
   } else if (req.user.role !== "COMPANY" && exitFilter === "registered") {
     if(req.query.driver)where.AND.push({warehouseExitDriver:String(req.query.driver)});
     if(["DIRECT","CARRIER"].includes(req.query.mode))where.AND.push({warehouseExitMode:req.query.mode});
@@ -576,6 +610,7 @@ async function listParcels(req, res, exitFilter = req.query.warehouseExit) {
   res.json({
     items: parcels.map((p) => req.user.role === "WAREHOUSE" ? {
       goodsCategories:categories(p),
+      isReturnLoad:p.isReturnLoad,returnWarehouseAt:p.returnWarehouseAt,returnDriver:p.returnDriver,carrierReceiptUrl:p.carrierReceiptUrl,
       canPrintExit: canPrintPending(p),
       id: p.id, receiverName: p.receiverName, receiverCity: p.receiverCity, receiverAddress: p.receiverAddress,
       trackingCode: p.trackingCode, carrierName: p.carrierName, destinationHub: p.destinationHub,
@@ -627,7 +662,7 @@ async function autoFillWarehouses(req, res) {
     try {
       const result = await resolveNearestWarehouse({ address: p.receiverAddress, city: p.receiverCity,method:p.deliveryMethod,company:p.invoice.partnerCompany?.name||p.invoice.companyName });
       if (result.warehouse) {
-        await prisma.parcel.update({ where: { id: p.id }, data: { destinationHub: `${result.warehouse.province} - ${result.warehouse.city}` } });
+        await prisma.parcel.update({ where: { id: p.id }, data: { unloadingWarehouseId:result.warehouse.id,destinationHub: `${result.warehouse.province} - ${result.warehouse.city}` } });
         filled += 1;
       } else {
         failed += 1;

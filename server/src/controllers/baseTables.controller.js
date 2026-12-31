@@ -670,6 +670,14 @@ async function saveBaseRow(t, data, id, auto=false) {
     where:{...officialCarrier,code:data.defaultCarrierCode},select:{id:true}
   })) throw Object.assign(new Error("باربری پیش‌فرض در فهرست باربری‌ها نیست."),{status:400});
   const write = (db) => id == null ? db[t.model].create({ data }) : db[t.model].update({ where: { id }, data });
+  if(t.model==="unloadingWarehouse"){
+    if(data.active===false)data.defaultForCity=false;
+    return prisma.$transaction(async db=>{
+      const row=await write(db);
+      if(row.defaultForCity)await db.unloadingWarehouse.updateMany({where:{province:row.province,city:row.city,id:{not:row.id},defaultForCity:true},data:{defaultForCity:false}});
+      return row;
+    },{isolationLevel:"Serializable"});
+  }
   if (t.model !== "baseUnloading") return write(prisma);
   for (let attempt = 0; ; attempt += 1) {
     try {

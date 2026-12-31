@@ -8,6 +8,7 @@ const { invoiceTotals } = require("../utils/invoiceTotals");
 //           «دریافتی» = دریافت‌ها − پرداخت‌ها ؛ طلب بارنو = پرداختی/سفارش − دریافتی (مثبت)، بدهی بارنو = قدر مطلق منفی.
 //  باربری/تخلیه بار: «دریافت/سفارش» = بدهی سفارش‌ها (ثبت دستی)، «پرداخت» = پرداخت‌ها − دریافت‌ها ؛
 //           مانده بدهی = دریافت/سفارش − پرداخت (مثبت)، مانده طلب = قدر مطلق منفی.
+const shipmentLedger=require("../services/shipmentLedger");
 const KINDS = { customers: "CUSTOMER", carriers: "CARRIER", unloadings: "UNLOADING" };
 const ENTRY_TYPES = ["ACCRUAL", "RECEIPT", "PAYMENT"];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -23,10 +24,15 @@ function range(q) {
 
 async function ledgerByParty(kind, from, to) {
   const entries = await prisma.baseLedgerEntry.findMany({ where: { kind, entryDate: { gte: from, lte: to } } });
+  entries.push(...await shipmentLedger.entries(prisma,kind,from,to));
   const map = new Map();
   for (const e of entries) {
     const m = map.get(e.partyKey) || { accrual: 0, receipt: 0, payment: 0, damage: 0, entries: 0 };
-    if (e.entryType === "ACCRUAL" || e.entryType === "DIRECT_FREIGHT") m.accrual += e.amount;
+    if(e.entryType==="SHIPMENT"){
+      m.accrual+=e.amount;
+      for(const k of ["contract","declared","difference","cityClaim"])m[k]=(m[k]||0)+(e[k]||0);
+    }
+    else if (e.entryType === "ACCRUAL" || e.entryType === "DIRECT_FREIGHT") m.accrual += e.amount;
     else if (e.entryType === "RECEIPT") m.receipt += e.amount;
     else if (e.entryType === "DAMAGE") m.damage += e.amount;
     else if (e.entryType === "PAYMENT") m.payment += e.amount;
@@ -86,7 +92,7 @@ async function carrierLikeRows(kind, from, to) {
       cityCode: cityCode.get(c.cityName.trim()) || "—", personName: c.person?.name || null,
     }))
     : accounts.map((u) => ({
-      key: warehouseKey(u), code: String(u.id), name: warehouseLabel(u), unloadName: u.city,
+      key: warehouseKey(u), code: String(u.id), name: [warehouseLabel(u),u.unloadName,u.defaultCarrier?.name||u.originCarrier].filter(Boolean).join(" · "), unloadName: u.unloadName||u.unloadCarrierName||u.city,
       cityName: warehouseLabel(u), cityCode: cityCode.get(warehouseLabel(u)) || "—", personName: u.person?.name || null,
     }));
   const known = new Set(base.map((row) => row.key));
@@ -97,7 +103,7 @@ async function carrierLikeRows(kind, from, to) {
     const l = ledger.get(r.key) || { accrual: 0, receipt: 0, payment: 0, damage: 0, entries: 0 };
     const settled = l.payment - l.receipt;
     const balance = l.accrual - settled - l.damage;
-    return { ...r, accrual: l.accrual, settled, damage: l.damage, deposits: l.receipt, payments: l.payment, debt: Math.max(balance, 0), claim: Math.max(-balance, 0), entries: l.entries };
+    return { ...r, contract:l.contract,declared:l.declared,difference:l.difference,cityClaim:l.cityClaim,accrual: l.accrual, settled, damage: l.damage, deposits: l.receipt, payments: l.payment, debt: Math.max(balance, 0), claim: Math.max(-balance, 0), entries: l.entries };
   });
 }
 
@@ -148,6 +154,10 @@ async function listEntries(req, res) {
       for(const e of direct)e.receiptNo=[...(receipts.get(e.receiptNo)||[])].join("، ");
     }
   }
+  for(const entry of await shipmentLedger.entries(prisma,kind,from,to,partyKey)){
+    if(!receiptNo||entry.receiptNo?.includes(receiptNo))entries.push(entry);
+  }
+  entries.sort((a,b)=>b.entryDate.localeCompare(a.entryDate));
   res.json({ entries: await withDamageDetails(entries, (entry) =>
     entry.entryType === "DAMAGE" ? Number(/^CRM-DAMAGE:(\d+)$/.exec(entry.receiptNo || "")?.[1]) : null) });
 }
@@ -194,7 +204,7 @@ async function parties(req, res) {
   } else if (kind === "CARRIER") {
     for (const c of await carrierDirectory(prisma)) out.push({ key: `k:${c.id}`, code: c.code, name: c.name });
   } else {
-    for (const u of await unloadingDirectory(prisma)) out.push({ key: warehouseKey(u), code: String(u.id), name: warehouseLabel(u) });
+    for (const u of await unloadingDirectory(prisma)) out.push({ key: warehouseKey(u), code: String(u.id), name: [warehouseLabel(u),u.unloadName,u.defaultCarrier?.name||u.originCarrier].filter(Boolean).join(" · ") });
   }
   res.json({ parties: out });
 }
@@ -223,9 +233,23 @@ async function ledger(req, res) {
     const txs = entries.map((e) => ({
       date: e.entryDate, docNo: e.receiptNo || `E${e.id}`, party: e.partyName, kind: KIND_TEXT[e.kind],
       desc: `${TYPE_TEXT[e.entryType]}${e.note ? ` - ${e.note}` : ""}${e.trackingCode ? ` (رهگیری ${e.trackingCode})` : ""}`,
-      side: SIDE[e.kind][e.entryType], amount: e.amount, order: e.id,
+      side: SIDE[e.kind]?.[e.entryType], amount: e.amount, order: e.id,
     }));
 
+    for(const kind of ["CARRIER","UNLOADING"]){
+      if(kindParam&&kindParam!==kind)continue;
+      for(const entry of await shipmentLedger.entries(prisma,kind,"0000-01-01",to,partyKey)){
+        const post=(amount,desc)=>{if(amount)txs.push({date:entry.entryDate,docNo:entry.receiptNo||entry.trackingCode,party:entry.partyName,kind:KIND_TEXT[kind],
+          desc:desc+" · "+entry.note,side:amount>0?"credit":"debit",amount:Math.abs(amount),order:0})};
+        if(kind==="CARRIER"){
+          post(entry.amount+entry.cityClaim,"کرایه و سایر هزینه‌های باربری");
+          post(-entry.cityClaim,"طلب خرج شهری");
+        }else{
+          post(entry.unloading,"هزینه تخلیه");
+          post(entry.carry,"حمل تا محل");
+        }
+      }
+    }
     // فاکتورهای مشتریان (سفارش خودکار) = بدهکار
     if (!kindParam || kindParam === "CUSTOMER") {
       let name = null;

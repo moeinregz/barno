@@ -20,7 +20,7 @@ function normalizeCityName(s) {
     .toLowerCase();
 }
 
-const personName = { person: { select: { name: true } } };
+const personName = { defaultCarrier:{select:{name:true}},person: { select: { name: true } } };
 
 async function listWarehouses(req, res) {
   const warehouses = await prisma.unloadingWarehouse.findMany({
@@ -168,10 +168,11 @@ async function resolveNearestWarehouse({ address, city, lat, lng, company, metho
   const exact=await exactRoute(prisma,city,method,null,address,policy);
   if(exact)return {warehouse:exact,distanceKm:null,matchType:"EXACT_CITY"};
   const geocoded = await prisma.unloadingWarehouse.findMany({
-    where: { lat: { not: null }, lng: { not: null } },
+    where: {active:true, lat: { not: null }, lng: { not: null } },
   });
 
-  const allWarehouses=geocoded.filter(w=>!policy.excluded.has(w.id));
+  const candidates=geocoded.filter(w=>!policy.excluded.has(w.id)).sort((a,b)=>Number(b.defaultForCity)-Number(a.defaultForCity)||a.id-b.id);
+  const allWarehouses=candidates.filter((w,i)=>i===candidates.findIndex(x=>x.city===w.city&&x.province===w.province));
   if(!allWarehouses.length)return {warehouse:null,reason:"NO_GEOCODED_WAREHOUSES"};
   // An excluded local warehouse can locate the town, but can never be selected.
   const [town,province]=city.split(/\s*[-–]\s*/);

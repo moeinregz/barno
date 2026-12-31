@@ -36,13 +36,13 @@ test("company overrides exact same-city warehouse only for matching delivery opt
  assert.equal((await exactRoute(db,"نور - مازندران","AT_ADDRESS","B")).id,1);
 });
 test("operational margin and employee bonus use assignment, delivery and threshold",async()=>{
- const p={...sample,deliveryMethod:"AT_ADDRESS",invoice:{registeredAt:new Date("2026-01-15"),createdByUserId:1},carrierFreightCost:3000000,unloadPercent:5};
+ const p={...sample,deliveryMethod:"AT_ADDRESS",invoice:{registeredAt:new Date("2026-01-15"),createdByUserId:1},carrierFreightCost:3000000,declaredCarrierFreightCost:3000000,unloadPercent:5};
  await apply({},p,{customer:{taxPercent:1},rates:[base]},1);
  const row=line(p,new Map());
- assert.equal(row.profit,6400000);
+ assert.equal(row.profit,6750000);
  const plan={starts:"2026-01-01",ends:"2026-01-30",userId:1,duty:"SUPPORT",province:"یزد",unit:100,address:20,terminal:0,threshold:50,bonus:500,fixedCost:1000};
  assert.equal(reward(plan,[row]).pay,620);
- assert.equal(reward({...plan,threshold:64},[row]).pay,120);
+ assert.equal(reward({...plan,threshold:67.5},[row]).pay,120);
  assert.equal(reward({...plan,duty:"RECEIPT"},[row]).pay,0);
  assert.equal(reward({...plan,duty:"REGISTER"},[row]).pay,620);
  assert.equal(reward({...plan,province:"فارس"},[row]).count,0);

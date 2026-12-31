@@ -42,7 +42,7 @@ const rowOf = (p) => ({
   id: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice?.invoiceNumber, sender: p.pickupSender || p.invoice?.senderName || "",
   orderDate: p.invoice?.registeredAt || null, trackingCode: p.trackingCode, receiptNumber: p.receiptNumber || "",
   receiverName: p.receiverName, city: p.receiverCity || "", phone: p.receiverPhone || p.receiverTel || "",
-  settleByUnloader:p.settleByUnloader, paymentMethod: p.paymentMethod, isReturnLoad: p.isReturnLoad, returnKind: p.returnKind, returnDetail: p.returnDetail, promisedDeliveryDate: p.promisedDeliveryDate,
+  arrivalIssue:p.arrivalIssue,returnWarehouseAt:p.returnWarehouseAt,postDue:p.paymentMethod==="POSTPAID"?(p.postReceivedAt?0:require("../services/operatingReport").due(p,p.postCollector||"OFFICE")):null,settleByUnloader:p.settleByUnloader, paymentMethod: p.paymentMethod, isReturnLoad: p.isReturnLoad, returnKind: p.returnKind, returnDetail: p.returnDetail, promisedDeliveryDate: p.promisedDeliveryDate,
   isSend: p.isSend, dispatchDate: p.dispatchDate, arrivedAtDestination: p.arrivedAtDestination, arrivedDate: p.arrivedDate,
   isTahvil: p.isTahvil, actualDeliveryDate: p.actualDeliveryDate, receivedFromReceiver: p.receivedFromReceiver,
   stage: p.stage, stageLabel: stageLabel(p.stage, p.isReturnLoad), fromFoxpro: p.foxproRowId != null, hasIssue: p.hasIssue, crmResponse: p.crmResponse,
@@ -82,52 +82,29 @@ async function detail(req, res) {
   try {
     const p = await prisma.parcel.findUnique({
       where: { id: Number(req.params.id) },
-      include: { invoice: { select: { invoiceNumber: true, senderName: true, senderPhone: true, registeredAt: true, companyName: true, partnerCompanyId: true, partnerCompany: { select: { name: true } } } }, issues: { select: { text: true }, orderBy: { issueDate: "desc" } }, _count: { select: { calls: true, issues: true } } },
+      include: { invoice: { select: { invoiceNumber: true, senderName: true, senderPhone: true,senderAddress:true, registeredAt: true, companyName: true, partnerCompanyId: true, partnerCompany: { select: { name: true } } } }, issues: { select: { text: true }, orderBy: { issueDate: "desc" } }, _count: { select: { calls: true, issues: true } } },
     });
     if (!p) return res.status(404).json({ error: "گیرنده پیدا نشد." });
     // توضیحات «اطلاعات پایه»: توضیح فرستنده (مشتریان) و توضیح تخلیه بار (تخلیه بارهای همان شهر مقصد؛ اگر باربری مبدا هم‌نام بود همان‌ها)
     const sName = String(p.pickupSender || p.invoice?.senderName || "").trim();
     const city = String(p.receiverCity || "").trim();
-    const [cust, unl, cities, warehouses] = await Promise.all([
-      sName ? prisma.baseCustomer.findFirst({ where: { name: sName } }) : null,
-      city ? prisma.baseUnloading.findMany({ orderBy: { id: "asc" } }) : [],
-      city ? prisma.baseCity.findMany({ select: { name: true, province:true, ambassador: true, ambassadorNote: true } }) : [],
-      p.destinationHub || city ? prisma.unloadingWarehouse.findMany({ select: { city: true, province: true, floorPercent: true } }) : [],
-
+    const [cust,cities,warehouse]=await Promise.all([
+      sName?prisma.baseCustomer.findFirst({where:{name:sName}}):null,
+      city?prisma.baseCity.findMany({select:{name:true,province:true,ambassador:true,ambassadorNote:true}}):[],
+      require("../services/warehouseMatch").resolve(prisma,p,p.invoice.partnerCompany?.name||p.invoice.companyName)
     ]);
-    const carrier = String(p.carrierName || "").trim();
-    const norm = (v) => trim(v).replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/\s+/g, " ");
-    const cityKey = norm(city);
-    const sameCity = (rows, key) => {
-      const exact = rows.filter((entry) => norm(entry[key]) === cityKey);
-      if (exact.length || !cityKey) return exact;
-      const short = cityKey.split(" - ")[0];
-      const candidates = rows.filter((entry) => norm(entry[key]).split(" - ")[0] === short);
-      return new Set(candidates.map((entry) => norm(entry[key]))).size === 1 ? candidates : [];
-    };
-    const cityUnloadings = sameCity(unl, "destCity");
-    const sameCarrier = cityUnloadings.filter((u) => carrier && norm(u.originCarrier) === norm(carrier));
-    const unloadings = sameCarrier.length ? sameCarrier : cityUnloadings;
-    const defaultUnloadings = cityUnloadings.filter((entry) => entry.defaultForCity);
-    const hub = norm(p.destinationHub);
-    const warehouseMatches = warehouses.filter((entry) => {
-      const area = norm(entry.city);
-      const full = [`${area} - ${norm(entry.province)}`, `${norm(entry.province)} - ${area}`];
-      return hub ? full.includes(hub) || area === hub : full.includes(cityKey) || area === cityKey;
-    });
-    const defaultFloor = defaultUnloadings.length === 1 ? defaultUnloadings[0].floorPercent
-      : warehouseMatches.length === 1 && warehouseMatches[0].floorPercent != null ? warehouseMatches[0].floorPercent
-        : unloadings.length === 1 ? unloadings[0].floorPercent : null;
-    const contacts = [...new Set(unloadings.map((u) => [u.tehranOperatorName, u.tehranOperatorMobile || u.tehranOperatorPhone].filter(Boolean).join(" · ")).filter(Boolean))];
-    const cityInfo = require("../services/ambassadorFund").cityDefault(cities,city);
-    const unloadNote = unloadings.filter((u) => (u.shortDesc || "").trim())
-      .map((u) => `${u.unloadName}: ${u.shortDesc.trim()}`).join(" | ");
+    const defaultFloor=warehouse?.floorPercent??null;
+    const unloadNote=warehouse?.shortDesc||"";
+    const cityInfo=require("../services/ambassadorFund").cityDefault(cities,city);
+    const contact=(name,...phones)=>[name,...new Set(phones.filter(Boolean))].filter(Boolean).join(" · ");
+    const tehran=contact(warehouse?.tehranOperatorName,warehouse?.tehranOperatorMobile,warehouse?.tehranOperatorPhone);
+    const local=contact(warehouse?.unloadOperatorName,warehouse?.unloadOperatorMobile,warehouse?.phone);
     res.json({
       parcel: {
         goodsCategories:(await goodsCategories(prisma))(p),
         senderNote: (cust?.notes || "").trim(), unloadNote, receiptNote: p.notes,
-        unloadAddress: [...new Set(unloadings.map((u) => trim(u.address)).filter(Boolean))].join(" | "),
-        operatorContact: contacts.join(" | ") || p.tehranAgentPhone || "",
+        unloadAddress:warehouse?.address||"",unloadName:warehouse?.unloadName||warehouse?.unloadCarrierName,
+        senderAddress:cust?.address||p.invoice.senderAddress||"",operatorContact:local||tehran||p.tehranAgentPhone||"",tehranContact:tehran,
         ambassador: p.arrivalAmbassadorName ?? cityInfo?.ambassador, ambassadorNote: p.arrivalAmbassadorNote ?? cityInfo?.ambassadorNote,
         issueDescription: p.issueDescription, issueNotes: p.issues.map((issue) => issue.text).filter(Boolean),
         arrivalShowOutOfCity: cust?.arrivalShowOutOfCity ?? true,
@@ -139,9 +116,8 @@ async function detail(req, res) {
         declaredCarrierFreightCost: p.declaredCarrierFreightCost, carrierCityCost: p.carrierCityCost,
         freightCost: p.freightCost, unloadCarryToTrip: p.unloadCarryToTrip, unloadOutOfCityExtra: p.unloadOutOfCityExtra,
         unloadPercent: p.unloadPercent, defaultUnloadPercent: defaultFloor, unloadCarryToSite: p.unloadCarryToSite,
-        unloadFee: p.unloadPercent == null ? null : Math.round(p.unloadPercent / 100 * (p.freightCost ?? 0)),
-        unloadTotal: p.unloadPercent == null && p.unloadCarryToSite == null && p.unloadCarryToTrip == null && p.unloadOutOfCityExtra == null ? null :
-          (p.unloadPercent ?? 0) / 100 * (p.freightCost ?? 0) + (p.unloadCarryToSite ?? 0) + (p.unloadCarryToTrip ?? 0) + (p.unloadOutOfCityExtra ?? 0),
+        unloadFee: p.unloadPercent == null ? null : Math.round(p.unloadPercent / 100 * (p.declaredCarrierFreightCost ?? 0)),
+        unloadTotal: require("../services/warehouseMatch").fee({...p,unloadPercent:p.unloadPercent??defaultFloor})+(p.unloadCarryToSite??0),
         ambassadorCost: p.ambassadorCost,
         ...rowOf(p), items: parseItems(p.items) || [], content: p.content, receiverAddress: p.receiverAddress, outOfCity: p.outOfCity, outOfCityExtraFreightCost: p.outOfCityExtraFreightCost,
         deliveryMethod: p.deliveryMethod, carrierName: p.carrierName, tehranAgentPhone: p.tehranAgentPhone, destinationHub: p.destinationHub,
@@ -161,7 +137,7 @@ async function applyFlags(id, b, user) {
   if (!existing) return { status: 404, body: { error: "گیرنده پیدا نشد." } };
   const fromFoxpro = existing.foxproRowId != null;
   // قفل فاکس‌پرو فقط برای تغییر «ارسال» و «تحویل از گیرنده» است؛ رسیدن به مقصد و تحویل به گیرنده (و تاریخشان) از CRM آزاد است.
-  const touchesLocked = b.isSend !== undefined || b.receivedFromReceiver !== undefined;
+  const touchesLocked = b.isSend !== undefined && !existing.isReturnLoad;
   if (fromFoxpro && touchesLocked && !(b.allowFoxpro === true && user?.role === "ADMIN")) {
     return { status: 409, body: { code: "FOXPRO_LOCKED", error: "این گیرنده از فاکس‌پرو می‌آید و مرحله‌اش را فاکس‌پرو تعیین می‌کند؛ تیک دستی برایش قفل است (ادمین می‌تواند قفل را باز کند)." } };
   }
@@ -191,8 +167,11 @@ async function applyFlags(id, b, user) {
   else if (arrived) isSend = true;
 
   const now = new Date();
+  if(existing.isReturnLoad&&arrived&&!existing.isSend&&existing.stage<3)return {status:409,body:{error:"ابتدا ارسال برگشتی به باربری را ثبت کنید."}};
   if(isSend&&!existing.isSend&&existing.stage<3&&existing.isReturnLoad&&!existing.receivedFromReceiver)
     return {status:409,body:{error:"ابتدا تحویل بار برگشتی از گیرنده را ثبت کنید."}};
+  if(existing.isReturnLoad&&existing.returnWarehouseAt&&!arrived)return {status:409,body:{error:"بار به انبار تحویل شده است."}};
+  if(existing.isReturnLoad&&delivered&&!existing.isTahvil&&!existing.returnWarehouseAt)return {status:409,body:{error:"ابتدا تحویل از باربری به انبار را ثبت کنید."}};
   const data = { isSend, arrivedAtDestination: arrived, isTahvil: delivered };
   data.dispatchDate = isSend ? dateOrNull(b.dispatchDate, existing.dispatchDate || now) : null;
   data.arrivedDate = arrived ? dateOrNull(b.arrivedDate, existing.arrivedDate || now) : null;
@@ -313,7 +292,7 @@ async function setArrivalExpense(req, res) {
     ));
     res.json({
       ...Object.fromEntries(arrivalExpenseFields.map((key) => [key, parcel[key]])),
-      unloadFee: parcel.unloadPercent == null ? null : Math.round(parcel.unloadPercent / 100 * (parcel.freightCost ?? 0)),
+      unloadFee: parcel.unloadPercent == null ? null : Math.round(parcel.unloadPercent / 100 * (parcel.declaredCarrierFreightCost ?? 0)),
     });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });

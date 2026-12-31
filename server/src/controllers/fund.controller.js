@@ -20,7 +20,7 @@ async function getCompanyDebt(partnerCompanyId) {
     orderBy: { registeredAt: "asc" },
   });
   const total = invoices.reduce((sum, inv) => sum + invoiceTotals(inv.parcels).totalAmount, 0);
-  return { unpaidInvoices: invoices.filter(i=>i.parcels.some(p=>p.paymentMethod!=="POSTPAID")), debtTotal: total };
+  return { unpaidInvoices: invoices.filter(i=>invoiceTotals(i.parcels).totalAmount>0), debtTotal: total };
 }
 
 // هسته‌ی اصلی صندوق مالی: با مانده‌ی فعلی شرکت، فاکتورهای پرداخت‌نشده‌ش را
@@ -65,6 +65,13 @@ async function settleCompanyFund(partnerCompanyId, userId) {
   return { settledCount, remainingBalance: balance };
 }
 
+async function extraCharges(partnerCompanyId){
+  return prisma.parcel.findMany({
+    where:{invoice:{partnerCompanyId,approvalStatus:"APPROVED"},OR:[{waitingNote:{not:null}},{outOfCityExtraFreightCost:{gt:0}},{waitingCost:{gt:0}},{unloadCarryToTrip:{gt:0}}]},
+    select:{id:true,trackingCode:true,receiverName:true,outOfCityExtraFreightCost:true,waitingCost:true,unloadCarryToTrip:true,waitingNote:true,invoice:{select:{invoiceNumber:true,paymentStatus:true}}},
+    orderBy:{id:"desc"}
+  });
+}
 async function buildFundSummary(partnerCompanyId) {
   const [balance, { debtTotal, unpaidInvoices }, depositAgg, settlementAgg, damageAgg] = await Promise.all([
     getFundBalance(partnerCompanyId),
@@ -90,6 +97,7 @@ async function getMyFundSummary(req, res) {
     return res.status(400).json({ error: "این حساب کاربری به هیچ شرکتی متصل نیست." });
   }
   const summary = await buildFundSummary(req.user.partnerCompanyId);
+  summary.extraCharges=await extraCharges(req.user.partnerCompanyId);
   res.json(summary);
 }
 
@@ -100,6 +108,7 @@ async function getCompanyFundSummary(req, res) {
   if (!partner) return res.status(404).json({ error: "شرکت پیدا نشد." });
 
   const summary = await buildFundSummary(partnerCompanyId);
+  summary.extraCharges=await extraCharges(partnerCompanyId);
   res.json({ partner, ...summary });
 }
 

@@ -1,3 +1,4 @@
+import { fileUrl } from "../constants";
 import { GoodsList } from "../components/GoodsDisplay";
 import ExitReport from "../components/ExitReport";
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -30,7 +31,7 @@ export default function WarehouseExit() {
   const initialSearch = params.get("q") || "";
   return <WarehouseExitTab key={`${showRegistered}:${initialSearch}`} initialSearch={initialSearch} showRegistered={showRegistered}
     registeredCount={showRegistered ? registeredCount : null}
-    onRegistered={(count) => { setRegisteredCount(count); setParams({ tab: "report" }); }} />;
+    onRegistered={(count,returns) => { setRegisteredCount(count); setParams({ tab: "report",...(returns?{leg:"returns"}:{}) }); }} />;
 }
 
 function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRegistered }) {
@@ -58,6 +59,7 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
   const [defaultCarrierName, setDefaultCarrierName] = useState("");
   const [savingDefault, setSavingDefault] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
+  const [leg,setLeg]=useState(showRegistered&&new URLSearchParams(window.location.search).get("leg")==="returns"?"returns":"");
   const [driver, setDriver] = useState("");
   const [mode, setMode] = useState("CARRIER");
   const [savingExit, setSavingExit] = useState(false);
@@ -101,7 +103,7 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
             page,
             pageSize,
             sort: showRegistered ? "warehouseExitAt" : sortBy,
-            driver:byDriver||undefined,mode:byMode||undefined,grouped: showRegistered ? "1" : undefined,
+            leg,driver:byDriver||undefined,mode:byMode||undefined,grouped: showRegistered ? "1" : undefined,
             search: search || undefined,
             city: city || undefined,
             carrierName: carrierName || undefined,
@@ -109,8 +111,8 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
           },
         });
         if (sequence !== loadSequence.current) return;
-        if (showRegistered) {setStats(data.stats);setReceipts(data.receipts);}
-        else setItems(data.items.filter((item) => !(item.warehouseExitAt || item.warehouseExitDriver || item.warehouseExitMode)));
+        if (showRegistered) {setStats(data.stats);setReceipts(data.receipts||[]);setItems(data.items||[]);}
+        else setItems(data.items);
         setTotal(data.total);
         setTotalPages(data.totalPages || 1);
       } catch (error) {
@@ -119,13 +121,13 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
         if (sequence === loadSequence.current) setLoading(false);
       }
     },
-    [page, pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered,byMode,byDriver]
+    [page, pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered,byMode,byDriver,leg]
   );
 
   // با عوض‌شدن فیلترها به صفحه‌ی اول برگرد.
   useEffect(() => {
     setPage(1);
-  }, [pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered,byMode,byDriver]);
+  }, [pageSize, sortBy, search, city, carrierName, onlyNoHub, showRegistered,byMode,byDriver,leg]);
 
   useEffect(() => {
     load();
@@ -185,12 +187,19 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
     try {
       await api.post(`/operations/warehouse-exits/${correction.id}/item-correction`, { description: correction.description });
       setCorrection(null);
-      setExitMessage("درخواست اصلاح کالا برای مدیر ثبت شد.");
+      setExitMessage("درخواست اصلاح کالا در کارتابل تیم ثبت قرار گرفت.");
     } catch (error) {
       setCorrection((current) => ({ ...current, error: error.response?.data?.error || "ثبت درخواست انجام نشد." }));
     } finally { setCorrectionBusy(false); }
   }
 
+  async function receive(p){
+    if(!driver.trim()){setExitMessage("ابتدا نام راننده و مسیر را در بالای جدول وارد کنید.");return;}
+    if(!window.confirm("تحویل از باربری به انبار توسط "+driver+" ثبت شود؟"))return;
+    setSavingExit(true);
+    try{await api.put("/operations/warehouse-exits/"+p.id+"/receive",{driver,mode});setExitMessage("تحویل به انبار ثبت شد.");await load();}
+    catch(e){setExitMessage(e.response?.data?.error||"تحویل انجام نشد.");}finally{setSavingExit(false)}
+  }
   async function saveExit(e) {
     e.preventDefault();
     setSavingExit(true);
@@ -199,7 +208,7 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
       const { data } = await api.post("/operations/warehouse-exits", { ids: selectedIds, driver, mode });
       setSelectedIds([]);
       setDriver("");
-      onRegistered(data.count);
+      onRegistered(data.count,items.some(p=>p.isReturnLoad&&selectedIds.includes(p.id)));
     } catch (err) {
       setExitMessage(err.response?.data?.error || "ثبت خروج انجام نشد.");
     } finally { setSavingExit(false); }
@@ -235,7 +244,8 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
       </nav>
       <div className="card p-4 mb-4 flex flex-wrap gap-3 items-center print:hidden">
         <input className="input w-auto min-w-[220px]" placeholder={showRegistered ? "جستجو: راننده یا گیرنده" : "جستجو: کد رهگیری، نام یا شماره گیرنده"} value={search} onChange={(e) => setSearch(e.target.value)} />
-        {showRegistered&&<>
+        {showRegistered&&<select className="input !w-auto" aria-label="نوع گزارش" value={leg} onChange={e=>{setLeg(e.target.value);setPage(1);setByDriver("");setByMode("")}}><option value="">خروج‌های عادی</option><option value="returns">ورود و خروج برگشتی و مرجوعی</option></select>}
+        {showRegistered&&leg!=="returns"&&<>
         <select className="input !w-auto" aria-label="راننده" value={byDriver} onChange={e=>setByDriver(e.target.value)}><option value="">همه راننده‌ها</option>{stats?.drivers.map(d=><option key={d}>{d}</option>)}</select>
         <select className="input !w-auto" aria-label="سرویس" value={byMode} onChange={e=>setByMode(e.target.value)}><option value="">همه سرویس‌ها</option><option value="DIRECT">دربستی</option><option value="CARRIER">تا باربری</option></select></>}
         {!showRegistered && <select className="input w-auto" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
@@ -280,8 +290,9 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
 
       <div className="card mb-4 space-y-3 p-4 print:hidden">
         {!showRegistered && <form className="flex flex-wrap items-end gap-3" onSubmit={saveExit}>
+          <label><span className="label">مسیر بار</span><select className="input" value={leg} onChange={e=>{setLeg(e.target.value);setPage(1);setSelectedIds([])}}><option value="">همه</option><option value="normal">عادی</option><option value="incoming">برگشتی • در باربری</option><option value="stored">برگشتی • در انبار</option></select></label>
           <label className="min-w-[220px] flex-1"><span className="label">{mode === "DIRECT" ? "نام راننده (ثبت در اشخاص)" : "نام راننده یا ماشین"}</span><input className="input" required maxLength={191} value={driver} onChange={(event) => setDriver(event.target.value)} placeholder={mode === "DIRECT" ? "نام و نام خانوادگی راننده" : "مثلاً وانت احمدی"} /></label>
-          <label className="min-w-[210px] flex-1"><span className="label">مسیر خروج</span><select className="input" value={mode} onChange={(event) => setMode(event.target.value)}><option value="CARRIER">انتقال به باربری</option><option value="DIRECT">دربستی مستقیم به مقصد</option></select></label>
+          <label className="min-w-[210px] flex-1"><span className="label">مسیر خروج</span><select className="input" value={mode} onChange={(event) => setMode(event.target.value)}><option value="CARRIER">حمل با ماشین</option><option value="DIRECT">دربستی</option></select></label>
           <button type="submit" className="btn-primary" disabled={savingExit || !selectedIds.length}>ثبت خروج ({selectedIds.length})</button>
         </form>}
         {registeredCount !== null && <p className="text-sm" role="status">خروج {registeredCount} گیرنده ثبت شد.</p>}
@@ -299,14 +310,20 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
 
         {loading ? (
           <p className="text-ink-soft text-sm">در حال بارگذاری...</p>
-        ) : showRegistered ? <ExitReceiptGroups admin={user?.role === "ADMIN"} reload={() => load({silent:true})} receipts={receipts} onCorrection={(row) => setCorrection({ id: row.id, name: row.receiver, description: "" })} /> : (
+        ) : showRegistered&&leg==="returns" ? <table className="w-full text-sm text-right">
+          <thead><tr>{["رهگیری","گیرنده","ورود از باربری","خروج به فرستنده","فرستنده","تحویل نهایی"].map(v=><th className="p-2" key={v}>{v}</th>)}</tr></thead>
+          <tbody>{items.map(p=><tr className="border-t border-line" key={p.id}><td className="p-2">{p.trackingCode}</td><td>{p.receiverName}</td>
+          <td>{p.returnDriver} · {p.returnMode==="DIRECT"?"دربستی":"ماشین"} · {formatDate(p.returnWarehouseAt)}</td>
+          <td>{p.returnSentAt?[p.returnSenderDriver,p.returnSenderMode==="DIRECT"?"دربستی":"ماشین",formatDate(p.returnSentAt)].join(" · "):"—"}</td>
+          <td>{p.pickupSender||p.invoice?.senderName}</td><td>{p.isTahvil?"تحویل شد":"در انتظار"}</td></tr>)}
+          {!items.length&&<tr><td colSpan={6}>موردی پیدا نشد.</td></tr>}</tbody></table> : showRegistered ? <ExitReceiptGroups admin={user?.role === "ADMIN"} reload={() => load({silent:true})} receipts={receipts} onCorrection={(row) => setCorrection({ id: row.id, name: row.receiver, description: "" })} /> : (
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="border-b-2 border-navy text-right">
                 <th scope="col" className="py-2 px-2 print:hidden">انتخاب</th>
                 <SortTh id="sender" sort={sort} onSort={onSort} className="py-2 px-2">فرستنده</SortTh>
                 <SortTh id="date" sort={sort} onSort={onSort} className="py-2 px-2">تاریخ ثبت</SortTh>
-                <th className="py-2 px-2">کالا</th>
+                <th className="py-2 px-2">کالا</th><th>اسکن ثبت فاکتور</th><th>دریافت برگشتی</th>
                 <SortTh id="track" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.trackingCode}</SortTh>
                 <SortTh id="name" sort={sort} onSort={onSort} className="py-2 px-2">{PRINT_FIELD_LABELS.receiverName}</SortTh>
                 <SortTh id="city" sort={sort} onSort={onSort} className="py-2 px-2">مقصد</SortTh>
@@ -323,17 +340,19 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
                 return [
                   <tr key={p.id} className="border-b border-line align-top hover:bg-accent-soft/60">
                     <td className="py-2 px-2 print:hidden">
-                      {!p.warehouseExitAt && <input type="checkbox" aria-label={`انتخاب ${p.receiverName}`} checked={selectedIds.includes(p.id)} disabled={savingExit || (selectedIds.length >= 200 && !selectedIds.includes(p.id))} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))} />}
+                      {(!p.isReturnLoad||p.returnWarehouseAt) && <input type="checkbox" aria-label={`انتخاب ${p.receiverName}`} checked={selectedIds.includes(p.id)} disabled={savingExit || (selectedIds.length >= 200 && !selectedIds.includes(p.id))} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))} />}
                     </td>
                     <td className="py-2 px-2">{p.invoice?.senderName || "—"}</td>
                     <td className="py-2 px-2 whitespace-nowrap">{formatDate(p.invoice?.registeredAt || p.createdAt) || "—"}</td>
                     <td className="min-w-36 py-2 px-2 whitespace-normal"><GoodsList parcel={p}/></td>
+                    <td>{p.carrierReceiptUrl?<a className="text-blue-700 underline" href={fileUrl(p.carrierReceiptUrl)} target="_blank" rel="noreferrer">{/\.(png|jpg|jpeg|webp)$/i.test(p.carrierReceiptUrl)?<img className="h-12 w-16 object-contain" src={fileUrl(p.carrierReceiptUrl)} alt="اسکن رسید"/>:"مشاهده سند"}</a>:"—"}</td>
+                    <td>{p.isReturnLoad?<label className="block min-w-32 text-amber-800"><input type="checkbox" disabled={savingExit||!!p.returnWarehouseAt} checked={!!p.returnWarehouseAt} onChange={()=>receive(p)}/> {p.returnWarehouseAt?"در انبار · "+p.returnDriver:"تحویل از باربری به انبار"}</label>:"—"}</td>
                     <td className="py-2 px-2 whitespace-nowrap tracking-code">{p.trackingCode || "—"}</td>
                     <td className="py-2 px-2">{p.receiverName || "—"}</td>
                     <td className="py-2 px-2">{p.receiverCity || "—"}</td>
                     <td className="py-2 px-2">
                       <select className="input !min-w-[12rem] !py-1.5 print:hidden" aria-label={`باربری ${p.receiverName}`} value={p.carrierName || ""}
-                        disabled={savingCarrierId === p.id} onChange={(e) => changeCarrier(p, e.target.value)}>
+                        disabled={p.isReturnLoad||savingCarrierId === p.id} onChange={(e) => changeCarrier(p, e.target.value)}>
                         <option value="" disabled>انتخاب باربری</option>
                         {p.carrierName && !carriers.includes(p.carrierName) && <option value={p.carrierName}>{p.carrierName}</option>}
                         {carriers.map((name) => <option key={name}>{name}</option>)}
@@ -343,7 +362,7 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
                     <td className="py-2 px-2 min-w-[240px] max-w-[360px] leading-6">{p.receiverAddress || "—"}</td>
                     <td className="py-2 px-2 font-bold text-navy">{p.destinationHub || (autoFilling ? "در حال تعیین..." : "—")}</td>
                     <td className="py-2 px-2">{p.warehouseExitDriver || "—"}</td>
-                    <td className="py-2 px-2 whitespace-nowrap">{showRegistered ? [p.warehouseExitMode === "DIRECT" ? "مستقیم به مقصد" : p.warehouseExitMode === "CARRIER" ? "ارسال به باربری" : "خروج ثبت‌شده", p.warehouseExitAt && formatDate(p.warehouseExitAt)].filter(Boolean).join(" · ") : "در انبار"}</td>
+                    <td className="py-2 px-2 whitespace-nowrap">{p.isReturnLoad?(p.returnWarehouseAt?"آماده ارسال به فرستنده":"در باربری"):showRegistered ? [p.warehouseExitMode === "DIRECT" ? "مستقیم به مقصد" : p.warehouseExitMode === "CARRIER" ? "ارسال به باربری" : "خروج ثبت‌شده", p.warehouseExitAt && formatDate(p.warehouseExitAt)].filter(Boolean).join(" · ") : "در انبار"}</td>
                     <td className="py-2 px-2 print:hidden whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <button type="button" className="btn-ghost" onClick={() => setCorrection({ id: p.id, name: p.receiverName, description: "" })}>درخواست اصلاح کالا</button>
                       <Link className="btn-ghost" onClick={e=>checkFares(e,[p])} to={labelsUrl([p.id])} target="_blank" rel="noopener">چاپ بیجک</Link>
@@ -353,7 +372,7 @@ function WarehouseExitTab({ initialSearch, showRegistered, registeredCount, onRe
               })}
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={13} className="py-8 text-center text-ink-soft">
+                  <td colSpan={15} className="py-8 text-center text-ink-soft">
                     مرسوله‌ای با این فیلتر پیدا نشد.
                   </td>
                 </tr>

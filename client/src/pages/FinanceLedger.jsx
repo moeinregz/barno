@@ -30,7 +30,7 @@ const KINDS = {
 };
 
 const fmt = (n) => Number(n || 0).toLocaleString("en-US");
-const ENTRY_LABEL = { DIRECT_FREIGHT: "کرایه دربستی", ACCRUAL: "ثبت سفارش دستی", RECEIPT: "دریافت", PAYMENT: "پرداخت", DAMAGE: "خسارت مرسوله" };
+const ENTRY_LABEL = { SHIPMENT:"هزینه مرسوله", DIRECT_FREIGHT: "کرایه دربستی", ACCRUAL: "ثبت سفارش دستی", RECEIPT: "دریافت", PAYMENT: "پرداخت", DAMAGE: "خسارت مرسوله" };
 
 function Money({ value, tone }) {
   if (!value) return <span className="text-ink-soft/40" dir="ltr">0</span>;
@@ -80,7 +80,7 @@ function PartyFund({ kind, cfg, row, from, to, onClose, onChanged }) {
 
         <div className="space-y-4 bg-bg/40 p-4 sm:p-6">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-            {[[cfg.accrualLabel, row.accrual], ["واریزی / دریافت", row.deposits], ["پرداخت", row.payments], ["خسارت", row.damage], [cfg.claimLabel, row.claim, "text-success"], [cfg.debtLabel, row.debt, "text-danger"]].map(([l, v, t]) => (
+            {[...(kind==="carriers"?[["قراردادی",row.contract],["اعلامی",row.declared],["اختلاف اقلام قابل مقایسه",row.difference],["طلب خرج شهری",row.cityClaim]]:[]),[cfg.accrualLabel, row.accrual], ["واریزی / دریافت", row.deposits], ["پرداخت", row.payments], ["خسارت", row.damage], [cfg.claimLabel, row.claim, "text-success"], [cfg.debtLabel, row.debt, "text-danger"]].map(([l, v, t]) => (
               <div key={l} className="rounded-2xl border border-line bg-white p-3">
                 <div className="text-[11px] font-bold text-ink-soft">{l}</div>
                 <div className="mt-1 text-sm"><Money value={v} tone={t} /></div>
@@ -135,11 +135,14 @@ function PartyFund({ kind, cfg, row, from, to, onClose, onChanged }) {
                     <div className="min-w-0 flex-1 break-words text-xs text-ink-soft">
                       {kind==="carriers"&&<div className="font-bold">شماره رسید · {en.damageDetail?.receiptNumber||(en.entryType==="DAMAGE"?null:en.receiptNo)||"—"}</div>}
                       {kind==="carriers"&&en.entryType==="DAMAGE"?en.note?.split("فاکتور")[0]:en.note}
+                      {en.entryType==="SHIPMENT"&&<div className="mt-1 font-semibold text-navy">{kind==="carriers"?<>
+                       قراردادی {en.contract==null?"—":fmt(en.contract)} · اعلامی {en.declared==null?"—":fmt(en.declared)} · اختلاف {en.difference==null?"—":fmt(en.difference)+(en.difference>0?" بیشتر":en.difference<0?" کمتر":"")} · سایر {fmt(en.other)} · طلب شهری {fmt(en.cityClaim)}
+                      </>:<>تخلیه {fmt(en.unloading)} · حمل تا محل {fmt(en.carry)}</>} ریال</div>}
                       {en.damageDetail?.goods && <div>کالا · {en.damageDetail.goods}</div>}
                       {en.damageDetail?.issueText && <div className="whitespace-pre-wrap">مشکل · {en.damageDetail.issueText}</div>}
                     </div>
                     <Money value={en.amount} />
-                    {!["DAMAGE","DIRECT_FREIGHT"].includes(en.entryType) && <button type="button" onClick={() => del(en.id)} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" title="حذف"><Trash2 size={15} /></button>}
+                    {!["DAMAGE","DIRECT_FREIGHT","SHIPMENT"].includes(en.entryType) && <button type="button" onClick={() => del(en.id)} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" title="حذف"><Trash2 size={15} /></button>}
                   </li>
                 ))}
               </ul>

@@ -46,6 +46,7 @@ function extend(row, p, maxDaysOf, now) {
 function whereOf(q) {
   const where = buildWhere(q,true);
   where.AND??=[];
+  if(q.arrivalIssues==="1")where.AND.push({arrivalIssue:true});
   const hi = tri(q.hasIssue);
   if (hi !== null) where.AND.push({ hasIssue: hi });
   const ir = tri(q.issueResolved);

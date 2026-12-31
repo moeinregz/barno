@@ -299,6 +299,7 @@ async function createInvoiceInternal({ body, partnerCompanyId, approvalStatus, c
     throw httpError(400, "حداقل یک گیرنده/مرسوله باید ثبت شود.");
   }
   for (const p of parcels) {
+    if(!/^09[0-9]{9}$/.test(p.receiverPhone))throw httpError(400,"موبایل گیرنده باید ۱۱ رقم و با ۰۹ شروع شود.");
     if (!p.receiverName) throw httpError(400, "نام گیرنده برای همه مرسوله‌ها الزامی است.");
   }
 
@@ -489,6 +490,7 @@ async function updateInvoiceEntry(req, res) {
 
   const { invoiceNumber, partnerCompanyId, senderName, senderPhone, senderCity, senderAddress, notes, parcels } = req.body;
   if (!Array.isArray(parcels) || !parcels.length) return res.status(400).json({ error: "حداقل یک گیرنده باید باقی بماند." });
+  if(parcels.some(p=>!/^09[0-9]{9}$/.test(p.receiverPhone)))return res.status(400).json({error:"موبایل هر گیرنده باید ۱۱ رقم و با ۰۹ شروع شود."});
   if (parcels.some((p) => !p.receiverName || !String(p.receiverName).trim())) return res.status(400).json({ error: "نام گیرنده برای همه‌ی ردیف‌ها الزامی است." });
 
   const head = { senderPhone, senderCity, senderAddress, notes };
@@ -530,6 +532,13 @@ async function updateInvoiceEntry(req, res) {
       if (existing.foxproRowId != null) input.foxproRowId = existing.foxproRowId;
       const data = await buildParcelUpdateData(input, existing);
       delete data.foxproRowId;
+      if((input.receiverCity!==undefined&&input.receiverCity!==existing.receiverCity)||(input.destinationHub!==undefined&&input.destinationHub!==existing.destinationHub)||(input.carrierName!==undefined&&input.carrierName!==existing.carrierName)){
+        const match=require("../services/warehouseMatch");
+        const w=await match.resolve(prisma,{...existing,...data,unloadingWarehouseId:p.unloadingWarehouseId},partner?.name||invoice.companyName);
+        data.unloadingWarehouseId=w?.id??null;
+        if(!w)data.destinationHub=null;
+        if(data.unloadingWarehouseId!==existing.unloadingWarehouseId)data.unloadPercent=null;
+      }
       fillItemTrackingNos(data, data.trackingCode || existing.trackingCode);
       // بیمه‌ی ثبت‌شده (مثلاً دستی از بخش مالی) فقط وقتی دوباره محاسبه شود که ارزش کالا یا نوع بیمه واقعاً عوض شده باشد.
       if (input.insuranceCost === undefined && data.insuranceCost !== undefined && Number(data.goodsValue ?? existing.goodsValue ?? 0) === Number(existing.goodsValue ?? 0)
@@ -538,7 +547,7 @@ async function updateInvoiceEntry(req, res) {
       await prisma.parcel.update({ where: { id: existing.id,updatedAt:existing.updatedAt }, data });
     } else {
       const trackingCode = await generateTrackingCode();
-      const data = await buildParcelCreateData(pick(p), trackingCode,partner?.name||invoice.companyName);
+      const data = await buildParcelCreateData({...pick(p),unloadingWarehouseId:p.unloadingWarehouseId}, trackingCode,partner?.name||invoice.companyName);
       await tariffs.apply(prisma,data,await tariffs.setup(prisma,partner||invoice.companyName),req.user.id);
       await applyHavaleOnCreate(data, partner, head.invoiceNumber || invoice.invoiceNumber, takenCodes);
       fillItemTrackingNos(data, data.trackingCode);
@@ -883,6 +892,7 @@ async function buildParcelCreateData(p, trackingCode,company) {
         city: data.receiverCity,
       });
       if (result.warehouse) {
+        data.unloadingWarehouseId=result.warehouse.id;
         data.destinationHub = `${result.warehouse.province} - ${result.warehouse.city}`;
       }
     } catch (err) {
@@ -890,7 +900,18 @@ async function buildParcelCreateData(p, trackingCode,company) {
     }
   }
 
-  if (!data.carrierName) {
+  if(data.destinationHub){
+    const match=require("../services/warehouseMatch");
+    const w=await match.resolve(prisma,{...data,unloadingWarehouseId:data.unloadingWarehouseId||p.unloadingWarehouseId},company);
+    if(w){
+      data.unloadingWarehouseId=w.id;
+      data.carrierName ||= match.routeCarrier(w)||null;
+    }else if(!isFoxproCreate){
+      data.destinationHub=null;
+      data.unloadingWarehouseId=null;
+    }
+  }
+  if (!data.carrierName && data.destinationHub) {
     const name = await defaultCarrierName(prisma, data);
     if (name) data.carrierName = name;
   }
@@ -898,7 +919,7 @@ async function buildParcelCreateData(p, trackingCode,company) {
   // مرحله دیگر دستی انتخاب نمی‌شود - همیشه خودکار از روی داده‌های همین
   // مرسوله محاسبه می‌شود (مثلاً وقتی sync یک مرسوله را با شماره رسید/تاریخ
   // ارسال از قبل پر شده می‌سازد، همان لحظه در مرحله درست هم ثبت می‌شود).
-  if(data.isReturnLoad && data.foxproRowId==null)data.receivedFromReceiver=false;
+  if(data.isReturnLoad && data.foxproRowId==null)Object.assign(data,{receivedFromReceiver:false,isSend:false,dispatchDate:null,arrivedAtDestination:false,arrivedDate:null,isTahvil:false,actualDeliveryDate:null});
   const stage = computeAutoStage(data);
   data.stage = stage;
   data.history = { create: { stage, note: stage === 1 ? "ثبت اولیه مرسوله" : autoStageNote(stage, data.isReturnLoad) } };
@@ -930,7 +951,9 @@ async function buildParcelUpdateData(p, existing) {
           city: merged.receiverCity,
         });
         if (result.warehouse) {
+          data.unloadingWarehouseId=result.warehouse.id;
           data.destinationHub = `${result.warehouse.province} - ${result.warehouse.city}`;
+          merged.unloadingWarehouseId=result.warehouse.id;
           merged.destinationHub = data.destinationHub;
         }
       } catch (err) {

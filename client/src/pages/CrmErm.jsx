@@ -189,7 +189,7 @@ function RecipientTracking({ focusId, onDial }) {
             <tbody>
               {loading && <tr><td colSpan={CRM_COLS.length} className="py-6 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>}
               {!loading && sortedRows.map((r, i) => {
-                const locked = r.fromFoxpro && !(unlock && isAdmin);
+                const locked = r.fromFoxpro && !r.isReturnLoad && !(unlock && isAdmin);
                 const open = openId === r.id;
                 return [
                   <tr data-post={r.paymentMethod==="POSTPAID"} data-unloader={!!r.settleByUnloader} key={r.id} onClick={() => rowClick(r.id)} onDoubleClick={() => rowDouble(r.id)} title="یک کلیک: اطلاعات • دو کلیک: تماس‌ها"
@@ -336,7 +336,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label="مرحله"><span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{d.stageLabel}</span></Cell>
           {row.isReturnLoad && <Cell label="تحویل از گیرنده">
             <label className="inline-flex items-center gap-1">
-              <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(row.receivedFromReceiver)} disabled={locked||row.isSend}
+              <input type="checkbox" className="h-3.5 w-3.5" checked={Boolean(row.receivedFromReceiver)} disabled={row.isSend&&row.receivedFromReceiver}
                 onChange={(event) => onTick({ receivedFromReceiver: event.target.checked })} /> بار برگشتی تحویل گرفته شد
             </label>
           </Cell>}
@@ -344,10 +344,10 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label="رسیده به مقصد" tone={stepsOf(row).arrived ? "bg-success/5" : ""}>
             <StepEdit label="" on={stepsOf(row).arrived} date={row.arrivedDate} onChange={(on, dt) => onTick({ arrivedAtDestination: on, ...(dt ? { arrivedDate: dt } : {}) })} />
           </Cell>
-          <Cell label={row.isReturnLoad ? "تحویل داده شد" : "تحویل به گیرنده"} tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
+          <Cell label={row.isReturnLoad ? "تحویل به فرستنده" : "تحویل به گیرنده"} tone={stepsOf(row).delivered ? "bg-success/5" : ""}>
             <DeliveryProof key={row.id} row={row} detail={d} onTick={onTick}/>
           </Cell>
-          <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
+          {d.paymentMethod==="POSTPAID"&&<Cell label="مبلغ وصول پس‌کرایه (ریال)">{d.postDue==null?"نامشخص":Number(d.postDue).toLocaleString("en-US")}</Cell>}<Cell label="آدرس فرستنده">{d.senderAddress}</Cell><Cell label="توضیح فرستنده">{d.senderNote}</Cell>
         </Column>
         <Column>
           <Cell label="پیگیری گیرنده"><RecipientTickets parcelId={row.id} /></Cell>
@@ -361,7 +361,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
           <Cell label="آدرس دقیق">{row.exactAddress}</Cell>
         </Column>
         <Column wide>
-          <Cell label="شماره تخلیه بار (تهران)">{d.tehranAgentPhone}</Cell>
+          <Cell label="شماره تخلیه بار (تهران)">{d.tehranContact||d.tehranAgentPhone}</Cell><Cell label="متصدی تخلیه بار">{d.operatorContact}</Cell>
           <Cell label="آدرس تخلیه بار">{d.unloadAddress}</Cell>
           <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
           <hr className="mx-1.5 my-1 h-[3px] rounded-full border-0 bg-blue-700" />

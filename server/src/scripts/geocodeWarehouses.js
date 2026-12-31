@@ -40,10 +40,11 @@ async function run() {
   let skipped = 0;
 
   for (const { province, city, isMain } of cities) {
-    const existing = await prisma.unloadingWarehouse.findUnique({
-      where: { province_city: { province, city } },
+    const existing = await prisma.unloadingWarehouse.findFirst({
+      where: { province, city },orderBy:[{active:"desc"},{defaultForCity:"desc"},{id:"asc"}],
     });
 
+    if(existing?.active===false)continue;
     if (existing && existing.lat != null && existing.lng != null && !FORCE) {
       skipped++;
       continue;
@@ -57,7 +58,7 @@ async function run() {
         console.warn(`⚠️  نتیجه‌ای برای «${city} (${province})» پیدا نشد.`);
         failed++;
         await prisma.unloadingWarehouse.upsert({
-          where: { province_city: { province, city } },
+          where: { id: existing?.id ?? -1 },
           update: { isMain },
           create: { province, city, isMain },
         });
@@ -65,7 +66,7 @@ async function run() {
       }
 
       await prisma.unloadingWarehouse.upsert({
-        where: { province_city: { province, city } },
+        where: { id: existing?.id ?? -1 },
         update: {
           isMain,
           lat: result.lat,

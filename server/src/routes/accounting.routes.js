@@ -38,7 +38,7 @@ router.post("/quote",run(async({body:b})=>{
   check(company);
   const tariffs=require("../services/tariffs");
   const config=await tariffs.setup(db,company);
-  return b.parcels.map(p=>tariffs.price(p,config));
+  return b.parcels.map(p=>({...tariffs.price(p,config),lineFares:(p.items||[]).map(item=>tariffs.price({...p,items:[item],freightCost:null},config).freightCost)}));
 }));
 const {today,saveIncrease}=require("../services/freightIncreases");
 router.get("/freight-increases",run(async()=>{

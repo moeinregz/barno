@@ -25,6 +25,7 @@ import { formatDate } from "../stages";
 const BASE = { from: "", to: "", invoiceFrom: "", invoiceTo: "", sender: "", receiver: "", city: "", carrier: "", bijak: "", search: "",
   sent: "1", arrived: "", delivered: "", hasIssue: "", issueResolved: "", payment: "", late: "", sort: "latest" };
 const TABS = [
+  {key:"issues",label:"امور مشکلات مقصد",patch:{sent:"",arrived:"",delivered:"",late:""}},
   { key:"returnPickup",label:"تحویل گرفتن برگشتی",patch:{sent:"0",arrived:"",delivered:"",late:""} },
   { key: "waiting", label: "منتظر رسیدن", patch: { sent: "1", arrived: "0", delivered: "", late: "" } },
   { key: "late", label: "تاخیر دارند", patch: { sent: "1", arrived: "0", delivered: "", late: "1" } },
@@ -48,9 +49,9 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
 
   const value = (key) => draft[key] ?? detail[key] ?? (key === "unloadPercent" ? detail.defaultUnloadPercent : null) ?? "";
   const number = (key) => Number(value(key)) || 0;
-  const baseFreight = Number(detail.freightCost) || 0;
+  const baseFreight = number("declaredCarrierFreightCost") || 0;
   const unloadFee = value("unloadPercent") === "" ? "" : Math.round(number("unloadPercent") * baseFreight / 100);
-  const total = Number(unloadFee) + number("unloadCarryToSite") + number("unloadCarryToTrip") + (detail.unloadOutOfCityExtra || 0);
+  const total = Number(unloadFee) + number("unloadCarryToSite");
   const normalized = (key) => {
     if (key === "waitingNote") return draft[key].trim() || null;
     const amount = draft[key] ?? (key === "unloadPercent" ? detail.defaultUnloadPercent : "");
@@ -95,7 +96,7 @@ function ArrivalCostEditor({ detail, isAdmin, onSaved, children }) {
     }
     setSaving(true); setMessage(null);
     try {
-      const costs = { ...body, ...(changed.includes("unloadPercent") ? { unloadFee: Number(unloadFee) } : {}) };
+      const costs = { ...body, ...((changed.includes("unloadPercent")||changed.includes("declaredCarrierFreightCost")) ? { unloadFee: Number(unloadFee) } : {}) };
       const pettyCashAccountId = await pick(detail, costs, { required: true });
       if (pettyCashAccountId === undefined) return;
       const { data } = await api.put(`/crm/parcels/${detail.id}/arrival-expense`, { ...body, pettyCashAccountId });
@@ -225,7 +226,7 @@ export default function ArrivalStatus() {
     setErr("");
     try {
       const params = Object.fromEntries(Object.entries(applied).filter(([, v]) => v !== ""));
-      const { data: d } = await api.get("/arrivals", { params: { ...params,...(tab==="returnPickup"?{returnLoad:"1",fromReceiver:"0"}:{}), page, pageSize: 50 } });
+      const { data: d } = await api.get("/arrivals", { params: { ...params,arrivalIssues:tab==="issues"?"1":undefined,...(tab==="returnPickup"?{returnLoad:"1"}:{}), page, pageSize: 50 } });
       setData(d);
     } catch (e) { setErr(e.response?.data?.error || "بارگذاری نشد."); }
     finally { setLoading(false); }
@@ -290,6 +291,13 @@ export default function ArrivalStatus() {
 
   function tickOne(r, arrived, date) {
     return tickFlags(r,{arrivedAtDestination:arrived,arrivedDate:arrived?(date||markDate):undefined});
+  }
+  async function arrivalProblem(r){
+    try{
+      await api.put("/operations/parcels/"+r.id+"/arrival-issue",{resolved:!!r.arrivalIssue});
+      setNotice({ok:true,text:r.arrivalIssue?"مشکل حل شد":"در امور مشکلات مقصد ثبت شد"});
+      await load({silent:true});
+    }catch(e){setErr(e.response?.data?.error||"خطای ثبت مشکل")}
   }
   async function tickFlags(r, patch) {
     setErr(""); setNotice(null);
@@ -467,30 +475,32 @@ export default function ArrivalStatus() {
                             {({ field, notesField, unloadFeeField, total }) => <>
                             <Grid>
                               <Column wide>
-                                {r.isReturnLoad&&<Cell label="بار برگشتی"><label className="flex items-center gap-1"><input type="checkbox" checked={!!r.receivedFromReceiver} disabled={locked||r.isSend} onChange={e=>tickFlags(r,{receivedFromReceiver:e.target.checked})}/>بار برگشتی تحویل گرفته شد</label></Cell>}
-                                <Cell label="رسیده به مقصد" tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
+                                {r.isReturnLoad&&<Cell label="بار برگشتی"><label className="flex items-center gap-1"><input type="checkbox" checked={!!r.receivedFromReceiver} disabled={r.isSend&&r.receivedFromReceiver} onChange={e=>tickFlags(r,{receivedFromReceiver:e.target.checked})}/>بار برگشتی تحویل گرفته شد</label></Cell>}
+                                {r.isReturnLoad&&<Cell label="ارسال برگشتی"><label className="flex items-center gap-1"><input type="checkbox" checked={!!r.isSend} disabled={!r.receivedFromReceiver||stepsOf(r).arrived} onChange={e=>tickFlags(r,{isSend:e.target.checked})}/>ارسال به باربری</label></Cell>}
+                                <Cell label={r.isReturnLoad?"رسیده به باربری":"رسیده به مقصد"} tone={stepsOf(r).arrived ? "bg-success/5" : ""}>
                                   <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
-                                    <label className="inline-flex cursor-pointer items-center gap-1 font-bold text-navy"><input type="checkbox" className="h-3.5 w-3.5" checked={stepsOf(r).arrived} onChange={(e) => tickOne(r, e.target.checked)} /> {stepsOf(r).arrived ? "رسیده" : "رسیده؟"}</label>
+                                    <label className="inline-flex cursor-pointer items-center gap-1 font-bold text-navy"><input type="checkbox" className="h-3.5 w-3.5" checked={stepsOf(r).arrived} disabled={r.isReturnLoad&&(!r.isSend||!!r.returnWarehouseAt)} onChange={(e) => tickOne(r, e.target.checked)} /> {stepsOf(r).arrived ? "رسیده" : "رسیده؟"}</label>
                                     {stepsOf(r).arrived && <JalaliDateInput value={r.arrivedDate ? String(r.arrivedDate).slice(0, 10) : ""} onChange={(v) => v && tickOne(r, true, v)} />}
                                   </span>
                                 </Cell>
-                                <Cell label={r.isReturnLoad?"تحویل داده شد":"تحویل به گیرنده"}>
+                                <Cell label={r.isReturnLoad?"تحویل به فرستنده":"تحویل به گیرنده"}>
                                   <DeliveryProof key={r.id} row={r} detail={d} onTick={patch=>tickFlags(r,patch)}/>
                                 </Cell>
                                 <Cell label="یادآوری"><RecipientReminder key={r.id} parcelId={r.id} /></Cell>
-                                <Cell label="توضیحات رسید">{d.receiptNote}</Cell>
+                                {d.paymentMethod==="POSTPAID"&&<Cell label="مبلغ وصول پس‌کرایه (ریال)">{money(d.postDue)}</Cell>}<Cell label="توضیحات رسید">{d.receiptNote}</Cell>
                               </Column>
                               <Column>
                                 <Cell label="کالا">{(d.items || []).map((it) => `${it.title}${it.quantity ? ` ×${it.quantity}` : ""}`).join("، ") || d.content}</Cell>
                                 <Cell label="نوع کرایه و تحویل">{d.paymentMethod === "POSTPAID" ? "پس‌کرایه" : "پیش‌کرایه"} · {d.deliveryMethod === "AT_ADDRESS" ? "در محل" : "در باربری"}</Cell>
                                 <Cell label="ش حواله"><span dir="ltr">{d.havaleNumber}</span></Cell>
                                 <Cell label="آدرس گیرنده">{d.receiverAddress}</Cell>
-                                <Cell label="توضیح فرستنده">{d.senderNote}</Cell>
+                                <Cell label="آدرس فرستنده">{d.senderAddress}</Cell><Cell label="توضیح فرستنده">{d.senderNote}</Cell>
                               </Column>
                               <Column>
                                 <Cell label="انبار تخلیه">{d.destinationHub}</Cell>
-                                <Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
+                                <Cell label="نام تخلیه بار">{d.unloadName}</Cell><Cell label="آدرس تخلیه بار">{d.unloadAddress}</Cell><Cell label="توضیح تخلیه بار">{d.unloadNote}</Cell>
                                 <Cell label="نام و شماره متصدی">{d.operatorContact}</Cell>
+                                {d.tehranContact&&d.tehranContact!==d.operatorContact&&<Cell label="متصدی تهران">{d.tehranContact}</Cell>}
                                 <IssueSummary notes={d.issueNotes} offset={0} />
                                 <Cell label="توضیحات موعود">{d.promisedDeliveryNote}</Cell>
                               </Column>
@@ -520,7 +530,7 @@ export default function ArrivalStatus() {
                               </Column>
                             </Grid>
                             <div className="recipient-actions">
-                              <button type="button" onClick={() => setCallsFor(r.id)} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
+                              <button type="button" className="btn-secondary text-red-700" disabled={r.arrivalIssue&&!d.receiptNote?.trim()} title={r.arrivalIssue&&!d.receiptNote?.trim()?"ابتدا توضیحات رسید را ثبت کنید":""} onClick={()=>arrivalProblem(r)}>{r.arrivalIssue?"رفع مشکل مقصد":"مشکل‌دار در مقصد"}</button><button type="button" onClick={() => setCallsFor(r.id)} className="btn-primary h-7 px-2 text-[11px]"><PhoneCall size={12} /> تماس‌ها ({d.callsCount}){d.issuesCount ? ` · ${d.issuesCount} اشکال` : ""}</button>
                             </div>
                             </>}
                           </ArrivalCostEditor>

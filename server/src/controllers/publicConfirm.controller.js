@@ -67,6 +67,7 @@ async function postConfirm(req, res) {
   const last=finalStage(Boolean(parcel.isReturnLoad));
   if(parcel.receiverConfirmedAt||(!received&&parcel.receiverDeniedAt))
     return res.json({parcel:summarize(parcel),already:true});
+  if(parcel.isReturnLoad&&parcel.stage<last)return res.status(409).json({error:"تحویل برگشتی به فرستنده توسط کارمند ثبت می‌شود."});
   if(parcel.stage<last-1)
     return res.status(409).json({error:"هنوز رسیدن بار به مقصد ثبت نشده است."});
   const now=new Date();

@@ -2,13 +2,13 @@ import {useEffect,useState} from "react";
 import api from "../api/axios";
 
 const clean=s=>s.replace(/[كي]/g,c=>c==="ك"?"ک":"ی").replace(/[\s‌]/g,"");
-const title=h=>[h.city,h.province,h.unloadName].filter(Boolean).join(" · ");
+const title=h=>[h.city,h.province,h.unloadName,h.defaultCarrier?.name||h.originCarrier,"#"+h.id].filter(Boolean).join(" · ");
 
 export default function CustomerRoutes({value,onChange,readOnly}){
   const [hubs,setHubs]=useState([]),[error,setError]=useState("");
   const [search,setSearch]=useState(""),[onlyExcluded,setOnlyExcluded]=useState(false);
   useEffect(()=>{
-    api.get("/warehouses").then(r=>setHubs(r.data.warehouses))
+    api.get("/warehouses").then(r=>setHubs(r.data.warehouses.filter(h=>h.active!==false)))
       .catch(()=>setError("دریافت انبارها ناموفق بود."));
   },[]);
   let config;

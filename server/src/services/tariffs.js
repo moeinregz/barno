@@ -72,7 +72,7 @@ async function companyRoute(db,raw,method,name,settings){
   const top=Math.max(-1,...rules.map(rank));
   const matches=rules.filter(r=>rank(r)===top);
   if(top<0 || excluded.has(matches[0].id) || new Set(matches.map(r=>r.id)).size!==1)return null;
-  return db.unloadingWarehouse.findUnique({where:{id:matches[0].id}});
+  const w=await db.unloadingWarehouse.findUnique({where:{id:matches[0].id}});return w?.active===false?null:w;
 }
 async function exactRoute(db,raw,method,name,address="",settings){
   if(!raw)return null;
@@ -80,9 +80,13 @@ async function exactRoute(db,raw,method,name,address="",settings){
   const override=await companyRoute(db,raw,method,name,policy);
   if(override)return override;
   const [town,province]=raw.split(/\s*[-–]\s*/);
-  const list=await db.unloadingWarehouse.findMany({select:{id:true,province:true,city:true}});
+  const list=await db.unloadingWarehouse.findMany({where:{active:true},select:{id:true,province:true,city:true,defaultForCity:true}});
   const same=list.filter(w=>!policy.excluded.has(w.id)&&norm(w.city)===norm(town)&&(!province||norm(w.province)===norm(province)));
-  const candidates=same.length>1?same.filter(w=>norm(address).startsWith(norm(w.province))):same;
+  const candidates=new Set(same.map(w=>norm(w.province))).size>1?same.filter(w=>norm(address).startsWith(norm(w.province))):same;
+  if(candidates.length>1&&new Set(candidates.map(w=>norm(w.province))).size===1){
+    const selected=candidates.find(w=>w.defaultForCity)||candidates.sort((a,b)=>a.id-b.id)[0];
+    return db.unloadingWarehouse.findUnique({where:{id:selected.id}});
+  }
   return candidates.length===1?db.unloadingWarehouse.findUnique({where:{id:candidates[0].id}}):null;
 }
 async function carrier(db,p){

@@ -55,17 +55,18 @@ router.get("/issues", staff, run(async (req, res) => {
   })), total });
 }));
 
-router.put("/parcels/:id/warehouse-issue", staff, run(async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) throw problem("گیرنده معتبر نیست.");
-  const warehouseIssue = req.body?.resolved !== true;
-  const found = await prisma.parcel.updateMany({
-    where: { id, invoice: { approvalStatus: "APPROVED", pendingFoxproEntry: false } },
-    data: { warehouseIssue },
-  });
-  if (!found.count) return res.status(404).json({ error: "گیرنده پیدا نشد." });
+router.put(["/parcels/:id/warehouse-issue","/parcels/:id/arrival-issue"], staff, run(async (req,res)=>{
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1)throw problem("گیرنده معتبر نیست.");
+  const field=req.path.endsWith("/arrival-issue")?"arrivalIssue":"warehouseIssue";
+  const resolved=req.body?.resolved===true;
+  const p=await prisma.parcel.findFirst({where:{id,invoice:readyInvoice}});
+  if(!p)throw problem("گیرنده پیدا نشد.");
+  if(resolved&&!p.notes?.trim())throw problem("ابتدا توضیحات رسید را بنویسید و ذخیره کنید.");
+  const changed=await prisma.parcel.updateMany({where:{id,updatedAt:p.updatedAt},data:{[field]:!resolved}});
+  if(!changed.count)throw problem("اطلاعات تغییر کرده است. صفحه را تازه کنید.");
   emitTopics(["parcels"]);
-  res.json({ warehouseIssue });
+  res.json({[field]:!resolved});
 }));
 
 router.put("/parcels/:id/response", staff, run(async (req, res) => {
@@ -91,18 +92,20 @@ router.put("/warehouse-exits/:id/carrier", warehouse, run(async (req, res) => {
   const { officialCarrier } = require("../services/partyDirectory.service");
   const carrier = await prisma.baseCarrier.findFirst({ where: { ...officialCarrier, name }, select: { name: true } });
   if (!carrier) throw problem("باربری در اطلاعات پایه پیدا نشد.");
-  const parcel=await prisma.parcel.findUnique({where:{id}});
+  const parcel=await prisma.parcel.findUnique({where:{id},include:{invoice:{select:{companyName:true,partnerCompany:{select:{name:true}}}}}});
   if(!parcel)throw problem("گیرنده پیدا نشد.");
-  const cost=parcel.carrierFreightCost==null?await require("../services/tariffs").carrier(prisma,{...parcel,carrierName:name}):null;
+  const next={...parcel,carrierName:name};
+  const w=await require("../services/warehouseMatch").resolve(prisma,next,parcel.invoice.partnerCompany?.name||parcel.invoice.companyName);
+  const cost=parcel.carrierFreightCost==null||parcel.carrierName!==name?await require("../services/tariffs").carrier(prisma,next):parcel.carrierFreightCost;
   const changed = await prisma.parcel.updateMany({
     where: { id,updatedAt:parcel.updatedAt, warehouseExitAt: null, isSend: false, dispatchDate: null, invoice: readyInvoice,
       AND: [
         { OR: [{ warehouseExitDriver: null }, { warehouseExitDriver: "" }] },
         { OR: [{ warehouseExitMode: null }, { warehouseExitMode: "" }] },
-        { OR: [{ isReturnLoad: false, stage: 1 }, { isReturnLoad: true, stage: { lte: 2 } }] },
+        {isReturnLoad:false,stage:1},
       ],
     },
-    data: { carrierName: carrier.name,...(cost==null?{}:{carrierFreightCost:cost}) },
+    data: { carrierName: carrier.name,carrierFreightCost:cost,unloadingWarehouseId:w?.id??null,...(w&&w.id!==parcel.unloadingWarehouseId?{unloadPercent:null,destinationHub:w.province+" - "+w.city}:{}) },
   });
   if (!changed.count) throw problem("باربری فقط پیش از ثبت خروج قابل تغییر است.");
   res.json({ carrierName: carrier.name });
@@ -114,15 +117,34 @@ router.post("/warehouse-exits/:id/item-correction", warehouse, run(async (req, r
   if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647 || !description || description.length > 2000) throw problem("گیرنده و شرح اصلاح را مشخص کنید.");
   const parcel = await prisma.parcel.findFirst({ where: { id, invoice: readyInvoice }, select: { invoiceId: true, receiverName: true, trackingCode: true } });
   if (!parcel) return res.status(404).json({ error: "گیرنده پیدا نشد." });
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
-  if (!admins.length) throw problem("مدیر فعالی برای دریافت درخواست پیدا نشد.");
-  await prisma.notification.createMany({ data: admins.map((admin) => ({
-    userId: admin.id, title: "درخواست اصلاح کالا از انبار",
-    body: `${req.user.name} · ${parcel.receiverName} · ${parcel.trackingCode}\n${description}`,
-    link: `/invoices/${parcel.invoiceId}`,
-  })) });
-  emitTopics(["notifications"]);
-  res.status(201).json({ ok: true });
+  const result=await prisma.$transaction(async db=>{
+    const title="اصلاح کالای گیرنده "+id;
+    const prior=await db.teamTask.findFirst({where:{title,toTeam:"REGISTRATION",status:{not:"CLOSED"}}});
+    if(prior)return {taskId:prior.id,duplicate:true};
+    const task=await db.teamTask.create({data:{title,description:parcel.receiverName+" · "+parcel.trackingCode+"\n"+description,
+      trackingCode:parcel.trackingCode,senderId:req.user.id,senderName:req.user.name||req.user.username||"انبار",
+      fromTeam:"WAREHOUSE",toTeam:"REGISTRATION",nextAlarm:new Date(),repeatMinutes:5}});
+    const members=await db.taskMember.findMany({where:{team:"REGISTRATION"}});
+    if(members.length)await db.notification.createMany({data:members.map(m=>({userId:m.userId,title,body:parcel.receiverName+" · "+parcel.trackingCode,link:"/invoices/"+parcel.invoiceId}))});
+    return {taskId:task.id};
+  },{isolationLevel:"Serializable"});
+  emitTopics(["tasks","notifications"]);
+  res.status(201).json(result);
+}));
+
+router.put("/warehouse-exits/:id/receive",warehouse,run(async(req,res)=>{
+ const id=Number(req.params.id),driver=String(req.body?.driver||"").trim(),mode=req.body?.mode;
+ if(!Number.isSafeInteger(id)||!driver||driver.length>191||!["DIRECT","CARRIER"].includes(mode))throw problem("راننده و مسیر را مشخص کنید.");
+ await prisma.$transaction(async db=>{
+   const now=new Date();
+   const result=await db.parcel.updateMany({where:{id,invoice:readyInvoice,isReturnLoad:true,arrivedAtDestination:true,stage:4,isTahvil:false,returnWarehouseAt:null},
+     data:{returnWarehouseAt:now,returnDriver:driver,returnMode:mode}});
+   if(!result.count)throw problem("بار برگشتی در انتظار ورود به انبار نیست.");
+   await db.parcelStatusHistory.create({data:{parcelId:id,stage:4,note:"تحویل از باربری به انبار توسط "+driver}});
+   if(mode==="DIRECT")await registerDriver(db,driver);
+ });
+ emitTopics(["parcels","invoices"]);
+ res.json({ok:true});
 }));
 
 router.post("/warehouse-exit-labels", warehouse, run(async (req, res) => {
@@ -154,6 +176,12 @@ router.post("/warehouse-exits", warehouse, run(async (req, res) => {
     for (const id of parcelIds) {
       await db.$queryRaw`SELECT id FROM Parcel WHERE id = ${id} FOR UPDATE`;
       const parcel = await db.parcel.findUnique({ where: { id }, include: { invoice: { select: { approvalStatus: true, pendingFoxproEntry: true } } } });
+      if(parcel?.isReturnLoad){
+        if(!parcel.returnWarehouseAt||parcel.stage!==4||parcel.isTahvil||parcel.invoice.approvalStatus!=="APPROVED"||parcel.invoice.pendingFoxproEntry||parcel.returnSentAt)
+          throw problem("خروج برگشتی فقط پس از ورود به انبار و پیش از تحویل به فرستنده ممکن است.");
+        await db.parcel.update({where:{id},data:{returnSentAt:now,returnSenderDriver:driver,returnSenderMode:mode,history:{create:{stage:4,note:"ارسال از انبار به فرستنده توسط "+driver}}}});
+        continue;
+      }
       if (!parcel || parcel.warehouseExitAt || parcel.isSend || parcel.dispatchDate || parcel.arrivedAtDestination || parcel.isTahvil ||
         (!parcel.isReturnLoad && parcel.stage !== 1) || (parcel.isReturnLoad && parcel.stage > 2) || parcel.invoice.approvalStatus !== "APPROVED" || parcel.invoice.pendingFoxproEntry) {
         throw problem("یکی از گیرنده‌های انتخاب‌شده در انبار خودمان نیست. فهرست را تازه کنید.");

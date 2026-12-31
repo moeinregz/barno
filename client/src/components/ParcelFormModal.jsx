@@ -54,6 +54,8 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
   const showPakshomaCodes = Boolean(pakshomaCodes ?? parcel?.pakshomaCodes);
   const isEdit = Boolean(parcel);
   const paymentOptions = paymentMethodOptions(Boolean(payerLabels ?? parcel?.payerLabels));
+  const [cities,setCities]=useState([]);
+  useEffect(()=>{api.get("/invoices/meta/lookups").then(r=>setCities(r.data.cities||[])).catch(()=>setError("دریافت فهرست شهرها ناموفق بود."))},[]);
   const [form, setForm] = useState(() => {
     if (!parcel) return empty;
     return {
@@ -236,7 +238,7 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
             </div>
             <div>
               <label className="label">شماره گیرنده</label>
-              <input className="input" value={form.receiverPhone} onChange={update("receiverPhone")} />
+              <input className="input" dir="ltr" inputMode="numeric" required={!parcel?.id} value={form.receiverPhone} onChange={e=>{const v=e.target.value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)%16)).replace(/[^0-9]/g,"");setForm(f=>({...f,receiverPhone:v}))}} />
             </div>
             {isEdit && <label>
               <span className="label">تلفن ثابت گیرنده</span>
@@ -244,7 +246,10 @@ export default function ParcelFormModal({ invoiceId, parcel, payerLabels, paksho
             </label>}
             <div>
               <label className="label">شهر مقصد</label>
-              <input className="input" placeholder="مثال: ری (شهری از استان تهران)" value={form.receiverCity} onChange={update("receiverCity")} onBlur={() => form.receiverAddress && suggestHub(form.receiverAddress)} />
+              <select className="input" value={form.receiverCity} onChange={e=>setForm(f=>({...f,receiverCity:e.target.value,destinationHub:""}))}>
+                <option value="">انتخاب شهر و استان</option>
+                {[...new Set([form.receiverCity,...cities].filter(Boolean))].map(c=><option key={c}>{c}</option>)}
+              </select>
             </div>
             <div className="sm:col-span-2">
               <label className="label">آدرس گیرنده</label>

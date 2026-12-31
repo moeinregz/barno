@@ -13,8 +13,8 @@ export const RETURN_STAGES = [
   { stage: 1, label: "ثبت فاکتور" },
   { stage: 2, label: "بار تحویل گرفته شد" },
   { stage: 3, label: "ارسال شد" },
-  { stage: 4, label: "رسید به مقصد" },
-  { stage: 5, label: "تحویل داده شد" },
+  { stage: 4, label: "رسیده به باربری برگشت" },
+  { stage: 5, label: "تحویل به فرستنده" },
 ];
 
 export const stagesFor = (isReturn) => (isReturn ? RETURN_STAGES : STAGES);

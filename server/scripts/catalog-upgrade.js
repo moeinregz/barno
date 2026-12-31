@@ -1,6 +1,7 @@
 require("dotenv").config();
 const db = require("../src/config/prisma");
 const additions = {
+  "UnloadingWarehouse": { "unloadOperatorMobile":"VARCHAR(191) NULL","defaultForCity":"BOOLEAN NOT NULL DEFAULT FALSE","active":"BOOLEAN NOT NULL DEFAULT TRUE" },
   "BaseCity": {
     "province": "VARCHAR(191) NULL",
     "provincePhone": "VARCHAR(191) NULL",
@@ -22,6 +23,7 @@ const additions = {
     "routingEnabled": "BOOLEAN NOT NULL DEFAULT TRUE"
   },
   "Parcel": {
+    "arrivalIssue":"BOOLEAN NOT NULL DEFAULT FALSE","returnSentAt":"DATETIME(3) NULL","returnSenderDriver":"VARCHAR(191) NULL","returnSenderMode":"VARCHAR(191) NULL","returnWarehouseAt":"DATETIME(3) NULL","returnDriver":"VARCHAR(191) NULL","returnMode":"VARCHAR(191) NULL","unloadingWarehouseId":"INT NULL",
     "receiverDeniedAt": "DATETIME(3) NULL",
     "manualFields": "TEXT NULL"
   }
@@ -37,6 +39,11 @@ async function upgrade(){
     if(pending.some(([key])=>!current.some(c=>c.Field===key)))throw e;
   }
   if(pending.length)console.log(table,pending.length,"added");
+ }
+ const indexes=await db.$queryRawUnsafe("SHOW INDEX FROM UnloadingWarehouse");
+ if(indexes.some(i=>i.Key_name==="UnloadingWarehouse_province_city_key")){
+   try{await db.$executeRawUnsafe("ALTER TABLE UnloadingWarehouse DROP INDEX UnloadingWarehouse_province_city_key, ADD INDEX UnloadingWarehouse_province_city_idx(province,city)");}
+   catch(e){if((await db.$queryRawUnsafe("SHOW INDEX FROM UnloadingWarehouse")).some(i=>i.Key_name==="UnloadingWarehouse_province_city_key"))throw e;}
  }
  // Compatible with the previous generated client until cPanel deploys the new schema.
  const norm=v=>String(v??"").replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/[\s‌]/g,"");

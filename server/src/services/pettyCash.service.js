@@ -2,7 +2,7 @@ const { cityDefault } = require("./ambassadorFund");
 const fields = {
   declaredCarrierFreightCost:"کرایه اعلامی باربری",declaredCarrierOtherCosts:"سایر هزینه‌های اعلامی",declaredCarrierCityCost:"خرج شهری اعلامی",
   ambassadorCost: "هزینه سفیر",
-  carrierFreightCost: "کرایه باربری", carrierOtherCosts: "سایر هزینه‌های باربری", carrierCityCost: "خرج شهری باربری",
+  carrierFreightCost: "کرایه باربری", carrierOtherCosts: "سایر هزینه‌های باربری",
   waitingCost: "هزینه معطلی", outOfCityExtraFreightCost: "هزینه اضافه خارج از شهر",
   loadingCost: "هزینه بارگیری", otherCosts: "سایر هزینه‌ها", extraFreightCost: "کرایه اضافه",
   unloadCarryToSite: "حمل تا محل", unloadCarryToTrip: "رفت و برگشت نیسان", unloadOutOfCityExtra: "اضافه خارج شهر تخلیه بار",
@@ -34,12 +34,12 @@ async function updateExpenses(db, parcelId, data, accountId, userId, include, { 
     }
   }
   const paidFields = { ...fields, ...(trackUnloadFee ? { unloadFee: "هزینه تخلیه بار" } : {}) };
-  const unloadFee = (percent) => Math.round((percent ?? 0) * (parcel.freightCost ?? 0) / 100);
+  const unloadFee=require("./warehouseMatch").fee;
   for (const [field, label] of Object.entries(paidFields)) {
     if(quoted&&field==="carrierFreightCost")continue;
     const derived = field === "unloadFee";
-    const next = derived && data.unloadPercent !== undefined ? unloadFee(data.unloadPercent) : data[field];
-    const previous = derived ? unloadFee(parcel.unloadPercent) : Number(parcel[field]) || 0;
+    const next = derived ? (data.unloadPercent!==undefined||data.declaredCarrierFreightCost!==undefined ? unloadFee({...parcel,...data}):undefined) : data[field];
+    const previous = derived ? unloadFee(parcel) : Number(parcel[field]) || 0;
     if (next === undefined || Number(next) === previous) continue;
     const value = Number(next);
     if (!Number.isSafeInteger(value) || value < 0) throw problem("مبلغ هزینه را به ریال و به‌صورت عدد صحیح وارد کنید.");

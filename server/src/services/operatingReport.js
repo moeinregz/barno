@@ -15,9 +15,9 @@ function line(p,provinces){
   const post=p.paymentMethod==="POSTPAID";
   const amount=p.agreedFreightCost??p.freightCost??(post?p.postFreightCost:null);
   const fare=n(amount),vat=n(p.vatCost),insurance=n(p.insuranceCost);
-  const revenue=computeParcelTotal({...p,freightCost:fare})-vat;
-  const carrier=n(p.carrierFreightCost)+n(p.carrierOtherCosts)+n(p.carrierCityCost);
-  const unload=Math.round(fare*n(p.unloadPercent)/100)+n(p.unloadCarryToSite)+n(p.unloadCarryToTrip)+n(p.unloadOutOfCityExtra);
+  const revenue=computeParcelTotal({...p,freightCost:fare})-vat+n(p.waitingCost)+n(p.unloadCarryToTrip);
+  const carrier=n(p.declaredCarrierFreightCost??p.carrierFreightCost)+n(p.declaredCarrierOtherCosts??p.carrierOtherCosts)-n(p.carrierCityCost);
+  const unload=require("./warehouseMatch").fee(p)+n(p.unloadCarryToSite)+n(p.unloadCarryToTrip)+n(p.unloadOutOfCityExtra);
   const extra=n(p.waitingCost)+n(p.ambassadorCost)+n(terms.per);
   const tax=Math.round(fare*n(terms.tax)/100),clearance=Math.round(fare*n(terms.clearance)/100);
   const expense=carrier+unload+extra+tax+clearance;

@@ -6,7 +6,7 @@ import api from "../api/axios";
 const costFields = [
   "declaredCarrierFreightCost","declaredCarrierOtherCosts","declaredCarrierCityCost",
   "ambassadorCost", "unloadFee",
-  "carrierFreightCost", "carrierOtherCosts", "carrierCityCost", "waitingCost",
+  "carrierFreightCost", "carrierOtherCosts", "waitingCost",
   "outOfCityExtraFreightCost", "loadingCost", "otherCosts", "extraFreightCost",
   "unloadCarryToSite", "unloadCarryToTrip", "unloadOutOfCityExtra",
 ];
