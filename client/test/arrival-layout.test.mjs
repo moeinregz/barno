@@ -21,6 +21,20 @@ test("expanded ArrivalStatus at its protected entry point has seven semantically
   assert.equal(layoutRule().display, "grid");
   assert.equal(layoutRule()["grid-template-columns"], "repeat(7, minmax(0, 1fr))");
   assert.equal(layoutRule()["align-items"], "stretch");
+  assert.doesNotMatch(page,/arrival-detail-banner|arrival-column-heading/);
+  assert.match(page,/section className="recipient-column arrival-detail-column" aria-label=\{title\}/);
+});
+
+test("wide arrival columns use one fixed compact height, and overflowing controls remain scrollable", () => {
+  const desktop = css.nodes.find(node=>node.type==="atrule" && node.params==="(min-width: 1280px)");
+  const col=desktop.nodes.find(node=>node.selector===".arrival-details .arrival-detail-column");
+  assert.equal(col.nodes.find(n=>n.prop==="height").value,"var(--recipient-compact-height)");
+  const content=desktop.nodes.find(node=>node.selector===".arrival-details .arrival-column-content");
+  assert.equal(content.nodes.find(n=>n.prop==="overflow-y").value,"auto");
+  const shared=postcss.parse(read("../src/styles/compact-recipient.css"));
+  assert.ok(shared.toString().includes("--recipient-compact-height: 15rem"));
+  assert.ok(shared.toString().includes("flex: 0 0 auto"));
+  assert.ok(shared.toString().includes("min-height: 0"));
 });
 
 test("responsive cards break into equal 4, 2 and single column layouts before controls become too narrow", () => {
@@ -39,4 +53,64 @@ test("reorganization preserves arrival, proof, reminder, financial and ambassado
   assert.ok(page.includes('api.put(`/crm/parcels/${detail.id}/arrival-expense`'));
   assert.ok(page.includes('api.put(`/crm/parcels/${detail.id}/arrival-notes`'));
   assert.match(page, /onClick=\{\(\) => setCallsFor\(r.id\)\}/);
+});
+
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { JSDOM } from "jsdom";
+import React,{act} from "react";
+
+test("actual arrival drawer opens with seven compact title-free columns and all controls mounted", async()=>{
+  const row={id:71,invoiceNumber:"12345",sender:"فرستنده نمونه",receiverName:"گیرنده نمونه",trackingCode:"TEST-71",phone:"09120000000",city:"تبریز",destinationHub:"تبریز",carrierName:"باربری تست",stage:3,stageLabel:"رسیده به مقصد",isSend:true,arrivedAtDestination:true,isReturnLoad:true,receivedFromReceiver:true,arrivedDate:"2026-12-31",dispatchDate:"2026-12-30",paymentMethod:"POSTPAID"};
+  const detail={...row,postDue:200000,arrivalShowPickupTrip:true,outOfCityExtraFreightCost:10000,waitingCost:2000,carrierFreightCost:300000,carrierOtherCosts:1000,declaredCarrierFreightCost:320000,carrierCityCost:500,unloadPercent:2,unloadCarryToSite:1000,unloadCarryToTrip:4000,ambassador:"سفیر نمونه",ambassadorNote:"شرح",ambassadorCost:100,deliveryPolicy:{allowed:["MANUAL","RECEIPT","CODE"],pakshoma:false},receiptNote:"رسید آزمایشی",senderAddress:"نشانی فرستنده",senderNote:"توضیح فرستنده",issueNotes:["ایراد نمونه"],operatorContact:"متصدی نمونه",tehranContact:"متصدی تهران"};
+  const calls=[];
+  globalThis.__arrivalFixture={get:async url=>{
+    if(url==="/arrivals")return {data:{rows:[row],total:1,pageSize:50,summary:null}};
+    if(url==="/crm/parcels/71")return {data:{parcel:detail}};
+    if(url==="/crm/ambassadors")return {data:{rows:[]}};
+    if(url.endsWith("/reminder"))return {data:{reminder:null}};
+    return {data:{items:[],rows:[],tasks:[],total:0,summary:{},unreadCount:0}};
+  },put:async (url,body)=>{calls.push([url,body]);return {data:{reminder:{nextAt:"2026-12-31T23:00:00Z",intervalMinutes:0}}}}};
+  const dom=new JSDOM('<!doctype html><html dir="rtl"><body><div id="root"></div></body></html>',{url:"https://example.test/arrival-status"});
+  const prior=new Map();
+  const set=(k,v)=>{prior.set(k,Object.getOwnPropertyDescriptor(globalThis,k));Object.defineProperty(globalThis,k,{value:v,configurable:true,writable:true});};
+  set("window",dom.window);set("document",dom.window.document);set("navigator",dom.window.navigator);set("localStorage",dom.window.localStorage);set("IS_REACT_ACT_ENVIRONMENT",true);
+  let root;
+  try {
+    const plugin={name:"arrival-fixture",setup(b){
+      b.onResolve({filter:/\/api\/axios(?:\.js)?$/},()=>({path:"api",namespace:"fixture"}));
+      b.onLoad({filter:/^api$/,namespace:"fixture"},()=>({contents:"export default globalThis.__arrivalFixture"}));
+      b.onResolve({filter:/\/context\/AuthContext(?:\.jsx)?$/},()=>({path:"auth",namespace:"fixture"}));
+      b.onLoad({filter:/^auth$/,namespace:"fixture"},()=>({contents:"export function useAuth(){return {user:{id:1,role:'ADMIN',name:'آزمایشی'},logout(){}}}"}));
+    }};
+    const compiled=await build({entryPoints:[fileURLToPath(new URL("../src/pages/ArrivalStatus.jsx",import.meta.url))],bundle:true,write:false,format:"cjs",platform:"node",jsx:"automatic",packages:"external",define:{"import.meta.env":"{}"},loader:{".css":"empty"},plugins:[plugin]});
+    const require=createRequire(import.meta.url),mod={exports:{}};
+    new Function("require","module","exports",compiled.outputFiles[0].text)(require,mod,mod.exports);
+    const {MemoryRouter}=require("react-router-dom");
+    const {createRoot}=require("react-dom/client");
+    root=createRoot(document.getElementById("root"));
+    await act(async()=>root.render(React.createElement(MemoryRouter,{initialEntries:["/arrival-status"],future:{v7_startTransition:true,v7_relativeSplatPath:true}},React.createElement(mod.exports.default))));
+    const button=document.querySelector('button[aria-label="جزئیات گیرنده نمونه"]');
+    assert.ok(button);
+    await act(async()=>{button.click();await new Promise(r=>setTimeout(r,250));});
+    const panel=document.querySelector(".arrival-details");
+    assert.ok(panel);
+    assert.equal(panel.querySelectorAll(".arrival-detail-grid > .arrival-detail-column").length,7);
+    assert.equal(panel.querySelectorAll(".arrival-detail-banner,.arrival-detail-column h3").length,0);
+    const labels=[...panel.querySelectorAll(".recipient-label")].map(x=>x.textContent);
+    for(const name of ["بار برگشتی","ارسال برگشتی","رسیده به باربری","تحویل به فرستنده","مبلغ وصول پس‌کرایه (ریال)","توضیحات رسید","کالا","آدرس گیرنده","انبار تخلیه","نام و شماره متصدی","توضیح هزینه‌ها","کرایه قراردادی باربری (ریال)","درصد کف تخلیه","هزینه تخلیه بار (ریال)","هزینه سفیر (ریال)"])assert.ok(labels.includes(name),name);
+    assert.ok(panel.querySelector(".arrival-reminder-strip input[type=time]"));
+    const quick=[...panel.querySelectorAll(".arrival-reminder-strip button")].find(x=>x.textContent==="۱۰ دقیقه");
+    await act(async()=>quick.click());
+    const activate=[...panel.querySelectorAll(".arrival-reminder-strip button")].find(x=>x.textContent==="فعال کردن");
+    assert.equal(activate.disabled,false);
+    await act(async()=>activate.click());
+    assert.ok(calls.some(([url,body])=>url==="/crm/parcels/71/reminder" && typeof body.startAt==="string"));
+    assert.ok([...panel.querySelectorAll("button")].some(x=>x.textContent.includes("ذخیره هزینه‌ها")));
+    assert.ok([...panel.querySelectorAll("button")].some(x=>x.textContent.includes("ذخیره سفیر")));
+  }finally{
+    if(root)await act(async()=>root.unmount());dom.window.close();delete globalThis.__arrivalFixture;
+    for(const [k,v] of prior)v?Object.defineProperty(globalThis,k,v):delete globalThis[k];
+  }
 });

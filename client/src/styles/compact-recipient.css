@@ -1,0 +1,180 @@
+/* Compact desktop detail panels. Equal outer column height means one row of
+   controls stays short even when an address, upload or note is unusually long. */
+:is(.arrival-details, .crm-detail-panel) {
+  --recipient-compact-height: 15rem;
+  --recipient-compact-gap: 3px;
+}
+.recipient-details:is(.arrival-details, .crm-detail-panel) {
+  padding: 3px;
+  background: #f4f8fc;
+  color: #17304b;
+  font-size: 12px;
+  white-space: normal;
+  text-align: start;
+}
+:is(.arrival-details, .crm-detail-panel) :is(.arrival-detail-column, .crm-detail-section) {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border: 1px solid #d9e5ef;
+  border-radius: 5px;
+  box-sizing: border-box;
+  background: white;
+}
+:is(.arrival-details, .crm-detail-panel) :is(.arrival-column-content, .crm-detail-section-body) {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  gap: 0;
+  padding: 0 3px;
+}
+/* Never stretch a field to fill an empty column. Dense rows with a single
+   divider replace nested cards and their extra margins/padding. */
+:is(.arrival-details, .crm-detail-panel) :is(.arrival-column-content, .crm-detail-section-body) .recipient-field {
+  display: block;
+  flex: 0 0 auto;
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 3px 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+:is(.arrival-details, .crm-detail-panel) :is(.arrival-column-content, .crm-detail-section-body) .recipient-field + .recipient-field {
+  border-top: 1px solid #dce5ef;
+}
+:is(.arrival-details, .crm-detail-panel) .recipient-label {
+  color: #536c84;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  margin: 0 0 1px;
+  overflow-wrap: anywhere;
+}
+:is(.arrival-details, .crm-detail-panel) .recipient-value {
+  min-width: 0;
+  line-height: 16px;
+  font-size: 12px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+:is(.arrival-details, .crm-detail-panel) :is(.arrival-column-content, .crm-detail-section-body) .recipient-field.bg-success\/5 {
+  background: #edf8f3;
+}
+:is(.arrival-details, .crm-detail-panel) :is(.arrival-column-content, .crm-detail-section-body) .recipient-field.bg-danger-soft {
+  background: #fff2ef;
+}
+:is(.arrival-details, .crm-detail-panel) :is(.arrival-column-content, .crm-detail-section-body) .recipient-field.bg-gold-soft {
+  background: #faf5e7;
+}
+:is(.arrival-details, .crm-detail-panel) .recipient-value .input:not([type="checkbox"]):not([type="radio"]) {
+  height: 26px !important;
+  min-height: 26px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  background: white;
+}
+:is(.arrival-details, .crm-detail-panel) .recipient-value textarea.input {
+  height: 36px !important;
+  min-height: 36px;
+  resize: vertical;
+}
+:is(.arrival-details, .crm-detail-panel) .recipient-value input[type="checkbox"] { flex-shrink: 0; }
+:is(.arrival-details, .crm-detail-panel) .recipient-value [dir="ltr"].flex:has(> select[aria-label="سال"]) {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+:is(.arrival-details, .crm-detail-panel) [dir="ltr"].flex:has(> select[aria-label="سال"]) > select {
+  min-width: 0;
+  width: auto !important;
+  flex: 1 1 0;
+  padding-inline: 1px !important;
+  font-size: 11px;
+}
+:is(.arrival-details, .crm-detail-panel) [dir="ltr"].flex:has(> select[aria-label="سال"]) > select[aria-label="سال"] { flex: 1.35 1 0; }
+:is(.arrival-details, .crm-detail-panel) [dir="ltr"].flex:has(> select[aria-label="سال"]) > :is(span,button) { flex: 0 0 auto; }
+:is(.arrival-details, .crm-detail-panel) .recipient-value fieldset.space-y-1 > :not([hidden]) ~ :not([hidden]) { margin-top: 2px; }
+
+/* Reminders are a single compact control strip, not a tall box in a column. */
+.arrival-reminder-strip, .crm-reminder-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 3px;
+  padding: 3px 5px;
+  border: 1px solid #d9e5ef;
+  border-radius: 5px;
+  background: white;
+}
+.arrival-reminder-strip > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: #536c84;
+  font-size: 10px;
+  font-weight: 700;
+}
+.crm-reminder-strip > .recipient-field {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 0;
+}
+.crm-reminder-strip > .recipient-field > .recipient-value,
+.crm-detail-reminder {
+  flex: 1;
+  min-width: 0;
+}
+.arrival-reminder-strip > .space-y-1,
+.crm-detail-reminder > .space-y-1,
+:is(.arrival-reminder-strip,.crm-detail-reminder) > .space-y-1 > .space-y-1 {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 5px;
+}
+:is(.arrival-reminder-strip,.crm-detail-reminder) .space-y-1 > * { margin-top: 0 !important; }
+:is(.arrival-reminder-strip,.crm-detail-reminder) .input {
+  height: 26px !important;
+  min-height: 26px;
+  min-width: 0;
+  width: auto;
+  padding: 1px 4px;
+  font-size: 11px;
+  border-radius: 4px;
+}
+:is(.arrival-reminder-strip,.crm-detail-reminder) .flex[dir="ltr"] { gap: 2px; max-width: 100%; }
+:is(.arrival-reminder-strip,.crm-detail-reminder) .flex[dir="ltr"] select { padding-inline: 2px !important; }
+:is(.arrival-reminder-strip,.crm-detail-reminder) .flex.flex-wrap.gap-2 { gap: 3px; }
+:is(.arrival-reminder-strip,.crm-detail-reminder) .flex.flex-wrap.gap-2 > button { padding: 2px 4px; font-size: 10px; }
+:is(.arrival-reminder-strip,.crm-detail-reminder) .recipient-inline { gap: 3px; }
+
+:is(.arrival-details,.crm-detail-panel) :is(.arrival-action-bar,.recipient-actions) {
+  margin-block-start: 3px;
+  padding: 3px 5px;
+  gap: 4px;
+  border: 1px solid #d9e5ef;
+  border-radius: 5px;
+  background: white;
+}
+:is(.arrival-details,.crm-detail-panel) :is(.arrival-action-bar,.recipient-actions) button { min-height: 26px; height:auto; max-width:100%; white-space:normal; padding-block: 2px; }

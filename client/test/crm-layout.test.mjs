@@ -17,6 +17,9 @@ test("CRM layout keeps equal desktop columns and responsive single/two-column fa
     if (col) tracks.push([rule.parent.type === "atrule" ? rule.parent.params : "base", col.value]);
     if (rule.parent.type !== "atrule") assert.equal(rule.nodes.find(n => n.prop === "align-items")?.value, "stretch");
   });
+  const desktop = css.nodes.find(node=>node.type==="atrule" && node.params==="(min-width: 69rem)");
+  assert.equal(desktop.nodes.find(n=>n.selector===".crm-detail-panel .crm-detail-section").nodes.find(n=>n.prop==="height").value,"var(--recipient-compact-height)");
+  assert.equal(desktop.nodes.find(n=>n.selector===".crm-detail-panel .crm-detail-section-body").nodes.find(n=>n.prop==="overflow-y").value,"auto");
   assert.deepEqual(tracks, [
     ["base", "minmax(0, 1fr)"],
     ["(min-width: 33rem)", "repeat(2, minmax(0, 1fr))"],
@@ -103,7 +106,8 @@ test("CRM / ERM row drawer renders every section, preserves editable fields and 
     };
     const panel = await expand("گیرنده تست");
     assert.ok(panel);
-    assert.deepEqual([...panel.querySelectorAll(".crm-detail-section h3")].map(h=>h.textContent), [
+    assert.equal(panel.querySelectorAll(".crm-detail-heading, .crm-detail-section h3").length,0);
+    assert.deepEqual([...panel.querySelectorAll(".crm-detail-section")].map(h=>h.getAttribute("aria-label")), [
       "وضعیت مرسوله","پیگیری گیرنده","کالا و اطلاعات ارسال","تخلیه و موعد تحویل","هزینه و کرایه"
     ]);
     for (const label of ["مرحله","ارسال","رسیده به مقصد","تحویل به گیرنده","مبلغ وصول پس‌کرایه (ریال)","آدرس فرستنده","توضیح فرستنده","پیگیری گیرنده","یادآوری","توضیحات رسید","کالا","ش حواله","کرایه و تحویل","آدرس دقیق","شماره تخلیه بار (تهران)","متصدی تخلیه بار","آدرس تخلیه بار","توضیح تخلیه بار","موعود تحویل","توضیح موعود","خارج شهر","اضافه خارج از شهر (ریال)","هزینه معطلی (ریال)","توضیح معطلی"]) {
