@@ -25,3 +25,9 @@ test('actual registration refuses partial tariff without manually supplied total
  await assert.rejects(createInvoiceInternal({body,partnerCompanyId:1,approvalStatus:'APPROVED',createdByUserId:5}),{status:400});
  assert.equal(saved,null);
 });
+test('registration refuses a new empty row before any write',async()=>{
+ saved=null;
+ const body={invoiceNumber:'TEST-103',parcels:[{receiverName:'تست',receiverPhone:'09120000000',receiverCity:'تهران',destinationHub:'TEHRAN',items:[{title:'یخچال',quantity:1},{title:'',quantity:1}]}]};
+ await assert.rejects(createInvoiceInternal({body,partnerCompanyId:1,approvalStatus:'APPROVED',createdByUserId:5}),{status:400});
+ assert.equal(saved,null);
+});

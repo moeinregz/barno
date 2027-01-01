@@ -50,12 +50,13 @@ router.post("/quote",run(async({body:b})=>{
   const tariffs=require("../services/tariffs");
   const config=await tariffs.setup(db,company);
   return Promise.all(b.parcels.map(async p=>{
-    if(!p.id)return tariffs.price(p,config);
+    if(!p.id){const result=tariffs.price(p,config);return {...result,previewCosts:tariffs.quotePreview(p,config,result)};}
     const existing=await db.parcel.findUnique({where:{id:Number(p.id)},include:{invoice:{include:{partnerCompany:true}}}});
     check(existing&&existing.invoice,"گیرنده پیدا نشد.");
     const companyChanged=Number(existing.invoice.partnerCompanyId)!==Number(b.companyId);
     const priorConfig=companyChanged?await tariffs.setup(db,existing.invoice.partnerCompany||existing.invoice.companyName):config;
-    return require("../services/invoiceEntryPricing").edit(existing,p,config,{priorConfig,companyChanged,force:p.repriceTariff===true,invoice:existing.invoice});
+    const result=require("../services/invoiceEntryPricing").edit(existing,p,config,{priorConfig,companyChanged,force:p.repriceTariff===true,invoice:existing.invoice});
+    return {...result,previewCosts:tariffs.quotePreview({...existing,...p},config,result)};
   }));
 }));
 const {today,saveIncrease}=require("../services/freightIncreases");

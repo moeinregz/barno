@@ -46,3 +46,13 @@ test("same-quantity different item changes fare; zero goods value fallback is no
  assert.equal(q.insuranceCost,4000);
  assert.equal(price({...p,goodsValue:0},{...cfg,customer:{}}).insuranceCost,0);
 });
+test("editing an unfinished new row never makes previous known tariff preview zero; final submission remains blocked",()=>{
+ const {quotePreview}=require("../src/services/tariffs");
+ const partial={...p,items:[a,{...b,title:"بدون تعرفه"}]};
+ const q=price(partial,cfg);
+ assert.equal(q.freightCost,null);
+ assert.deepEqual(quotePreview(partial,cfg,q),{freightCost:200000,vatCost:20000,insuranceCost:400,extraFreightCost:9000});
+ assert.equal(incompleteTariff(partial,q).status,400);
+ const allUnknown={...p,items:[{...a,title:"بدون تعرفه"}]};assert.equal(incompleteTariff(allUnknown,price(allUnknown,cfg)).status,400);
+ const blank={...p,items:[a,{title:"",quantity:1,goodsValue:123456}]};assert.equal(price(blank,cfg).freightCost,200000);
+});

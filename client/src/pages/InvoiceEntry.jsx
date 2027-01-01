@@ -51,7 +51,7 @@ const autoInsurance = (goods, type) => Math.round((num(goods) / 1e6) * (INS_RATE
 const insuranceOfP = (p) => (p.insuranceCost !== "" ? num(p.insuranceCost) : autoInsurance(goodsValueOf(p), p.insuranceType));
 const costOf = (p,key) => key==="insuranceCost" ? insuranceOfP(p) : key==="freightCost" ? num(p.agreedFreightCost??p.freightCost) : key==="declaredCityCost" ? num(p.agreedCityCost??p.declaredCityCost) : num(p[key]);
 const totalDueOf = p => COST_KEYS.reduce((sum,key)=>sum+(key==="discount"?-1:1)*costOf(p,key),0)+num(p.otherCosts);
-const itemsValueOf = (p) => p.items.reduce((s, it) => s + num(it.goodsValue), 0);
+const itemsValueOf = (p) => p.items.filter(it=>it.title.trim()).reduce((s, it) => s + num(it.goodsValue), 0);
 const goodsValueOf = (p) => (p.goodsValue !== "" ? num(p.goodsValue) : itemsValueOf(p));
 const str = (v) => (v === null || v === undefined ? "" : String(v));
 // تبدیل مرسوله‌ی ذخیره‌شده در سرور به مدل فرم (برای ویرایش فاکتور موجود)
@@ -292,20 +292,26 @@ export default function InvoiceEntry() {
   }
 
   const [quote,setQuote]=useState(null);
+  const previewCache=useRef(new Map());
+  const priceContext=p=>JSON.stringify([partnerCompanyId,p.id,p.receiverCity,p.paymentMethod,p.insuranceType,p.isReturnLoad]);
   const quoteBody=JSON.stringify({companyId:Number(partnerCompanyId),parcels:parcels.map(p=>({
     id:p.id,repriceTariff:p._forceReprice===true,
     items:p.items.filter(i=>i.title.trim()).map(i=>({title:i.title,quantity:Number(invoiceQuantity(i.quantity)),goodsValue:i.goodsValue||0})),
-    goodsValue:goodsValueOf(p),insuranceType:p.insuranceType,insuranceCost:p.insuranceCost,extraFreightCost:p.extraFreightCost,receiverCity:p.receiverCity,freightCost:p.freightCost,vatCost:p.vatCost,isReturnLoad:p.isReturnLoad,paymentMethod:p.paymentMethod
+    goodsValue:p.goodsValue===""?null:Number(p.goodsValue),goodsValueOverride:p.goodsValue!=="",insuranceType:p.insuranceType,insuranceCost:p.insuranceCost,extraFreightCost:p.extraFreightCost,receiverCity:p.receiverCity,freightCost:p.freightCost,vatCost:p.vatCost,isReturnLoad:p.isReturnLoad,paymentMethod:p.paymentMethod
   }))});
   useEffect(()=>{
-    setQuote(null);
-    if(!isAdmin||!partnerCompanyId)return;
+    if(!isAdmin||!partnerCompanyId){previewCache.current.clear();return;}
     const c=new AbortController();
     const timer=setTimeout(async()=>{
       try{
         const {data}=await api.post("/accounting/quote",JSON.parse(quoteBody),{signal:c.signal});
         if(!Array.isArray(data))throw Error();
-        if(!c.signal.aborted)setQuote({key:quoteBody,rows:data});
+        if(!c.signal.aborted){
+          const active=new Set(parcels.map(p=>p._k));
+          for(const k of previewCache.current.keys())if(!active.has(k))previewCache.current.delete(k);
+          data.forEach((row,i)=>{const p=parcels[i];if(p&&row&&!row.error&&row.freightCost!=null&&!row.missingTariffs?.length)previewCache.current.set(p._k,{context:priceContext(p),row});});
+          setQuote({key:quoteBody,rows:data});
+        }
       }catch(e){
         if(!c.signal.aborted)setQuote({key:quoteBody,error:e.response?.data?.error||"محاسبه هزینه‌ها انجام نشد. اتصال را بررسی کنید."});
       }
@@ -313,7 +319,19 @@ export default function InvoiceEntry() {
     return()=>{clearTimeout(timer);c.abort()};
   },[quoteBody,partnerCompanyId,isAdmin]);
   const prices=useMemo(()=>quote?.key===quoteBody?(quote.rows||[]):[],[quote,quoteBody]);
-  const priced=(p,i)=>!prices[i]||prices[i].error?p:{...p,...prices[i]};
+  const cachedFor=p=>{const c=previewCache.current.get(p._k);return c?.context===priceContext(p)?c.row:null;};
+  const provisional=(p,i)=>Boolean(prices[i]?.missingTariffs?.length||prices[i]?.error||quote?.key!==quoteBody||p.items.some(it=>!it.title.trim()));
+  const priced=(p,i)=>{
+    const q=prices[i];
+    if(q&&!q.error&&(!q.missingTariffs?.length||(p.freightCost!==""&&p.freightCost!=null&&q.freightCost!=null)))return {...p,...q};
+    // During typing or an incomplete tariff keep known prices visible, clearly provisional.
+    // Never use this object in the payload; authoritative quote validation runs on submit.
+    const display=q?.previewCosts??cachedFor(p);
+    if(!display)return q&&!q.error?{...p,...q}:p;
+    const merged={...p,...display};
+    for(const k of COST_KEYS)if(p[k]!==""&&p[k]!=null)merged[k]=p[k];
+    return merged;
+  };
   const quoteStatus = isAdmin && partnerCompanyId
     ? (quote?.key!==quoteBody ? "در حال محاسبه…" : quote.error ? "محاسبه هزینه‌ها ناموفق بود" : "") : "";
   const totals = useMemo(() => ({
@@ -367,11 +385,10 @@ export default function InvoiceEntry() {
     if(invalid>=0){setSel(invalid);setError("موبایل گیرنده "+(invalid+1)+" باید ۱۱ رقم و با ۰۹ شروع شود.");return;}
     const bad = parcels.findIndex((x) => !x.receiverName.trim());
     if (bad !== -1) { setSel(bad); setError(`نام گیرنده‌ی ${bad + 1} را وارد کنید.`); return; }
-    const invalidItems=parcels.findIndex(x=>x.items.some(it=>it.title.trim()
-      ? !Number.isSafeInteger(Number(it.quantity))||Number(it.quantity)<=0
-      : Boolean(it.productCode||it.trackingNo||it.receiptNumber||it.goodsValue||invoiceQuantity(it.quantity)!=="1")));
-    if(invalidItems>=0){setSel(invalidItems);setError("نام کالا و تعداد صحیح مثبت را برای تمام اقلام گیرنده وارد کنید.");return;}
-    const incomplete=prices.findIndex((q,i)=>q?.error||(!parcels[i]?.id&&q?.partialTariff&&parcels[i]?.freightCost===""));
+    const invalidItems=parcels.findIndex(x=>!x.items.length||x.items.some(it=>!it.title.trim()||!Number.isSafeInteger(Number(it.quantity))||Number(it.quantity)<=0));
+    if(invalidItems>=0){setSel(invalidItems);setError("نام و تعداد همه اقلام را مشخص کنید یا ردیف اضافی را حذف کنید.");return;}
+    if(isAdmin&&(quote?.key!==quoteBody||quote.error||prices.length!==parcels.length)){setError("محاسبه هزینه‌های این فاکتور هنوز تأیید نشده است؛ پس از تکمیل محاسبه دوباره ثبت کنید.");return;}
+    const incomplete=prices.findIndex((q,i)=>q?.error||(!parcels[i]?.id&&q?.missingTariffs?.length&&parcels[i]?.freightCost===""));
     if(incomplete>=0){setSel(incomplete);setError(prices[incomplete].error||("تعرفه این اقلام کامل نیست: "+prices[incomplete].missingTariffs.join("، ")+"؛ کرایه کل را دستی وارد کنید."));return;}
     const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
     { const v = String(parcels[0]?.checkoutTime || "").trim(); if (v && !TIME_RE.test(v)) { setError("ساعت خروج را به شکل 14:30 وارد کنید."); return; } }
@@ -579,7 +596,7 @@ export default function InvoiceEntry() {
                   </label>
                   {showCosts && <>
                   {partnerCompanyId&&<p role="status" className="mt-1 text-xs text-ink-soft">
-                    {quote?.key!==quoteBody?"محاسبه هزینه‌ها…":quote.error||prices[i]?.error||prices[i]?.review||(
+                    {provisional(p,i)?"مبلغ نمایش‌داده‌شده موقت است؛ هزینه اقلام مشخص حفظ شده. هنگام ثبت، اقلام ناقص را کامل کنید.":quote.error||prices[i]?.error||prices[i]?.review||(
                       prices[i]?.contract?"کرایه از نرخ ثبت‌شده شرکت محاسبه شد.":
                       !p.items.some(it=>it.title.trim())?"برای محاسبه کرایه، کالا را وارد کنید.":
                       p.items.some(it=>it.title.trim()&&Number(it.quantity)<=0)?"تعداد هر کالا را وارد کنید.":
@@ -597,8 +614,8 @@ export default function InvoiceEntry() {
                     <Field label="کرایه شهری (+) · ریال"><MoneyInput className="input" value={p.declaredCityCost} onChange={upd(i, "declaredCityCost")} /></Field>
                   </div>
                   <div className="mt-2 flex items-center justify-between rounded-xl bg-navy px-3 py-2 text-white">
-                    <span className="text-xs font-bold">جمع طلب این گیرنده (ریال)</span>
-                    <b className="tabular-nums" dir="ltr">{prices[i]?.error||quoteStatus||fmt(totalDueOf(priced(p,i)))}</b>
+                    <span className="text-xs font-bold">{provisional(p,i)?"جمع موقت اقلام مشخص":"جمع طلب این گیرنده"} (ریال)</span>
+                    <b className="tabular-nums" dir="ltr">{fmt(totalDueOf(priced(p,i)))}</b>
                   </div></>}
                 </div>
               )}
@@ -611,7 +628,7 @@ export default function InvoiceEntry() {
             <div className="mb-1.5 flex items-center gap-2">
               <span className="text-sm font-extrabold text-navy">اقلام کالا</span>
               <span className="text-[11px] text-ink-soft">{itemCount(p)} قلم</span>
-              {isAdmin&&prices[i]?.missingTariffs?.length>0&&<span className="text-[11px] font-bold text-danger" title={prices[i].missingTariffs.join("، ")}>تعرفه برخی اقلام نامشخص است</span>}
+              {isAdmin&&prices[i]?.missingTariffs?.length>0&&<span className="text-[11px] text-ink-soft" title={prices[i].missingTariffs.join("، ")}>تعرفه برخی اقلام در انتظار تکمیل است</span>}
 
               <button type="button" onClick={() => addItem(i)} className="btn-ghost me-0 ms-auto h-7 border border-line-strong px-2 text-[11px]"><Plus size={13} /> افزودن قلم</button>
             </div>

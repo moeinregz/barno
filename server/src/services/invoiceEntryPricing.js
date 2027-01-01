@@ -31,6 +31,7 @@ function edit(existing,input,config,{priorConfig=config,companyChanged=false,for
  if(!dirty)return {...current,...Object.fromEntries(AUTO_FIELDS.map(k=>[k,has(input,k)?input[k]:existing[k]])),patch:{},locked:false};
  const prior=automatic(existing,priorConfig);
  const manual=(k)=>has(input,k)&&val(input[k])!=null&&!same(input[k],existing[k]);
+ if(current.missingTariffs?.length&&!manual("freightCost")&&(itemKey(existing)!==itemKey(merged)||companyChanged||force))return {...current,patch:{},locked:false,error:"تعرفه همه اقلام کامل نیست: "+current.missingTariffs.join("، ")+". نرخ را مشخص کنید یا کرایه کل را دستی وارد کنید."};
  const cleared=k=>has(input,k)&&val(input[k])==null&&val(existing[k])!=null;
  const wasAuto=k=>val(existing[k])==null||same(existing[k],prior[k]);
  let freight=existing.freightCost,review=null;

@@ -276,6 +276,11 @@ async function getInvoice(req, res) {
   res.json({ invoice: finalDecorated });
 }
 
+function validateInvoiceEntryItems(p) {
+  if (p.foxproRowId!=null || !Array.isArray(p.items)) return;
+  if (!p.items.length || p.items.some(it=>!it||!String(it.title||"").trim()||!Number.isSafeInteger(Number(it.quantity))||Number(it.quantity)<1))
+    throw httpError(400,"نام و تعداد تمام اقلام کالا را مشخص کنید یا ردیف اضافی را حذف کنید.");
+}
 function httpError(status, message) {
   const err = new Error(message);
   err.status = status;
@@ -301,6 +306,7 @@ async function createInvoiceInternal({ body, partnerCompanyId, approvalStatus, c
   for (const p of parcels) {
     if(!/^09[0-9]{9}$/.test(p.receiverPhone))throw httpError(400,"موبایل گیرنده باید ۱۱ رقم و با ۰۹ شروع شود.");
     if (!p.receiverName) throw httpError(400, "نام گیرنده برای همه مرسوله‌ها الزامی است.");
+    if(approvalStatus==="APPROVED")validateInvoiceEntryItems(p);
   }
 
   let resolvedCompanyName = companyName;
@@ -529,6 +535,7 @@ async function updateInvoiceEntry(req, res) {
   const priorTerms=companyChanged?await tariffs.setup(prisma,invoice.partnerCompany||invoice.companyName):currentTerms;
   const entryQuotes=new Map();
   for(const p of parcels){
+    if(invoice.approvalStatus==="APPROVED")validateInvoiceEntryItems(p);
     if(!p.id)continue;
     const existing=invoice.parcels.find(x=>x.id===Number(p.id));
     if(!existing)throw httpError(400,"گیرنده متعلق به این فاکتور نیست.");

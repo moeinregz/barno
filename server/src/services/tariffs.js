@@ -156,8 +156,17 @@ function price(p,{customer:c={},rates=[],day=today(),increase=0},opts={}){
   return {freightCost,vatCost,insuranceCost,extraFreightCost,contract:!opts.preferManualFreight&&rate!=null,
     increase:rate!=null?increase||c.freightRise||0:c.freightRise||0,lineFares,missingTariffs,partialTariff};
 }
+// This provisional display is never used for persistence or validation.
+function quotePreview(p,config,calculated){
+  if(!calculated.missingTariffs?.length)return null;
+  const lines=(parseItems(p.items)||[]).filter(i=>i&&String(i.title||"").trim());
+  const known=lines.filter((_,i)=>calculated.lineFares?.[i]!=null);
+  if(!known.length)return null;
+  const provisional=price({...p,items:known,goodsValue:p.goodsValueOverride===true?p.goodsValue:null,freightCost:null,vatCost:null,insuranceCost:null},config);
+  return Object.fromEntries(["freightCost","vatCost","insuranceCost","extraFreightCost"].map(k=>[k,provisional[k]]));
+}
 function incompleteTariff(p,calculated){
-  if(calculated.partialTariff&&(p.freightCost==null||p.freightCost==="")){
+  if(calculated.missingTariffs?.length&&(p.freightCost==null||p.freightCost==="")){
     const names=calculated.missingTariffs.join("، ");
     return Object.assign(new Error("تعرفه این اقلام کامل نیست: "+names+". نرخ آن‌ها را ثبت کنید یا کرایه کل گیرنده را دستی وارد کنید."),{status:400});
   }
@@ -178,4 +187,4 @@ async function apply(db,p,config,userId,{strictMulti=false}={}){
   const cost=await carrier(db,p);
   if(cost!=null)p.carrierFreightCost=cost;
 }
-module.exports={customerKey:key,invoiceDefaults,customerIndex,parseRouting,routingFor,companyRoute,price,exactRoute,apply,setup,carrier,quote,quoteDetails,goodsValueOf,incompleteTariff,city,norm};
+module.exports={customerKey:key,invoiceDefaults,customerIndex,parseRouting,routingFor,companyRoute,price,exactRoute,apply,setup,carrier,quote,quoteDetails,quotePreview,goodsValueOf,incompleteTariff,city,norm};
