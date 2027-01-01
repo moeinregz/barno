@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { PhoneCall, PhoneOff, Minus } from "lucide-react";
 import { createPhone, crmDialNumber, dialNumber } from "../phone/issabel";
 import { createIncomingRinger } from "../phone/ringtone";
+import PhoneHistory, { CallerIdentity } from "./PhoneHistory";
+import useCallHistory from "../phone/useCallHistory";
 
 const idle = { registered:false, registration:"در حال اتصال…", phase:"idle", message:"" };
 const input = "w-full rounded-xl border border-line bg-white px-3 py-2 text-left text-navy";
@@ -18,7 +20,7 @@ function Duration({ since }) {
 }
 
 // Mounted only after the operator chooses to connect. Minimizing keeps the UA alive.
-function ConnectedPhone({ account, controls, setStatus }) {
+function ConnectedPhone({ account, controls, setStatus, onCall }) {
   const audio = useRef(null);
   useEffect(() => {
     let alive = true;
@@ -26,7 +28,7 @@ function ConnectedPhone({ account, controls, setStatus }) {
       if (!alive) return;
       controls.current = createPhone(mod.default || mod, account, audio.current, patch => {
         if (alive) setStatus(old => ({ ...old, ...patch }));
-      }, account.ringer);
+      }, account.ringer, onCall);
     }).catch(() => {
       if (alive) setStatus({ ...idle, registration:"راه‌اندازی تلفن ممکن نشد. دوباره تلاش کنید." });
     });
@@ -35,11 +37,12 @@ function ConnectedPhone({ account, controls, setStatus }) {
       controls.current?.dispose();
       controls.current = null;
     };
-  }, [account, controls, setStatus]);
+  }, [account, controls, setStatus, onCall]);
   return <audio ref={audio} autoPlay playsInline />;
 }
 
-export default forwardRef(function WebRTCPhone(_, ref) {
+export default forwardRef(function WebRTCPhone({ userId }, ref) {
+  const { rows, identities, onCall } = useCallHistory(userId);
   const controls = useRef(null);
   const ringer = useRef(null);
   useEffect(() => () => { ringer.current?.dispose(); ringer.current = null; }, []);
@@ -79,7 +82,7 @@ export default forwardRef(function WebRTCPhone(_, ref) {
       <PhoneCall size={16} /> تلفن داخلی
       {account && <span className={status.registered ? "text-emerald-700" : "text-amber-700"}>{status.registered ? account.extension : "قطع"}</span>}
     </button>
-    {account && <ConnectedPhone account={account} controls={controls} setStatus={setStatus} />}
+    {account && <ConnectedPhone account={account} controls={controls} setStatus={setStatus} onCall={onCall} />}
     {(open || busy) && createPortal(
       <section dir="rtl" aria-label="تلفن ایزابل" className="fixed bottom-4 left-4 z-[9999] max-h-[85vh] w-80 max-w-[calc(100vw-2rem)] space-y-3 overflow-auto rounded-2xl border border-line bg-white p-4 text-sm text-navy shadow-2xl">
         <header className="flex items-center justify-between">
@@ -101,7 +104,7 @@ export default forwardRef(function WebRTCPhone(_, ref) {
             <button className={action+" w-full"}>اتصال به ایزابل</button>
           </form> : <>
             <p role="status" className={status.registered ? "text-emerald-700" : "text-amber-700"}>{status.registration}</p>
-            {busy && <div dir="ltr" className="text-center text-xl font-bold">{status.peer}</div>}
+            {busy && <CallerIdentity name={identities[status.callId]?.name} peer={status.peer} ambiguous={identities[status.callId]?.ambiguous} />}
             {status.phase === "incoming" && <p className="rounded-lg bg-emerald-50 p-2 text-center font-bold text-emerald-800 animate-pulse">☎ تماس ورودی</p>}
             {status.silentTest && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">تماس آزمایشی بدون میکروفون؛ صدای شما ارسال نمی‌شود.</p>}
             <div aria-live="polite" className="flex justify-between">{status.message}{!!status.since && <Duration since={status.since} />}</div>
@@ -127,6 +130,7 @@ export default forwardRef(function WebRTCPhone(_, ref) {
               <p className="text-xs text-slate-500">فقط برای بررسی زنگ زدن و قطع تماس با یک شماره آزمایشی؛ صدای شما ارسال نمی‌شود.</p>
             </div>}
           </>}
+        {!busy && <PhoneHistory rows={rows} />}
       </section>, document.body)}
   </>;
 });

@@ -45,7 +45,7 @@ export default function CrmErm() {
     <Layout wide>
       <div className="mb-2 flex items-center justify-between">
         <h1 className="text-lg font-extrabold text-navy">CRM / ERM</h1>
-        <WebRTCPhone key={user?.id} ref={phone} />
+        <WebRTCPhone key={user?.id} userId={user?.id} ref={phone} />
       </div>
       <nav aria-label="بخش‌های CRM / ERM" className="mb-3 flex flex-wrap gap-1 border-b border-line pb-2">
         <Link to="/crm" aria-current={!showingProblems ? "page" : undefined} className={tabClass(!showingProblems)}>پیگیری گیرنده‌ها</Link>

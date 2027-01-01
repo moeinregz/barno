@@ -1,4 +1,18 @@
 const prisma = require("../config/prisma");
+const { lookupCallerIdentity } = require("../services/callerIdentity");
+
+async function callerName(req, res) {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const result = await lookupCallerIdentity(prisma, req.user, req.body?.phone);
+    if (result.status !== 200) return res.status(result.status).json({ error: "شما اجازه دسترسی به این بخش را ندارید." });
+    res.json(result.body);
+  } catch {
+    // Do not print the caller number or Prisma bind parameters to logs.
+    console.error("Caller identity lookup failed");
+    res.status(500).json({ error: "خطا در شناسایی گیرنده." });
+  }
+}
 
 // Powers the "search receiver, click it, auto-fill carrier" feature on the
 // shipment form.
@@ -87,4 +101,4 @@ async function setDefaultCarrier(req, res) {
   res.json({ receiver });
 }
 
-module.exports = { lookupByPhone, searchReceivers, upsertReceiverFromShipment, setDefaultCarrier };
+module.exports = { callerName, lookupByPhone, searchReceivers, upsertReceiverFromShipment, setDefaultCarrier };
