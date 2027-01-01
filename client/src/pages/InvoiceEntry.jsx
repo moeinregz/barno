@@ -16,6 +16,7 @@ import { formatIsoDate } from "../stages";
 import { todayIso } from "../utils/jalali";
 import { suggestNearestWarehouse } from "../nearestWarehouse";
 import { loadDraft, saveDraft, clearDraft } from "../utils/draft";
+import { invoiceQuantity } from "../utils/invoiceQuantity";
 
 // فرم کامل ثبت فاکتور (ادمین و کارمند) - معادل فرم قدیمی فاکس‌پرو، با ظاهر امروزی.
 // شرکت همکار همچنان از CompanyInvoiceForm استفاده می‌کند.
@@ -25,7 +26,7 @@ const toEn = (v) => String(v ?? "").replace(/[۰-۹]/g, (d) => String(d.charCode
 
 const digitsOnly = (value) => toEn(value).replace(/[^0-9]/g, "");
 
-const emptyItem = () => ({ productCode: "", trackingNo: "", title: "", receiptNumber: "", quantity: "", goodsValue: "" });
+const emptyItem = () => ({ productCode: "", trackingNo: "", title: "", receiptNumber: "", quantity: "1", goodsValue: "" });
 let keySeq = 0;
 const newKey = () => `k${Date.now()}-${keySeq++}`;
 const emptyParcel = (defaults = {}) => ({
@@ -57,7 +58,7 @@ const str = (v) => (v === null || v === undefined ? "" : String(v));
 const fromServerParcel = (x) => {
   const items = (Array.isArray(x.items) && x.items.length ? x.items : [{}]).map((it) => ({
     pickupCategory:it.pickupCategory, productCode: str(it.productCode), trackingNo: str(it.trackingNo), title: str(it.title), receiptNumber: str(it.receiptNumber),
-    quantity: str(it.quantity), goodsValue: str(it.goodsValue),
+    quantity: invoiceQuantity(it.quantity), goodsValue: str(it.goodsValue),
   }));
   const sum = items.reduce((a, it) => a + num(it.goodsValue), 0);
   return {
@@ -139,7 +140,7 @@ export default function InvoiceEntry() {
   const contract=contracts.find(c=>String(c.id)===String(pickup.contractId));
   const [senderName, setSenderName] = useState(draft?.senderName ?? "");
   const [sel, setSel] = useState(draft?.sel ?? 0);              // گیرنده‌ی در حال ویرایش
-  const [parcels, setParcels] = useState(draft?.parcels?.length ? draft.parcels : [emptyParcel()]);
+  const [parcels, setParcels] = useState(draft?.parcels?.length ? draft.parcels.map(p => ({...p, items: p.items?.length ? p.items.map(it => ({...it, quantity: invoiceQuantity(it.quantity)})) : [emptyItem()]})) : [emptyParcel()]);
   const [receiptMode, setReceiptMode] = useState(draft?.receiptMode || "separate");
   const [sharedReceipt, setSharedReceipt] = useState(draft?.sharedReceipt || null);
   const [receiptUploading, setReceiptUploading] = useState(false);
@@ -255,7 +256,7 @@ export default function InvoiceEntry() {
   const setItem = (pi, i, patch) => setP(pi, (x) => ({
     items: x.items.map((it, k) => {
       if (k !== i) return it;
-      return { ...it, ...patch, ...(!it.title.trim()&&patch.title?.trim()&&!it.quantity?{quantity:"1"}:{}) };
+      return { ...it, ...patch, quantity: invoiceQuantity(patch.quantity ?? it.quantity, invoiceQuantity(it.quantity)) };
     }),
   }));
   const addItem = (pi) => setP(pi, (x) => ({ items: [...x.items, emptyItem()] }));
@@ -293,7 +294,7 @@ export default function InvoiceEntry() {
   const [quote,setQuote]=useState(null);
   const quoteBody=JSON.stringify({companyId:Number(partnerCompanyId),parcels:parcels.map(p=>({
     id:p.id,repriceTariff:p._forceReprice===true,
-    items:p.items.filter(i=>i.title.trim()).map(i=>({title:i.title,quantity:i.quantity||null,goodsValue:i.goodsValue||0})),
+    items:p.items.filter(i=>i.title.trim()).map(i=>({title:i.title,quantity:Number(invoiceQuantity(i.quantity)),goodsValue:i.goodsValue||0})),
     goodsValue:goodsValueOf(p),insuranceType:p.insuranceType,insuranceCost:p.insuranceCost,extraFreightCost:p.extraFreightCost,receiverCity:p.receiverCity,freightCost:p.freightCost,vatCost:p.vatCost,isReturnLoad:p.isReturnLoad,paymentMethod:p.paymentMethod
   }))});
   useEffect(()=>{
@@ -325,7 +326,7 @@ export default function InvoiceEntry() {
     const out = (v) => (v === "" ? undefined : v);
     return parcels.map((x) => {
       const items = x.items.filter((it) => it.title.trim()).map((it) => ({
-        pickupCategory:it.pickupCategory||undefined, title: it.title.trim(), quantity: it.quantity === "" ? null : Number(it.quantity),
+        pickupCategory:it.pickupCategory||undefined, title: it.title.trim(), quantity: Number(invoiceQuantity(it.quantity)),
         receiptNumber: it.receiptNumber.trim() || null, trackingNo: it.trackingNo.trim() || null,
         ...(String(it.productCode).trim() ? { productCode: String(it.productCode).trim() } : {}),
         goodsValue: it.goodsValue === "" ? null : Number(it.goodsValue),
@@ -368,7 +369,7 @@ export default function InvoiceEntry() {
     if (bad !== -1) { setSel(bad); setError(`نام گیرنده‌ی ${bad + 1} را وارد کنید.`); return; }
     const invalidItems=parcels.findIndex(x=>x.items.some(it=>it.title.trim()
       ? !Number.isSafeInteger(Number(it.quantity))||Number(it.quantity)<=0
-      : Boolean(it.productCode||it.receiptNumber||it.quantity||it.goodsValue)));
+      : Boolean(it.productCode||it.trackingNo||it.receiptNumber||it.goodsValue||invoiceQuantity(it.quantity)!=="1")));
     if(invalidItems>=0){setSel(invalidItems);setError("نام کالا و تعداد صحیح مثبت را برای تمام اقلام گیرنده وارد کنید.");return;}
     const incomplete=prices.findIndex((q,i)=>q?.error||(!parcels[i]?.id&&q?.partialTariff&&parcels[i]?.freightCost===""));
     if(incomplete>=0){setSel(incomplete);setError(prices[incomplete].error||("تعرفه این اقلام کامل نیست: "+prices[incomplete].missingTariffs.join("، ")+"؛ کرایه کل را دستی وارد کنید."));return;}
@@ -627,7 +628,7 @@ export default function InvoiceEntry() {
                       </td>
                       <td className="w-24 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" placeholder="10101" value={it.productCode} onChange={(e) => setItem(i, k, { productCode: digitsOnly(e.target.value) })} /></td>
                       <td className="px-1 py-1"><input className="input" dir="ltr" value={it.receiptNumber} onChange={(e) => setItem(i, k, { receiptNumber: e.target.value })} /></td>
-                      <td className="w-16 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" value={it.quantity} onChange={(e) => setItem(i, k, { quantity: digitsOnly(e.target.value) })} /></td>
+                      <td className="w-16 px-1 py-1"><input className="input" dir="ltr" inputMode="numeric" aria-label="تعداد کالا" value={invoiceQuantity(it.quantity)} onFocus={e => e.target.select()} onChange={(e) => setItem(i, k, { quantity: e.target.value })} /></td>
                       <td className="px-1 py-1"><MoneyInput className="input" value={it.goodsValue} onChange={(e) => setItem(i, k, { goodsValue: e.target.value })} /></td>
                       {isAdmin&&<td className="px-2 text-center font-bold text-navy">{it.title.trim()?((v)=>v==null?"تعرفه ندارد":fmt(v))(prices[i]?.lineFares?.[p.items.slice(0,k).filter(x=>x.title.trim()).length]):"—"}</td>}
                     </tr>
