@@ -1,3 +1,4 @@
+import WarehouseAssignments from "../components/WarehouseAssignments";
 import {DeliveryOptions} from "../components/DeliveryProof";
 import FreightIncreases from "../components/FreightIncreases";
 import CustomerRoutes from "../components/CustomerRoutes";
@@ -139,6 +140,7 @@ function RowModal({ options, table, row, mode: initialMode, cities, senders, peo
         <div className="p-4 sm:p-6 bg-bg/40">
           {mode === "view" ? (
             <div className="space-y-4">
+              {table.key === "unloadingWarehouses" && !row.readOnly && <WarehouseAssignments warehouseId={row.id} onSaved={onSaved} />}
               {sections.map((sec) => (
                 <section key={sec.title} className="rounded-2xl border border-line bg-white p-4">
                   <h3 className="mb-3 text-sm font-extrabold text-navy flex items-center gap-2">

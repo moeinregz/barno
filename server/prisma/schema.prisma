@@ -226,6 +226,8 @@ model DestinationHub {
 // اصلاح کند - نزدیک‌ترین‌یابی همیشه از همین جدول خوانده می‌شود، نه از
 // روی متن شهرستان که فقط برای پیدا کردن مرکز شهر اولیه استفاده شده.
 model UnloadingWarehouse {
+  operatorAssignments WarehouseOperatorAssignment[]
+  carrierAssignments WarehouseCarrierAssignment[]
   defaultCarrierCode String?
   defaultCarrier BaseCarrier? @relation(fields: [defaultCarrierCode], references: [code], onDelete: SetNull, onUpdate: Cascade)
   @@index([defaultCarrierCode])
@@ -468,6 +470,12 @@ model Parcel {
   returnDriver String?
   returnMode String?
   unloadingWarehouseId Int?
+  unloadingOperatorPersonId Int?
+  assignedCarrierCode String?
+  assignedCarrierId Int?
+  @@index([unloadingOperatorPersonId])
+  @@index([assignedCarrierCode])
+  @@index([assignedCarrierId])
   warehouseIssue Boolean @default(false)
   issueResolved Boolean @default(false)
   receiverDeniedAt DateTime?
@@ -548,6 +556,8 @@ model Parcel {
   unloadSettleBy       String? @db.VarChar(60)
   unloadPercent        Float? // هزینه تخلیه بار (درصد)
   unloadCarryToSite    Float? // هزینه حمل تا محل به تخلیه بار
+  receiverConsentedDeliveryFee Boolean @default(false) // گیرنده/مشتری هزینه حمل تا محل را با رضایت خودش پرداخت کرد
+  receiverConsentedUnloadingFee Boolean @default(false) // گیرنده/مشتری هزینه تخلیه بار را با رضایت خودش پرداخت کرد
   unloadCarryToTrip    Float? // هزینه حمل تا محل به سفر
   unloadOutOfCityExtra Float? // اضافه خارج شهر (تخلیه بار)
   postInsuranceCost    Float? // بیمه پسکرایه
@@ -728,6 +738,7 @@ model BaseGoods {
 }
 
 model BaseCarrier {
+  warehouseCarrierAssignments WarehouseCarrierAssignment[]
   defaultWarehouses UnloadingWarehouse[]
   defaultRoutes BaseUnloading[]
   id        Int      @id @default(autoincrement())
@@ -970,6 +981,7 @@ model ParcelIssue {
 
 // «اشخاص» (اطلاعات پایه): هر شخص/شرکتی که با آن طرف حساب هستیم
 model BasePerson {
+  warehouseOperatorAssignments WarehouseOperatorAssignment[]
   id            Int      @id @default(autoincrement())
   name          String
   role          String? // نقش: فرستنده، راننده، باربری، تخلیه‌کننده، ...
@@ -1141,4 +1153,24 @@ model DeliveryOtp {
   hash String @db.VarChar(64)
   sentAt DateTime
   attempts Int @default(0)
+}
+
+model WarehouseOperatorAssignment {
+  warehouseId Int
+  personId Int
+  warehouse UnloadingWarehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  person BasePerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([warehouseId, personId])
+  @@index([personId])
+}
+
+model WarehouseCarrierAssignment {
+  warehouseId Int
+  carrierCode String
+  warehouse UnloadingWarehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  carrier BaseCarrier @relation(fields: [carrierCode], references: [code], onDelete: Cascade)
+
+  @@id([warehouseId, carrierCode])
+  @@index([carrierCode])
 }

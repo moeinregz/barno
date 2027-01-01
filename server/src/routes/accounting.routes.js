@@ -27,6 +27,17 @@ router.post("/city",run(async req=>{
     return tx.baseLedgerEntry.create({data});
   },{isolationLevel:"Serializable"});
 }));
+router.get("/city-receipts/carriers",run(async req=>{
+  const account=await db.user.findUnique({where:{id:req.user.id},select:{role:true,isActive:true}});
+  if(!account?.isActive||account.role!=="ADMIN")throw Object.assign(new Error("دسترسی نامعتبر."),{status:403});
+  return (await db.baseCarrier.findMany({where:require("../services/partyDirectory.service").officialCarrier,
+    select:{name:true},distinct:["name"],orderBy:{name:"asc"}})).map(x=>x.name);
+}));
+router.put("/city-receipts/:id",run(async req=>{
+  const account=await db.user.findUnique({where:{id:req.user.id},select:{role:true,isActive:true}});
+  if(!account?.isActive||account.role!=="ADMIN")throw Object.assign(new Error("دسترسی نامعتبر."),{status:403});
+  return require("../services/cityReceiptEdit").editCityReceipt(db,Number(req.params.id),req.body,req.user.id);
+}));
 router.post("/carrier-quote",run(async({body})=>{
   const parcel=await db.parcel.findUnique({where:{id:Number(body.id)}});
   check(parcel&&typeof body.carrierName==="string");
@@ -97,7 +108,7 @@ router.get("/report",run(async({query:q})=>{
   let cursor=0;
   for(;;){
     const batch=await db.parcel.findMany({where:{invoice,id:{gt:cursor},...(pending?{financeTerms:{not:null},paymentMethod:"POSTPAID",postReceivedAt:null}:{})},orderBy:{id:"asc"},take:500,
-      include:{invoice:{select:{id:true,registeredAt:true,createdByUserId:true,invoiceNumber:true,companyName:true,senderName:true}}}});
+      include:{invoice:{select:{id:true,registeredAt:true,createdByUserId:true,invoiceNumber:true,companyName:true,senderName:true,paymentStatus:true}}}});
     rows.push(...batch.map(p=>line(p,map)));
     if(batch.length<500)break;
     cursor=batch.at(-1).id;

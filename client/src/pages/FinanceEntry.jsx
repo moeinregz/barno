@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HandCoins, Play, Trash2, Plus, Loader2, Inbox } from "lucide-react";
+import {useSearchParams} from "react-router-dom";
+import PartyReceiptPanel,{GroupSummary,accountCities} from "../components/PartyReceiptPanel";
 import {AccountLayout as Layout} from "../components/Accounts";
 import JalaliDateInput from "../components/JalaliDateInput";
 import MoneyInput from "../components/MoneyInput";
@@ -12,12 +14,11 @@ const KIND_OPTS = [["customers", "ارسال کننده"], ["carriers", "بار�
 const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 const TYPE_LABEL = { ACCRUAL: "سفارش", RECEIPT: "دریافت", PAYMENT: "پرداخت" };
 
-export default function FinanceEntry() {
+function LegacyEntry({kind}) {
   const defaults = useMemo(() => {
     const jy = todayJalali().jy;
     return { from: jalaliToIso(jy, 1, 1), to: jalaliToIso(jy, 12, jalaliMonthLength(jy, 12)) };
   }, []);
-  const [kind, setKind] = useState("customers");
   const [parties, setParties] = useState([]);
   const [partyKey, setPartyKey] = useState("");
   const [partyQ, setPartyQ] = useState("");
@@ -85,32 +86,9 @@ export default function FinanceEntry() {
   const setD = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
 
   return (
-    <Layout wide>
-      <div className="relative mb-5 overflow-hidden rounded-xl2 bg-gradient-to-l from-[#128A56] to-[#3DB383] p-5 text-white shadow-bold-sm sm:p-6">
-        <div className="absolute -left-10 -top-10 h-40 w-40 rounded-full bg-white/10" />
-        <div className="relative flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20"><HandCoins size={24} /></div>
-          <div>
-            <h1 className="text-2xl font-extrabold">امور مالی</h1>
-            <p className="text-sm opacity-85">ثبت دریافت و پرداخت برای فرستنده، باربری یا تخلیه بار</p>
-          </div>
-        </div>
-      </div>
-
-      {err && <div className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{err}</div>}
-
-      <div className="mb-4 grid gap-4 rounded-xl2 border border-line bg-white p-4 shadow-card lg:grid-cols-[auto_1fr_auto]">
-        <div>
-          <div className="label">طرف حساب</div>
-          <div className="flex gap-2 lg:flex-col">
-            {KIND_OPTS.map(([k, l]) => (
-              <label key={k} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold transition ${kind === k ? "border-navy bg-navy text-white" : "border-line text-navy hover:bg-accent-soft"}`}>
-                <input type="radio" className="hidden" checked={kind === k} onChange={() => setKind(k)} /> {l}
-              </label>
-            ))}
-          </div>
-        </div>
-
+    <>
+      {err && <div role="alert" className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{err}</div>}
+      <div className="mb-4 grid gap-4 rounded-xl2 border border-line bg-white p-4 shadow-card lg:grid-cols-[1fr_auto]">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="label">انتخاب {KIND_OPTS.find(([k]) => k === kind)[1]}</label>
@@ -149,7 +127,7 @@ export default function FinanceEntry() {
             <tbody>
               {(entries || []).map((e) => (
                 <tr key={e.id}>
-                  <td className="text-center"><button type="button" onClick={() => del(e.id)} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" title="حذف"><Trash2 size={15} /></button></td>
+                  <td className="text-center">{["ACCRUAL","RECEIPT","PAYMENT"].includes(e.entryType)&&!e.protectedPayment&&<button type="button" onClick={() => del(e.id)} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" title="حذف"><Trash2 size={15} /></button>}</td>
                   <td className="tabular-nums">{formatIsoDate(e.entryDate)}</td>
                   <td dir="ltr" className="text-right">{e.receiptNo || "—"}</td>
                   <td dir="ltr" className="money-amount tabular-nums text-success text-right">{e.entryType === "RECEIPT" ? fmt(e.amount) : e.entryType === "ACCRUAL" ? <span className="text-gold-dark">{fmt(e.amount)}</span> : ""}</td>
@@ -197,6 +175,43 @@ export default function FinanceEntry() {
           </div>
         </div>
       </div>
-    </Layout>
+    </>
   );
+}
+
+function ReceiptEntry({kind,initialKey,initialRange}){
+ const defaults=useMemo(()=>{const jy=todayJalali().jy;return {from:jalaliToIso(jy,1,1),to:jalaliToIso(jy,12,jalaliMonthLength(jy,12))}},[]);
+ const start={from:initialRange?.from||defaults.from,to:initialRange?.to||defaults.to};
+ const [range,setRange]=useState(start),[applied,setApplied]=useState(start),[data,setData]=useState(null),[key,choose]=useState(initialKey||""),[err,setErr]=useState(""),[busy,setBusy]=useState(false),[q,search]=useState("");
+ async function load(next=applied){
+  setBusy(true);setErr("");
+  try{const {data:d}=await api.get(`/admin/finance/${kind}/groups`,{params:next});setData(d);}
+  catch(e){setErr(e.response?.data?.error||"خواندن طرف‌های حساب ناموفق بود.");}finally{setBusy(false);}
+ }
+ useEffect(()=>{load()},[kind,applied]);
+ const rows=(data?.rows||[]),filtered=rows.filter(r=>r.key===key||[r.name,r.personName,...accountCities(r)].join(" ").includes(q.trim()));
+ const current=rows.find(r=>r.key===key);
+ return <>
+  <div className="card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+   <label className="label">جستجوی شخص یا شهر<input className="input" value={q} onChange={e=>search(e.target.value)}/></label>
+   <label className="label">طرف حساب<select aria-label="طرف حساب رسیدها" className="input" value={key} onChange={e=>choose(e.target.value)}><option value="">انتخاب کنید</option>{filtered.map(r=><option key={r.key} value={r.key}>{r.name} · {r.cityCount??accountCities(r).length} شهر</option>)}</select></label>
+   <label className="label">از تاریخ<JalaliDateInput value={range.from} onChange={from=>setRange(r=>({...r,from}))}/></label>
+   <label className="label">تا تاریخ<JalaliDateInput value={range.to} onChange={to=>setRange(r=>({...r,to}))}/></label>
+   <button className="btn-primary sm:col-span-2 lg:col-span-4" disabled={busy||!range.from||!range.to} onClick={()=>{if(range.from>range.to){setErr("بازه تاریخ معتبر نیست.");return;}setApplied({...range})}}>{busy?"در حال دریافت…":"اعمال بازه"}</button>
+  </div>
+  {err&&<p role="alert" className="rounded-xl bg-danger-soft p-3 text-danger">{err}</p>}
+  {current?<><GroupSummary row={current} kind={kind}/><PartyReceiptPanel key={current.key} kind={kind} group={current} from={applied.from} to={applied.to} onChanged={()=>load()}/></>:<p className="card p-6 text-center text-sm text-ink-soft">طرف حساب را انتخاب کنید تا ریز رسیدها نمایش داده شود.</p>}
+ </>;
+}
+export default function FinanceEntry(){
+ const [params]=useSearchParams();
+ const initial=KIND_OPTS.some(([kind])=>kind===params.get("kind"))?params.get("kind"):"customers";
+ const [kind,setKind]=useState(initial),[manual,setManual]=useState(false);
+ const initialKey=kind===initial?params.get("partyKey")||"":"";
+ return <Layout wide>
+  <header className="flex flex-wrap items-center gap-3 rounded-xl2 bg-gradient-to-l from-[#128A56] to-[#3DB383] p-5 text-white shadow-card"><HandCoins size={28}/><div className="flex-1"><h1 className="text-xl font-extrabold">دریافت و پرداخت</h1><p className="text-sm opacity-85">ثبت گردش و پرداخت واقعی به تفکیک رسید</p></div></header>
+  <nav aria-label="نوع حساب" className="card flex flex-wrap items-center gap-2 p-3">{KIND_OPTS.map(([k,l])=><button type="button" key={k} aria-pressed={kind===k} className={kind===k?"btn-primary":"btn-ghost"} onClick={()=>{setKind(k);setManual(false)}}>{l}</button>)}
+   {kind!=="customers"&&<button className="btn-ghost ms-auto" type="button" onClick={()=>setManual(v=>!v)}>{manual?"بازگشت به ریز رسیدها":"ثبت دستی / دفتر حساب"}</button>}</nav>
+  {kind==="customers"||manual?<LegacyEntry key={kind} kind={kind}/>:<ReceiptEntry key={kind} kind={kind} initialKey={initialKey} initialRange={kind===initial?{from:params.get("from"),to:params.get("to")}:undefined}/>}
+ </Layout>;
 }

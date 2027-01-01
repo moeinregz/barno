@@ -29,6 +29,25 @@ router.get("/foxpro-auto-route", requireRole("ADMIN", "EMPLOYEE"), getFoxproAuto
 router.put("/foxpro-auto-route", requireRole("ADMIN"), setFoxproAutoRoute);
 router.get("/nearest", findNearestWarehouseRoute);
 router.get("/geocode-search", geocodeSearch);
+const assignments = require("../services/warehouseAssignments");
+const db = require("../config/prisma");
+const handler = fn => async (req, res, next) => {
+  try {
+    const current=await db.user.findUnique({where:{id:req.user.id},select:{role:true,isActive:true}});
+    if(!current?.isActive||current.role!=="ADMIN")return res.status(403).json({error:"دسترسی مدیریت انبار معتبر نیست."});
+    const id = Number(req.params.id);
+    if (req.params.id != null && (!Number.isInteger(id) || id < 1 || id > 2147483647)) {
+      return res.status(400).json({ error: "شناسهٔ انبار معتبر نیست." });
+    }
+    return res.json(await fn(id, req.body));
+  } catch (e) {
+    if (e.status === 400 || e.status === 404) return res.status(e.status).json({ error: e.message });
+    next(e);
+  }
+};
+router.get("/assignment-options", requireRole("ADMIN"), handler(() => assignments.options(db)));
+router.get("/:id/assignments", requireRole("ADMIN"), handler(id => assignments.read(db, id)));
+router.put("/:id/assignments", requireRole("ADMIN"), handler((id, body) => assignments.save(db, id, body)));
 router.patch("/:id", requireRole("ADMIN"), updateWarehouse);
 router.post("/:id/regeocode", requireRole("ADMIN"), regeocodeWarehouse);
 

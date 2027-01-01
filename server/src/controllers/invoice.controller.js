@@ -905,7 +905,16 @@ async function buildParcelCreateData(p, trackingCode,company) {
     const w=await match.resolve(prisma,{...data,unloadingWarehouseId:data.unloadingWarehouseId||p.unloadingWarehouseId},company);
     if(w){
       data.unloadingWarehouseId=w.id;
-      data.carrierName ||= match.routeCarrier(w)||null;
+      data.unloadingOperatorPersonId = w.personId ?? null;
+      if (!data.carrierName) {
+        data.carrierName = match.routeCarrier(w) || null;
+        if (w.defaultCarrier?.name) {
+          // Snapshot the existing explicit city-specific account, if uniquely configured.
+          const cityAccount = w.defaultCarrierCode ? await require("../services/partyDirectory.service").exactCityCarrier(prisma, w.defaultCarrierCode, w) : null;
+          data.assignedCarrierId = cityAccount?.id ?? w.defaultCarrier.id;
+          data.assignedCarrierCode = cityAccount?.code ?? w.defaultCarrierCode;
+        }
+      }
     }else if(!isFoxproCreate){
       data.destinationHub=null;
       data.unloadingWarehouseId=null;
@@ -960,11 +969,6 @@ async function buildParcelUpdateData(p, existing) {
         // خطای geocode نباید جلوی خودِ آپدیت را بگیرد.
       }
     }
-    if (!merged.carrierName) {
-      const name = await defaultCarrierName(prisma, merged);
-      if (name) data.carrierName = merged.carrierName = name;
-    }
-
     // اگر ادمین مرحله را دستی گذاشته باشد، sync آن را برنمی‌گرداند.
     if (!existing.stageManual) {
       const stage = computeAutoStage(merged);

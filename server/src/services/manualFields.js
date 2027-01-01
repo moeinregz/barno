@@ -1,6 +1,6 @@
 const {parseItems}=require("../utils/parcelItems");
 const saved=p=>new Set(JSON.parse(p.manualFields||"[]"));
-const keys=["receiverName","receiverAddress","receiverCity","receiverPhone","receiverTel","havaleNumber","trackingCode","receiptNumber","customerCode","carrierName","destinationHub","content","goodsValue","goodsQuantity","notes","promisedDeliveryDate","promisedDeliveryNote","deliveryMethod","paymentMethod","insuranceType","carrierFreightCost","pickupSender","isReturnLoad","receivedFromReceiver"];
+const keys=["receiverName","receiverAddress","receiverCity","receiverPhone","receiverTel","havaleNumber","trackingCode","receiptNumber","customerCode","carrierName","destinationHub","content","goodsValue","goodsQuantity","notes","promisedDeliveryDate","promisedDeliveryNote","deliveryMethod","paymentMethod","insuranceType","carrierFreightCost","pickupSender","isReturnLoad","receivedFromReceiver","receiverConsentedDeliveryFee","receiverConsentedUnloadingFee"];
 const titles=p=>(parseItems(p.items)||[]).map(i=>String(i.title||"").trim());
 function record(p,data){
   const flags=saved(p);

@@ -25,6 +25,7 @@ function line(p,provinces){
     region:province,city:p.receiverCity||"نامشخص",agent:i.createdByUserId,receiptUser:p.receiptUserId,
     receiver:p.receiverName,tracking:p.trackingCode,receipt:p.receiptNumber,scan:p.carrierReceiptUrl,goods:p.content,
     carrierName:p.carrierName,hub:p.destinationHub,delivered:p.isTahvil,method:p.deliveryMethod,
+    cityReceipt:require("./cityReceiptEdit").project(p),
     post,collector:p.postCollector,received:p.postReceivedAt,receivedAmount:p.postReceivedAmount,claim:post?due(p,p.postCollector):null,
     units:n(p.goodsQuantity),fare,vat,insurance,carrier,unload,extra,tax,clearance,revenue,expense,profit:revenue-expense,
     missing:amount==null||p.carrierFreightCost==null?1:0};

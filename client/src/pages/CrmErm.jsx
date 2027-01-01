@@ -15,6 +15,7 @@ import { Cell, CompactCell } from "../components/DetailGrid";
 import "../styles/compact-recipient.css";
 import "../styles/crm-detail-panel.css";
 import DeliveryProof from "../components/DeliveryProof";
+import ReceiverPaymentConsent from "../components/ReceiverPaymentConsent";
 
 
 import MoneyInput from "../components/MoneyInput";
@@ -226,7 +227,7 @@ function RecipientTracking({ focusId, onDial }) {
                   </tr>,
                   open && (
                     <tr key={`${r.id}-d`} className="border-t border-gold bg-gold-soft/40">
-                      <td colSpan={CRM_COLS.length} className="p-0"><Drawer d={details[r.id]} row={r} locked={locked} onTick={(p) => tick(r, p)} onCalls={() => setCallsFor(r.id)} onResend={() => resend(r)} resending={resending === r.id} onSaved={async () => { await load({ silent: true }); await loadDetail(r.id); }} /></td>
+                      <td colSpan={CRM_COLS.length} className="p-0"><Drawer d={details[r.id]} row={r} locked={locked} onTick={(p) => tick(r, p)} onCalls={() => setCallsFor(r.id)} onResend={() => resend(r)} resending={resending === r.id} onConsentSaved={patch=>setDetails(current=>({...current,[r.id]:{...current[r.id],...patch}}))} onSaved={async () => { await load({ silent: true }); await loadDetail(r.id); }} /></td>
                     </tr>
                   ),
                 ];
@@ -303,13 +304,23 @@ function CrmDetailSection({ title, children }) {
 }
 
 // کشوی اطلاعات زیر هر ردیف: فیلدهای ویرایش‌شدنی و وضعیت‌ها به صورت کارت‌های هم‌تراز.
-function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved }) {
+function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved, onConsentSaved }) {
   const { pick, picker } = usePettyCashPicker();
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
 
-  useEffect(() => { if (d) setDraft(draftOf(d)); }, [d]);
+  // A saved consent patch must not discard unsaved expense edits.
+  const previousDetail = useRef(null);
+  useEffect(() => {
+    if (!d) return;
+    const old = previousDetail.current;
+    previousDetail.current = d;
+    const consentFields = new Set(["receiverConsentedDeliveryFee","receiverConsentedUnloadingFee"]);
+    const onlyConsentChanged = old && [...new Set([...Object.keys(old),...Object.keys(d)])]
+      .every(key => consentFields.has(key) || Object.is(old[key],d[key]));
+    if (!onlyConsentChanged) setDraft(draftOf(d));
+  }, [d]);
   if (!d || !draft) return <div className="py-2 text-center"><Loader2 size={16} className="mx-auto animate-spin" /></div>;
 
   const orig = draftOf(d);
@@ -394,6 +405,7 @@ function Drawer({ d, row, locked, onTick, onCalls, onResend, resending, onSaved 
             <MoneyInput className="input h-8 w-full" value={draft.waitingCost} onChange={(e) => set("waitingCost", e.target.value)} />
           </Cell>
           <Cell label="توضیح معطلی">{ti("waitingNote")}</Cell>
+          <ReceiverPaymentConsent key={row.id} detail={{...d,id:row.id}} onSaved={onConsentSaved}/>
         </CrmDetailSection>
       </div>
 

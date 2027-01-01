@@ -1,6 +1,7 @@
 const { goodsCategories } = require("../services/goodsCategories");
 const { shipmentFilters } = require("../utils/shipmentFilters");
 const pettyCash = require("../services/pettyCash.service");
+const receiverPaymentConsent = require("../services/receiverPaymentConsent");
 // صفحه‌ی CRM / ERM (کارمند و ادمین): لیست گیرنده‌ها با فیلتر، جزئیات هر گیرنده و تیک مراحل (ارسال / رسیده / تحویل).
 // مرسوله‌های فاکس‌پرو مرحله را از خود فاکس‌پرو می‌گیرند و تیک دستی برایشان قفل است (مگر ادمین عمداً باز کند)؛
 // مرسوله‌هایی که از خود سایت ثبت شده‌اند، مرحله را فقط از همین تیک‌ها می‌گیرند.
@@ -116,6 +117,7 @@ async function detail(req, res) {
         declaredCarrierFreightCost: p.declaredCarrierFreightCost, carrierCityCost: p.carrierCityCost,
         freightCost: p.freightCost, unloadCarryToTrip: p.unloadCarryToTrip, unloadOutOfCityExtra: p.unloadOutOfCityExtra,
         unloadPercent: p.unloadPercent, defaultUnloadPercent: defaultFloor, unloadCarryToSite: p.unloadCarryToSite,
+        ...receiverPaymentConsent.values(p),
         unloadFee: p.unloadPercent == null ? null : Math.round(p.unloadPercent / 100 * (p.declaredCarrierFreightCost ?? 0)),
         unloadTotal: require("../services/warehouseMatch").fee({...p,unloadPercent:p.unloadPercent??defaultFloor})+(p.unloadCarryToSite??0),
         ambassadorCost: p.ambassadorCost,
@@ -300,6 +302,11 @@ async function setArrivalExpense(req, res) {
   }
 }
 
+async function setReceiverPaymentConsent(req,res) {
+  try { res.json(await receiverPaymentConsent.updateReceiverPaymentConsent(prisma,Number(req.params.id),req.body,req.user)); }
+  catch (err) { fail(res,err); }
+}
+
 async function ambassadors(req, res) {
   try {
     const id = Number(req.query.parcelId);
@@ -385,4 +392,4 @@ async function resendSms(req, res) {
   } catch (err) { fail(res, err); }
 }
 
-module.exports = { sendDeliveryOtp, ambassadors, list, detail, setFlags, setInfo, setArrivalExpense, saveArrivalNotes, resendSms, applyFlags, buildWhere, rowOf };
+module.exports = { sendDeliveryOtp, ambassadors, list, detail, setFlags, setInfo, setArrivalExpense, setReceiverPaymentConsent, saveArrivalNotes, resendSms, applyFlags, buildWhere, rowOf };

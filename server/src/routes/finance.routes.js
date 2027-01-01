@@ -3,7 +3,15 @@ const { verifyToken, requireRole } = require("../middleware/auth");
 const c = require("../controllers/finance.controller");
 
 // طلب و بدهی مشتریان/باربری‌ها/تخلیه بارها - فقط ادمین
-router.use(verifyToken, requireRole("ADMIN"));
+router.use(verifyToken, requireRole("ADMIN"), async (req,res,next)=>{
+  // This release is independent of the pending global session hardening.
+  // Sensitive finance operations still check the live account on every call.
+  try{
+    const current=await require("../config/prisma").user.findUnique({where:{id:req.user.id},select:{role:true,isActive:true}});
+    if(!current?.isActive||current.role!=="ADMIN")return res.status(403).json({error:"دسترسی مالی معتبر نیست."});
+    next();
+  }catch(e){next(e);}
+});
 const settlement = require("../config/prisma").fundSettlement;
 router.use("/settlements/:kind", (req,res,next) => {
   if (!["customers","carriers","unloadings","receivers","ambassadors"].includes(req.params.kind))
@@ -37,6 +45,11 @@ router.get("/ambassadors/fund", async (req, res, next) => {
 });
 router.get("/ledger", c.ledger); // دفتر حساب (گزارشات مالی)
 router.get("/parties/:kind", c.parties);
+router.get("/:kind/groups", c.groupedSummary);
+router.get("/:kind/receipts", c.receiptRows);
+router.patch("/:kind/receipts/:id", c.receiptEdit);
+router.post("/:kind/receipts/:id/payment", c.receiptPayment);
+router.post("/:kind/receipts/:id/pay", c.receiptPayment);
 router.get("/:kind", c.summary); // kind: customers | carriers | unloadings
 router.get("/:kind/entries", c.listEntries);
 router.post("/:kind/entries", c.addEntry);

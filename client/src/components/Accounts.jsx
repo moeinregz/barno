@@ -1,4 +1,5 @@
 import CityCash from "./CityCash";
+import CityReceipts from "./CityReceipts";
 import {useState,useEffect} from "react";
 import {Link,useLocation} from "react-router-dom";
 import Layout from "./Layout";
@@ -66,12 +67,13 @@ function Collection({row:r,run}){
 export default function Accounts({view}){
  const [pending,onlyPending]=useState(view==="post"&&new URLSearchParams(location.search).has("pending"));
  const [range,setRange]=useState(()=>period()),[data,set]=useState(null),[error,err]=useState(""),[selected,choose]=useState(""),[q,search]=useState(""),[page,go]=useState(1),[refresh,reload]=useState(0),[busy,lock]=useState(false);
- const key=view==="company"?"company":"city",post=view==="post";
+ const key=view==="company"?"company":"city",post=view==="post",city=view==="city";
  useEffect(()=>{
- const c=new AbortController();set(null);err("");choose("");go(1);
+ const c=new AbortController();set(null);err("");if(!city){choose("");go(1);}
  if(range.from&&range.to)api.get("/accounting/report",{params:{...range,pending:pending?1:undefined},signal:c.signal}).then(r=>{if(!c.signal.aborted)set(r.data)}).catch(e=>{if(!c.signal.aborted)err(e.response?.data?.error||"بارگذاری گزارش ناموفق بود")});
  return()=>c.abort();
  },[range,refresh,pending]);
+ useEffect(()=>{if(city){choose("");go(1)}},[range.from,range.to,pending,city]);
  async function run(fn){if(busy)return;lock(true);try{await fn();reload(n=>n+1)}catch(e){err(e.response?.data?.error||"ثبت انجام نشد")}finally{lock(false)}}
  const rows=(data?.rows||[]).filter(r=>(!post||r.post)&&[r.city,r.receiver,r.company,r.tracking,r.receipt,r.carrierName].some(t=>String(t||"").includes(q)));
  const groups=new Map();
@@ -86,6 +88,7 @@ export default function Accounts({view}){
  <div className="card flex flex-wrap items-end gap-3 p-4">{post&&<label><input type="checkbox" checked={pending} onChange={e=>onlyPending(e.target.checked)}/> وصول‌نشده‌های ثبت جدید · همه دوره‌ها</label>}{!pending&&<><label>از تاریخ<JalaliDateInput value={range.from} onChange={from=>setRange({...range,from})}/></label><label>تا تاریخ<JalaliDateInput value={range.to} onChange={to=>setRange({...range,to})}/></label>
  {[0,-1].map(o=><button key={o} className="btn-ghost" onClick={()=>setRange(period(o))}>{o?"ماه قبل":"این ماه"}</button>)}
  </>}
+ {city&&data&&<label className="text-sm">نمای شهر<select className="input" aria-label="فیلتر شهر" value={selected} onChange={e=>{choose(e.target.value);go(1)}}><option value="">همه رسیدهای بازه</option>{[...groups.keys()].sort((a,b)=>a.localeCompare(b,"fa")).map(name=><option key={name}>{name}</option>)}</select></label>}
  {view!=="staff"&&<input className="input !w-64" placeholder="شهر، گیرنده، رسید، شرکت، رهگیری" value={q} onChange={e=>{search(e.target.value);choose("");go(1)}}/>}
  <button className="btn-ghost print:hidden" onClick={()=>window.print()}>چاپ نمای فعلی</button><small>واحد مبالغ · ریال</small></div>
  {error&&<p role="alert" className="text-danger">{error}</p>}
@@ -97,11 +100,12 @@ export default function Accounts({view}){
  <td><button className="btn-ghost" onClick={()=>{choose(name===selected?"":name);go(1)}}>{name} ↙</button></td><td>{fmt(r.count)}</td>{Object.keys(fields).map(k=><td key={k}>{fmt(r[k])}</td>)}<td>{fmt(r.revenue>0?100*r.profit/r.revenue:null)}</td><td>{r.missing}</td></tr>)}</Table>}
  {view==="city"&&selected&&selected!=="نامشخص"&&<CityCash key={selected} city={selected} range={range}/>}
  <h2 className="font-bold">{post?"پیگیری وصول پس‌کرایه":"ریز رسیدها"} · {selected||"همه"} {selected&&<button className="btn-ghost" onClick={()=>{choose("");go(1)}}>رفع انتخاب</button>}</h2>
+ {city?<CityReceipts rows={details} page={page} setPage={go} onSaved={()=>reload(n=>n+1)}/>:<>
  <Table headers={["رهگیری","وصول پس‌کرایه","فاکتور","تاریخ","شرکت","گیرنده","شهر","کالا","تعداد","باربری","تخلیه بار","رسید","تحویل",...Object.values(fields)]}>
  {details.slice((page-1)*50,page*50).map(r=><tr key={r.id}><td><Link className="text-teal" to={"/finance-invoice?id="+r.invoiceId}>{r.tracking}</Link></td><td><Collection row={r} run={run}/></td>
  {[r.invoice,formatIsoDate(r.date),r.company,r.receiver,r.city,r.goods,r.units,r.carrierName,r.hub].map((v,i)=><td key={i}>{v||"—"}</td>)}
  <td>{r.scan?<a href={fileUrl(r.scan)} target="_blank" rel="noreferrer" className="text-teal">{r.receipt||"مشاهده رسید"}</a>:r.receipt||"—"}</td><td>{r.delivered?"تحویل شد":"در جریان"}</td>{Object.keys(fields).map(k=><td key={k}>{fmt(r[k])}</td>)}</tr>)}
- </Table><div className="flex items-center gap-3"><button className="btn-ghost" disabled={page===1} onClick={()=>go(page-1)}>قبلی</button>{page} از {Math.max(1,Math.ceil(details.length/50))}<button className="btn-ghost" disabled={page*50>=details.length} onClick={()=>go(page+1)}>بعدی</button></div></>}
+ </Table><div className="flex items-center gap-3"><button className="btn-ghost" disabled={page===1} onClick={()=>go(page-1)}>قبلی</button>{page} از {Math.max(1,Math.ceil(details.length/50))}<button className="btn-ghost" disabled={page*50>=details.length} onClick={()=>go(page+1)}>بعدی</button></div></>}</>}
  </>}
  </AccountLayout>
 }

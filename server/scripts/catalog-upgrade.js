@@ -70,6 +70,7 @@ async function upgrade(){
    }
    await tx.$executeRaw`UPDATE AppSettings SET catalogReady=1 WHERE id=1`;
  },{timeout:120000,isolationLevel:"Serializable"});
+ await require("./finance-v2-upgrade")(db);
  console.log("Catalog upgrade complete");
 }
 module.exports=upgrade;

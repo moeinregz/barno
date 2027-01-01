@@ -13,7 +13,7 @@ function choose(rows,p,exclude=new Set()){
  if(new Set(list.map(w=>norm(w.province))).size>1)return null;
  return list.find(w=>w.defaultForCity)||list.sort((a,b)=>a.id-b.id)[0];
 }
-const include={defaultCarrier:{select:{name:true}}};
+const include={defaultCarrier:{select:{id:true,name:true}}};
 async function resolve(db,p,company){
  const excluded=company?(await require('./tariffs').routingFor(db,company)).excluded:new Set();
  return choose(await db.unloadingWarehouse.findMany({where:{active:true},include}),p,excluded);

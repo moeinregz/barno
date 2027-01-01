@@ -1,4 +1,5 @@
 import DeliveryProof from "../components/DeliveryProof";
+import ReceiverPaymentConsent from "../components/ReceiverPaymentConsent";
 import { returnLabel } from "../components/ReturnType";
 import ShipmentFilters from "../components/ShipmentFilters";
 import RecipientReminder from "../components/RecipientReminder";
@@ -539,6 +540,7 @@ export default function ArrivalStatus() {
                                 {field("unloadPercent", "درصد کف تخلیه")}
                                 {unloadFeeField}
                                 {field("unloadCarryToSite", "هزینه حمل تا محل")}
+                                <ReceiverPaymentConsent key={r.id} detail={{...d,id:r.id}} onSaved={patch=>setDetails(current=>({...current,[r.id]:{...current[r.id],...patch}}))}/>
                                 <Cell label="جمع کل هزینه‌های تخلیه بار (ریال)" tone="bg-gold-soft"><div className="input font-bold text-gold-dark">{money(total)}</div></Cell>
                               </ArrivalDetailColumn>
                               <ArrivalDetailColumn title="اطلاعات سفیر">

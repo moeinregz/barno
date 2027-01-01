@@ -1,3 +1,4 @@
+import WarehouseAssignments from "../components/WarehouseAssignments";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { Warehouse, Search, RefreshCw, Check, X as XIcon, MapPin, ChevronRight, ChevronLeft } from "lucide-react";
 import Layout from "../components/Layout";
@@ -13,9 +14,6 @@ export default function WarehousesAdmin() {
   const [province, setProvince] = useState("ALL");
   const [page, setPage] = useState(1);
   const [editingId, setEditingId] = useState(null);
-  const [editingPersonId, setEditingPersonId] = useState(null);
-  const [personValue, setPersonValue] = useState("");
-  const [people, setPeople] = useState(null);
   const [editValue, setEditValue] = useState("");
   const [editingCoordsId, setEditingCoordsId] = useState(null);
   const [editLat, setEditLat] = useState("");
@@ -136,33 +134,7 @@ export default function WarehousesAdmin() {
     }
   }
 
-  async function startPersonEdit(warehouse) {
-    setError("");
-    try {
-      if (!people) {
-        const { data } = await api.get("/admin/base-tables/person-options");
-        setPeople(data.rows);
-      }
-      setPersonValue(warehouse.personId == null ? "" : String(warehouse.personId));
-      setEditingPersonId(warehouse.id);
-    } catch (err) {
-      setError(err.response?.data?.error || "فهرست اشخاص بارگذاری نشد.");
-    }
-  }
 
-  async function savePerson(id) {
-    setSavingId(id);
-    setError("");
-    try {
-      const { data } = await api.patch(`/warehouses/${id}`, { personId: personValue ? Number(personValue) : null });
-      setWarehouses((list) => list.map((warehouse) => warehouse.id === id ? data.warehouse : warehouse));
-      setEditingPersonId(null);
-    } catch (err) {
-      setError(err.response?.data?.error || "ذخیرهٔ شخص مرتبط انجام نشد.");
-    } finally {
-      setSavingId(null);
-    }
-  }
 
   async function saveEdit(id) {
     setSavingId(id);
@@ -291,21 +263,8 @@ export default function WarehousesAdmin() {
                   </span>
                 </td>
                 <td className="px-3 py-2.5">
-                  {editingPersonId === w.id ? (
-                    <div className="flex items-center gap-1">
-                      <select className="input min-w-[145px]" aria-label="شخص مرتبط با انبار" value={personValue}
-                        onChange={(event) => setPersonValue(event.target.value)} disabled={savingId === w.id}>
-                        <option value="">بدون شخص مرتبط</option>
-                        {people?.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-                      </select>
-                      <button type="button" className="btn-ghost" aria-label="ذخیره شخص مرتبط" disabled={savingId === w.id} onClick={() => savePerson(w.id)}><Check size={16} /></button>
-                      <button type="button" className="btn-ghost" aria-label="لغو ویرایش شخص" disabled={savingId === w.id} onClick={() => setEditingPersonId(null)}><XIcon size={16} /></button>
-                    </div>
-                  ) : (
-                    <button type="button" className="text-teal hover:underline" onClick={() => startPersonEdit(w)}>
-                      {w.person?.name || "انتخاب شخص"}
-                    </button>
-                  )}
+                  <div className="mb-1 text-xs font-semibold">{w.person?.name||"بدون متصدی پیش‌فرض"}</div>
+                  <WarehouseAssignments warehouseId={w.id} onSaved={data=>setWarehouses(rows=>rows.map(item=>item.id===w.id?{...item,personId:data.defaultOperatorId,person:data.operators.find(x=>x.id===data.defaultOperatorId)||null,defaultCarrierCode:data.defaultCarrierCode,defaultCarrier:data.carriers.find(x=>x.code===data.defaultCarrierCode)||null}:item))}/>
                 </td>
                 <td className="px-3 py-2.5 min-w-[260px]">
                   {editingId === w.id ? (

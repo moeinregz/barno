@@ -1,4 +1,4 @@
-const { carrierDirectory, unloadingDirectory, warehouseLabel, warehouseKey } = require("../services/partyDirectory.service");
+const { carrierDirectory, financeCarrierDirectory, unloadingDirectory, warehouseLabel, warehouseKey } = require("../services/partyDirectory.service");
 const { withDamageDetails } = require("../services/damageDetails.service");
 const prisma = require("../config/prisma");
 const { invoiceTotals } = require("../utils/invoiceTotals");
@@ -9,6 +9,7 @@ const { invoiceTotals } = require("../utils/invoiceTotals");
 //  باربری/تخلیه بار: «دریافت/سفارش» = بدهی سفارش‌ها (ثبت دستی)، «پرداخت» = پرداخت‌ها − دریافت‌ها ؛
 //           مانده بدهی = دریافت/سفارش − پرداخت (مثبت)، مانده طلب = قدر مطلق منفی.
 const shipmentLedger=require("../services/shipmentLedger");
+const partyFinance=require("../services/partyFinance");
 const KINDS = { customers: "CUSTOMER", carriers: "CARRIER", unloadings: "UNLOADING" };
 const ENTRY_TYPES = ["ACCRUAL", "RECEIPT", "PAYMENT"];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -83,7 +84,7 @@ async function carrierLikeRows(kind, from, to) {
   const [ledger, cities, accounts] = await Promise.all([
     ledgerByParty(kind, from, to),
     prisma.baseCity.findMany(),
-    kind === "CARRIER" ? carrierDirectory(prisma) : unloadingDirectory(prisma),
+    kind === "CARRIER" ? financeCarrierDirectory(prisma) : unloadingDirectory(prisma),
   ]);
   const cityCode = new Map(cities.map((c) => [c.name.trim(), c.code]));
   const base = kind === "CARRIER"
@@ -112,7 +113,11 @@ async function summary(req, res) {
   if (!kind) return res.status(404).json({ error: "نوع حساب نامعتبر است." });
   try {
     const { from, to } = range(req.query);
-    const rows = kind === "CUSTOMER" ? await customerRows(from, to) : await carrierLikeRows(kind, from, to);
+    let rows = kind === "CUSTOMER" ? await customerRows(from, to) : await carrierLikeRows(kind, from, to);
+    if(kind!=="CUSTOMER"&&req.query.group==="person"){
+      const {rows:receipts,accounts}=await partyFinance.receipts(prisma,kind,from,to);
+      rows=partyFinance.grouped(rows,accounts,receipts);
+    }
     const totals = rows.reduce((t, r) => ({
       accrual: t.accrual + r.accrual, settled: t.settled + r.settled, claim: t.claim + r.claim, debt: t.debt + r.debt,
     }), { accrual: 0, settled: 0, claim: 0, debt: 0 });
@@ -154,6 +159,18 @@ async function listEntries(req, res) {
       for(const e of direct)e.receiptNo=[...(receipts.get(e.receiptNo)||[])].join("، ");
     }
   }
+  // New payment references are reserved idempotency identifiers; display
+  // the linked human receipt number in the existing transaction drawer.
+  const paymentRows=entries.filter(e=>e.entryType==="PAYMENT"&&partyFinance.isMarker(e.receiptNo));
+  if(paymentRows.length){
+    const ids=paymentRows.map(e=>Number(e.receiptNo.split(":")[1]));
+    const linked=await prisma.parcel.findMany({where:{id:{in:ids}},select:{id:true,receiptNumber:true,trackingCode:true}});
+    const byId=new Map(linked.map(p=>[p.id,p]));
+    for(const e of paymentRows){
+      const p=byId.get(Number(e.receiptNo.split(":")[1]));
+      e.paymentReference=e.receiptNo;e.protectedPayment=true;e.receiptNo=p?.receiptNumber||p?.trackingCode||e.trackingCode;
+    }
+  }
   for(const entry of await shipmentLedger.entries(prisma,kind,from,to,partyKey)){
     if(!receiptNo||entry.receiptNo?.includes(receiptNo))entries.push(entry);
   }
@@ -169,6 +186,7 @@ async function addEntry(req, res) {
   if (!kind) return res.status(404).json({ error: "نوع حساب نامعتبر است." });
   if (!trim(b.partyKey) || !trim(b.partyName)) return res.status(400).json({ error: "طرف حساب مشخص نیست." });
   if (!ENTRY_TYPES.includes(b.entryType)) return res.status(400).json({ error: "نوع ثبت نامعتبر است." });
+  if(/^FIN-PAY:/i.test(trim(b.receiptNo)))return res.status(400).json({error:"این مرجع فقط برای پرداخت خودکار رسید است."});
   if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "مبلغ باید عددی بزرگ‌تر از صفر باشد." });
   if (!ISO.test(trim(b.entryDate))) return res.status(400).json({ error: "تاریخ معتبر نیست." });
   const entry = await prisma.baseLedgerEntry.create({
@@ -186,7 +204,7 @@ async function removeEntry(req, res) {
   try {
     const kind = KINDS[req.params.kind];
     if (!kind) return res.status(404).json({ error: "نوع حساب نامعتبر است." });
-    const result = await prisma.baseLedgerEntry.deleteMany({ where: { id: Number(req.params.id), kind, entryType: { in: ENTRY_TYPES } } });
+    const result = await prisma.baseLedgerEntry.deleteMany({ where: { id: Number(req.params.id), kind, entryType: { in: ENTRY_TYPES }, OR:[{receiptNo:null},{receiptNo:{not:{startsWith:"FIN-PAY:"}}}] } });
     if (!result.count) return res.status(404).json({ error: "تراکنش دستی پیدا نشد. خسارت را از پرونده CRM ویرایش کنید." });
     res.json({ ok: true });
   } catch (err) {
@@ -202,7 +220,7 @@ async function parties(req, res) {
   if (kind === "CUSTOMER") {
     for (const c of await prisma.baseCustomer.findMany({ orderBy: { code: "asc" } })) out.push({ key: `c:${c.id}`, code: c.code, name: c.name });
   } else if (kind === "CARRIER") {
-    for (const c of await carrierDirectory(prisma)) out.push({ key: `k:${c.id}`, code: c.code, name: c.name });
+    for (const c of await financeCarrierDirectory(prisma)) out.push({ key: `k:${c.id}`, code: c.code, name: c.name });
   } else {
     for (const u of await unloadingDirectory(prisma)) out.push({ key: warehouseKey(u), code: String(u.id), name: [warehouseLabel(u),u.unloadName,u.defaultCarrier?.name||u.originCarrier].filter(Boolean).join(" · ") });
   }
@@ -312,4 +330,34 @@ async function ledger(req, res) {
   }
 }
 
-module.exports = { summary, listEntries, addEntry, removeEntry, parties, ledger };
+function groupedSummary(req,res){
+  const {from,to}=req.query;
+  if((from&&!partyFinance.dateOk(from))||(to&&!partyFinance.dateOk(to))||(from&&to&&from>to))
+    return res.status(400).json({error:"بازه تاریخ نامعتبر است."});
+  req.query.group="person";return summary(req,res);
+}
+const receiptKind=req=>["carriers","unloadings"].includes(req.params.kind)?KINDS[req.params.kind]:null;
+const failParty=(res,e)=>res.status(e.status||(["P2034","P2025"].includes(e.code)?409:500)).json({error:e.status?e.message:["P2034","P2025"].includes(e.code)?"اطلاعات تغییر کرده؛ دوباره بارگذاری کنید.":"خطا در عملیات مالی."});
+async function receiptRows(req,res){
+ const kind=receiptKind(req);if(!kind)return res.status(404).json({error:"نوع حساب نامعتبر است."});
+ try{
+  const {from,to}=range(req.query);
+  if((req.query.from&&!partyFinance.dateOk(req.query.from))||(req.query.to&&!partyFinance.dateOk(req.query.to))||from>to)
+    return res.status(400).json({error:"بازه تاریخ نامعتبر است."});
+  const {rows}=await partyFinance.receipts(prisma,kind,from,to,trim(req.query.groupKey||req.query.partyKey),trim(req.query.receiptNo));
+  res.json({rows,from,to});
+ }catch(e){failParty(res,e);}
+}
+async function receiptPayment(req,res){
+ const kind=receiptKind(req),id=Number(req.params.id),b=req.body||{};
+ if(!kind||!Number.isSafeInteger(id)||id<1||!trim(b.partyKey)||(!b.version&&!b.revision))
+   return res.status(400).json({error:"حساب یا رسید نامعتبر است."});
+ try{res.json(await partyFinance.pay(prisma,kind,id,b,req.user.id));}catch(e){failParty(res,e);}
+}
+async function receiptEdit(req,res){
+ const kind=receiptKind(req),id=Number(req.params.id),b=req.body||{};
+ if(!kind||!Number.isSafeInteger(id)||id<1||!trim(b.partyKey)||(!b.version&&!b.revision))
+   return res.status(400).json({error:"حساب یا رسید نامعتبر است."});
+ try{res.json(await partyFinance.editDamage(prisma,kind,id,b,req.user.id));}catch(e){failParty(res,e);}
+}
+module.exports = { summary, groupedSummary, receiptRows, receiptPayment, receiptEdit, listEntries, addEntry, removeEntry, parties, ledger };

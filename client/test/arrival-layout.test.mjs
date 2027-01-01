@@ -70,7 +70,7 @@ test("actual arrival drawer opens with seven compact title-free columns and all 
     if(url==="/crm/ambassadors")return {data:{rows:[]}};
     if(url.endsWith("/reminder"))return {data:{reminder:null}};
     return {data:{items:[],rows:[],tasks:[],total:0,summary:{},unreadCount:0}};
-  },put:async (url,body)=>{calls.push([url,body]);return {data:{reminder:{nextAt:"2026-12-31T23:00:00Z",intervalMinutes:0}}}}};
+  },put:async (url,body)=>{calls.push([url,body]);if(url.endsWith("/receiver-payment-consent")){Object.assign(detail,body);return {data:{receiverConsentedDeliveryFee:!!detail.receiverConsentedDeliveryFee,receiverConsentedUnloadingFee:!!detail.receiverConsentedUnloadingFee}};}return {data:{reminder:{nextAt:"2026-12-31T23:00:00Z",intervalMinutes:0}}}}};
   const dom=new JSDOM('<!doctype html><html dir="rtl"><body><div id="root"></div></body></html>',{url:"https://example.test/arrival-status"});
   const prior=new Map();
   const set=(k,v)=>{prior.set(k,Object.getOwnPropertyDescriptor(globalThis,k));Object.defineProperty(globalThis,k,{value:v,configurable:true,writable:true});};
@@ -109,6 +109,20 @@ test("actual arrival drawer opens with seven compact title-free columns and all 
     assert.equal(disclosure.querySelector(".recipient-note-full").textContent,longUnloadNote);
     await act(async()=>disclosure.querySelector("summary").click());
     assert.equal(disclosure.open,true);
+    const delivery=panel.querySelector('input[name="receiverConsentedDeliveryFee"]');
+    const unload=panel.querySelector('input[name="receiverConsentedUnloadingFee"]');
+    assert.ok(delivery&&unload);
+    assert.equal(delivery.checked,false);assert.equal(unload.checked,false);
+    const waitCost=panel.querySelector('input[aria-label="هزینه معطلی"]');
+    await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set.call(waitCost,"12345");waitCost.dispatchEvent(new dom.window.Event("input",{bubbles:true}));});
+    const dirtyValue=waitCost.value;
+    await act(async()=>delivery.click());assert.equal(delivery.checked,true);assert.equal(unload.checked,false);
+    await act(async()=>unload.click());assert.equal(delivery.checked,true);assert.equal(unload.checked,true);
+    await act(async()=>delivery.click());assert.equal(delivery.checked,false);assert.equal(unload.checked,true);
+    assert.equal(waitCost.value,dirtyValue);
+    assert.deepEqual(calls.filter(([url])=>url.endsWith("/receiver-payment-consent")).map(([,body])=>body),[
+      {receiverConsentedDeliveryFee:true},{receiverConsentedUnloadingFee:true},{receiverConsentedDeliveryFee:false}]);
+    assert.ok(!calls.some(([url])=>url.endsWith("/arrival-expense")));
     assert.ok(panel.querySelector(".arrival-reminder-strip input[type=time]"));
     const quick=[...panel.querySelectorAll(".arrival-reminder-strip button")].find(x=>x.textContent==="۱۰ دقیقه");
     await act(async()=>quick.click());

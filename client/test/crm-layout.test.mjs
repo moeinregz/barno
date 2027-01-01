@@ -77,6 +77,7 @@ test("CRM / ERM row drawer renders every section, preserves editable fields and 
     put: async (url, body) => {
       calls.push(["put", url, body]);
       if (url === "/crm/parcels/501/info") Object.assign(detail, body);
+      if (url.endsWith("/receiver-payment-consent")) { Object.assign(detail, body); return { data: {receiverConsentedDeliveryFee:!!detail.receiverConsentedDeliveryFee,receiverConsentedUnloadingFee:!!detail.receiverConsentedUnloadingFee} }; }
       return { data: { reminder: { intervalMinutes: 0, nextAt: "2026-12-31T22:45:00Z" } } };
     },
     post: async (url, body) => { calls.push(["post", url, body]); return { data: {} }; },
@@ -155,6 +156,17 @@ test("CRM / ERM row drawer renders every section, preserves editable fields and 
       Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(note, "یادداشت جدید");
       note.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     });
+    const delivery=panel.querySelector('input[name="receiverConsentedDeliveryFee"]');
+    const unload=panel.querySelector('input[name="receiverConsentedUnloadingFee"]');
+    assert.ok(delivery&&unload);
+    assert.equal(delivery.checked,false);assert.equal(unload.checked,false);
+    await click(delivery);assert.equal(delivery.checked,true);assert.equal(unload.checked,false);
+    await click(unload);assert.equal(delivery.checked,true);assert.equal(unload.checked,true);
+    await click(delivery);assert.equal(delivery.checked,false);assert.equal(unload.checked,true);
+    assert.equal(note.value,"یادداشت جدید");
+    assert.ok(!calls.some(([verb,url])=>verb==="put"&&url.endsWith("/info")));
+    assert.deepEqual(calls.filter(([verb,url])=>verb==="put"&&url.endsWith("/receiver-payment-consent")).map(([, ,body])=>body),[
+      {receiverConsentedDeliveryFee:true},{receiverConsentedUnloadingFee:true},{receiverConsentedDeliveryFee:false}]);
     const saveButton = [...panel.querySelectorAll("button")].find(btn=>btn.type === "submit");
     assert.equal(saveButton.disabled, false);
     await click(saveButton);

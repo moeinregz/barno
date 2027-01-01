@@ -10,6 +10,7 @@ import MoneyInput from "../components/MoneyInput";
 import api from "../api/axios";
 import { formatIsoDate } from "../stages";
 import { todayIso } from "../utils/jalali";
+import PartyReceiptPanel, { GroupSummary, accountCities, accountMoney } from "../components/PartyReceiptPanel";
 
 // صندوق طرف‌های حمل‌ونقل (فقط مدیر).
 const KINDS = {
@@ -142,7 +143,7 @@ function PartyFund({ kind, cfg, row, from, to, onClose, onChanged }) {
                       {en.damageDetail?.issueText && <div className="whitespace-pre-wrap">مشکل · {en.damageDetail.issueText}</div>}
                     </div>
                     <Money value={en.amount} />
-                    {!["DAMAGE","DIRECT_FREIGHT","SHIPMENT"].includes(en.entryType) && <button type="button" onClick={() => del(en.id)} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" title="حذف"><Trash2 size={15} /></button>}
+                    {!en.protectedPayment && !["DAMAGE","DIRECT_FREIGHT","SHIPMENT"].includes(en.entryType) && <button type="button" onClick={() => del(en.id)} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" title="حذف"><Trash2 size={15} /></button>}
                   </li>
                 ))}
               </ul>
@@ -161,168 +162,48 @@ export default function FinanceLedger() {
 }
 
 function FinanceFunds({ kind: curKind }) {
-  const cfg = KINDS[curKind];
-
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [q, setQ] = useState("");
-  const [onlyActive, setOnlyActive] = useState(false);
-  const [excluded, setExcluded] = useState(() => new Set()); // نام‌های باربریِ بی‌تیک (ستون کناری)
-  const [modalRow, setModalRow] = useState(null);
-
-  const run = async () => {
-    setLoading(true); setError("");
-    try {
-      const { data: d } = await api.get(`/admin/finance/${curKind}`, { params: { from, to } });
-      setData(d);
-    } catch (ex) { setError(ex.response?.data?.error || "خواندن اطلاعات ناموفق بود."); }
-    finally { setLoading(false); }
-  };
-  useEffect(() => { setData(null); setExcluded(new Set()); setQ(""); run(); /* eslint-disable-next-line */ }, [curKind]);
-
-  const sideNames = useMemo(() => (data ? [...new Set(data.rows.map((r) => r.name))].sort((a, b) => a.localeCompare(b, "fa")) : []), [data]);
-
-  const rows = useMemo(() => {
-    if (!data) return [];
-    const needle = q.trim();
-    return data.rows.filter((r) => {
-      if (onlyActive && !r.accrual && !r.settled && !r.claim && !r.debt && !r.entries) return false;
-      if (cfg.side && excluded.has(r.name)) return false;
-      if (needle && ![r.code, r.name, r.personName, r.cityName, r.unloadName].some((v) => String(v || "").includes(needle))) return false;
-      return true;
-    });
-  }, [data, q, onlyActive, excluded, cfg.side]);
-
-  const totals = useMemo(() => rows.reduce((t, r) => ({
-    accrual: t.accrual + r.accrual, settled: t.settled + r.settled, claim: t.claim + r.claim, debt: t.debt + r.debt,
-  }), { accrual: 0, settled: 0, claim: 0, debt: 0 }), [rows]);
-
-  const Icon = cfg.icon;
-  const allChecked = sideNames.length > 0 && excluded.size === 0;
-  const toggleName = (n) => setExcluded((s) => { const x = new Set(s); x.has(n) ? x.delete(n) : x.add(n); return x; });
-
-  if (modalRow) return <Layout wide>
-        <PartyFund
-          key={modalRow.key} kind={curKind} cfg={cfg} row={modalRow} from={from} to={to}
-          onClose={() => setModalRow(null)}
-          onChanged={async () => {
-            const { data: d } = await api.get(`/admin/finance/${curKind}`, { params: { from, to } });
-            setData(d);
-            const fresh = d.rows.find((r) => r.key === modalRow.key);
-            if (fresh) setModalRow(fresh);
-          }}
-        />
-  </Layout>;
-
-  return (
-    <Layout wide>
-      <div className={`relative mb-5 overflow-hidden rounded-xl2 bg-gradient-to-l ${cfg.tone} p-5 text-white shadow-bold-sm sm:p-6`}>
-        <div className="absolute -left-10 -top-10 h-40 w-40 rounded-full bg-white/10" />
-        <div className="relative flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20"><Icon size={24} /></div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-extrabold">{cfg.title}</h1>
-            <p className="text-sm opacity-85">برای دیدن تراکنش‌ها و ثبت واریزی یا پرداخت، صندوق طرف حساب را باز کنید.</p>
-          </div>
-        </div>
-      </div>
-
-      {error && <div className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{error}</div>}
-
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl2 border border-line bg-white p-4 shadow-card">
-        <div><label className="label">از تاریخ</label><JalaliDateInput value={from} onChange={setFrom} /></div>
-        <div><label className="label">تا تاریخ</label><JalaliDateInput value={to} onChange={setTo} /></div>
-        <button type="button" onClick={run} disabled={loading} className="btn-primary inline-flex items-center gap-1.5">
-          {loading ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />} اجرا
-        </button>
-        <div className="relative ms-auto min-w-[200px] max-w-xs flex-1">
-          <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-soft" />
-          <input className="input ps-9" placeholder="جستجو..." value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-navy">
-          <input type="checkbox" checked={onlyActive} onChange={(e) => setOnlyActive(e.target.checked)} /> فقط ردیف‌های دارای گردش
-        </label>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
-        <div className="min-w-0 overflow-hidden rounded-xl2 border border-line bg-white shadow-card">
-          <div className="overflow-x-auto">
-            <Schedule kind={curKind}><table className="table-modern w-full text-sm">
-              <thead>
-                <tr>
-                  {cfg.cols.map(([k, label]) => <th key={k}>{label}</th>)}
-                  <th>{cfg.accrualLabel}</th>
-                  <th>{cfg.settledLabel}</th>
-                  <th>{cfg.debtLabel}</th>
-                  <th>{cfg.claimLabel}</th><th>موعد تسویه</th><th>صندوق</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.key} className={`cursor-pointer ${modalRow?.key === r.key ? "!bg-accent-soft" : ""}`} onClick={() => setModalRow(r)}>
-                    {cfg.cols.map(([k, , type], i) => (
-                      <td key={k} className={type === "code" ? "tabular-nums text-ink-soft" : i === 1 ? "font-extrabold text-navy" : ""}>{r[k] ?? "—"}</td>
-                    ))}
-                    <td><Money value={r.accrual} /></td>
-                    <td><Money value={r.settled} /></td>
-                    <td><Money value={r.debt} tone="text-danger" /></td>
-                    <td><Money value={r.claim} tone="text-success" /></td>
-                    <Settlement id={r.key} name={r.name}/>
-                    <td><button type="button" className="btn-ghost whitespace-nowrap text-xs" onClick={() => setModalRow(r)}>مشاهده صندوق</button></td>
-                  </tr>
-                ))}
-              </tbody>
-              {rows.length > 0 && (
-                <tfoot>
-                  <tr className="bg-navy text-white">
-                    <td colSpan={cfg.cols.length+1} className="px-4 py-3 text-sm font-extrabold">سر جمع ({rows.length} ردیف)</td>
-                    <td className="px-4 py-3 font-black tabular-nums" dir="ltr">{fmt(totals.accrual)}</td>
-                    <td className="px-4 py-3 font-black tabular-nums" dir="ltr">{fmt(totals.settled)}</td>
-                    <td className="px-4 py-3 font-black tabular-nums" dir="ltr">{fmt(totals.debt)}</td>
-                    <td className="px-4 py-3 font-black tabular-nums" dir="ltr">{fmt(totals.claim)}</td><td />
-                  </tr>
-                </tfoot>
-              )}
-            </table></Schedule>
-          </div>
-          {!loading && rows.length === 0 && (
-            <div className="flex flex-col items-center gap-2 py-14 text-ink-soft">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent-dark"><Inbox size={26} /></div>
-              <p className="text-sm font-bold">{data ? "ردیفی با این شرایط نیست." : "برای دیدن گزارش «اجرا» را بزنید."}</p>
-              {data && <p className="max-w-md text-center text-xs">باربری‌ها و تخلیه بارها از «اطلاعات پایه» خوانده می‌شوند و بدهی سفارش‌ها با «ثبت سفارش / بدهکاری دستی» وارد می‌شود.</p>}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-3 border-t border-line bg-bg/40 px-4 py-3">
-            <span className="text-[11px] text-ink-soft">یک ردیف را انتخاب کنید یا روی آن بزنید.</span>
-            <span className="ms-auto flex items-center gap-3 text-xs font-bold">
-              <span className="inline-flex items-center gap-1 text-success"><TrendingUp size={14} /> طلب‌ها</span>
-              <span className="inline-flex items-center gap-1 text-danger"><TrendingDown size={14} /> بدهی‌ها</span>
-            </span>
-          </div>
-        </div>
-
-        {cfg.side && data && (
-          <aside className="w-full overflow-hidden rounded-xl2 border border-line bg-white shadow-card lg:w-64">
-            <button type="button" className="flex w-full items-center gap-2 border-b border-line bg-bg/60 px-4 py-3 text-sm font-extrabold text-navy" onClick={() => setExcluded(allChecked ? new Set(sideNames) : new Set())}>
-              {allChecked ? <CheckSquare size={16} className="text-teal" /> : <Square size={16} />} انتخاب همه‌ی باربری‌ها
-            </button>
-            <ul className="max-h-[480px] overflow-y-auto">
-              {sideNames.map((n) => (
-                <li key={n}>
-                  <label className="flex cursor-pointer items-center gap-2 px-4 py-2 text-sm text-ink hover:bg-accent-soft/60">
-                    <input type="checkbox" checked={!excluded.has(n)} onChange={() => toggleName(n)} /> <span className="truncate">{n}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </aside>
-        )}
-      </div>
-
-
-    </Layout>
-  );
+ const cfg=KINDS[curKind],Icon=cfg.icon;
+ const [from,setFrom]=useState(""),[to,setTo]=useState(""),[data,setData]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState("");
+ const [q,setQ]=useState(""),[onlyActive,setOnlyActive]=useState(false),[selected,choose]=useState(""),[account,setAccount]=useState(null),[applied,setApplied]=useState({from:"",to:""});
+ async function run(range={from,to}){
+  if(range.from&&range.to&&range.from>range.to){setError("تاریخ ابتدا نباید بعد از تاریخ انتها باشد.");return;}
+  setLoading(true);setError("");
+  try{const {data:d}=await api.get(`/admin/finance/${curKind}/groups`,{params:{from:range.from||undefined,to:range.to||undefined}});setData(d);setApplied({...range});return d;}
+  catch(e){setError(e.response?.data?.error||"خواندن اطلاعات ناموفق بود.");}finally{setLoading(false);}
+ }
+ useEffect(()=>{run()},[curKind]);
+ const rows=useMemo(()=>(data?.rows||[]).filter(r=>{
+   if(onlyActive&&!r.accrual&&!r.payments&&!r.damage&&!r.debt&&!r.claim&&!r.entries)return false;
+   const text=[r.name,r.personName,r.code,...accountCities(r),...(r.accounts||[]).flatMap(a=>[a.name,a.code])].join(" ");
+   return !q.trim()||text.includes(q.trim());
+ }),[data,q,onlyActive]);
+ const current=(data?.rows||[]).find(r=>r.key===selected);
+ async function openAccount(a){
+  setError("");
+  try{const {data:d}=await api.get(`/admin/finance/${curKind}`,{params:{from:applied.from||undefined,to:applied.to||undefined}});
+   const exact=d.rows.find(r=>r.key===a.key);if(!exact){setError("حساب تاریخی پیدا نشد.");return;}setAccount(exact);}
+  catch(e){setError(e.response?.data?.error||"خواندن دفتر حساب ناموفق بود.");}
+ }
+ const metrics=[["accrual",curKind==="carriers"?"جمع کرایه":"جمع هزینه"],...(curKind==="carriers"?[["contract","قراردادی"],["declared","اعلامی"],["difference","اختلاف اعلامی / قراردادی"],["cityClaim","خرج شهری"]]:[]),["payments","پرداختی"],["damage","خسارت"],["deposits","دریافت طرف حساب"],["receiverCollections","وصول گیرنده"],["debt","مانده بدهی"],["claim","مانده طلب"]];
+ const value=(r,k)=>k==="receiverCollections"?(r.receiverCollections??r.receiverCollected):k==="deposits"?(r.extraReceived??r.deposits):r[k];
+ const total=k=>{const numeric=rows.map(r=>value(r,k)).filter(v=>v!=null);return numeric.length?numeric.reduce((n,v)=>n+Number(v),0):null};
+ const header=(title,subtitle)=><header className={`rounded-xl2 bg-gradient-to-l ${cfg.tone} p-5 text-white shadow-card flex items-center gap-3`}><div className="rounded-xl bg-white/20 p-3"><Icon size={26}/></div><div className="min-w-0 flex-1"><h1 className="text-xl font-extrabold">{title}</h1><p className="text-sm opacity-85">{subtitle}</p></div>{current&&<button className="rounded-lg bg-white/15 p-2" onClick={()=>{choose("");setAccount(null)}}><ArrowRight size={18}/> بازگشت</button>}</header>;
+ if(current)return <Layout wide>
+  {header(current.name,cfg.title)}
+  {error&&<p role="alert" className="rounded-xl bg-danger-soft p-3 text-danger">{error}</p>}
+  <GroupSummary row={current} kind={curKind}/>
+  <PartyReceiptPanel key={current.key} kind={curKind} group={current} from={applied.from} to={applied.to} onChanged={()=>run(applied)}/>
+  <section className="card p-4 space-y-3" aria-label="حساب‌های زیرمجموعه"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-extrabold">حساب‌های زیرمجموعه</h2><p className="text-xs text-ink-soft">موعد و دفتر حساب با شناسه تاریخی هر حساب محفوظ است.</p></div><Link className="btn-ghost text-sm" to={`/finance-entry?kind=${curKind}&partyKey=${encodeURIComponent(current.key)}&from=${encodeURIComponent(applied.from)}&to=${encodeURIComponent(applied.to)}`}>صفحه دریافت و پرداخت</Link></div>
+  <div className="overflow-x-auto"><Schedule kind={curKind}><table className="table-modern w-full text-sm"><thead><tr><th>نام / کد حساب</th><th>شهر</th><th>موعد تسویه</th><th>دفتر حساب</th></tr></thead><tbody>{(current.accounts||[]).map(a=><tr key={a.key}><td>{a.name||a.key} <small>{a.code||""}</small></td><td>{a.cityName||"—"}</td><Settlement id={a.key} name={a.name||a.key}/><td><button className="btn-ghost text-xs" onClick={()=>openAccount(a)}>ثبت دستی / دفتر</button></td></tr>)}</tbody></table></Schedule></div></section>
+  {account&&<PartyFund key={account.key} kind={curKind} cfg={cfg} row={account} from={applied.from} to={applied.to} onClose={()=>setAccount(null)} onChanged={async()=>{await run(applied);await openAccount(account)}}/>}
+ </Layout>;
+ return <Layout wide>
+  {header(cfg.title,"طرف حساب به تفکیک شخص، شهرها و ریز رسیدهای قابل پرداخت")}
+  {error&&<p role="alert" className="rounded-xl bg-danger-soft p-3 text-danger">{error}</p>}
+  <div className="card flex flex-wrap items-end gap-3 p-4"><label className="label">از تاریخ<JalaliDateInput value={from} onChange={setFrom}/></label><label className="label">تا تاریخ<JalaliDateInput value={to} onChange={setTo}/></label><button type="button" onClick={()=>run()} disabled={loading} className="btn-primary flex items-center gap-1">{loading?<Loader2 size={16} className="animate-spin"/>:<Play size={16}/>} اجرا</button><input className="input !w-64" placeholder="جستجوی شخص، باربری، کد یا شهر" value={q} onChange={e=>setQ(e.target.value)}/><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyActive} onChange={e=>setOnlyActive(e.target.checked)}/> فقط دارای گردش</label></div>
+  <div className="overflow-hidden rounded-xl2 border border-line bg-white shadow-card"><div className="overflow-x-auto"><table className="table-modern w-full whitespace-nowrap text-sm" aria-label={cfg.title}><thead><tr><th>{curKind==="carriers"?"باربری / شخص":"تخلیه بار / شخص"}</th><th>تعداد شهر</th><th>نام شهرها</th>{metrics.map(([k,l])=><th key={k}>{l}</th>)}<th>جزئیات</th></tr></thead><tbody>
+  {rows.map(r=><tr key={r.key}><td><button className="font-extrabold text-navy text-right whitespace-normal" onClick={()=>{choose(r.key);setAccount(null)}}>{r.name}</button>{r.personName&&r.personName!==r.name&&<div className="text-xs text-ink-soft">{r.personName}</div>}{r.carrierNames?.length>0&&<div className="max-w-52 whitespace-normal text-[11px] text-ink-soft">{r.carrierNames.join("، ")}</div>}</td><td>{r.cityCount??accountCities(r).length}</td><td className="max-w-56 whitespace-normal text-xs">{accountCities(r).join("، ")||"نامشخص"}</td>{metrics.map(([k])=><td key={k} className={k==="debt"||k==="damage"?"text-danger":k==="claim"?"text-success":""}>{accountMoney(value(r,k))}</td>)}<td><button className="btn-ghost text-xs" onClick={()=>{choose(r.key);setAccount(null)}}>ریز رسیدها ←</button></td></tr>)}</tbody>
+  {rows.length>0&&<tfoot><tr className="bg-navy text-white font-semibold"><td colSpan={3}>جمع {rows.length} طرف حساب</td>{metrics.map(([k])=><td key={k}>{accountMoney(total(k))}</td>)}<td/></tr></tfoot>}</table></div>
+  {!rows.length&&<p className="py-10 text-center text-sm text-ink-soft">{loading?"در حال محاسبه…":"طرف حسابی با این شرایط پیدا نشد."}</p>}<p className="border-t border-line p-3 text-xs text-ink-soft">مبالغ ریال. وصول گیرنده مبلغ خالص ثبت‌شده از مسیر باربری است، نه مبلغ ناخالص حدسی؛ خط تیره یعنی اطلاعات قابل استناد نداریم. حساب‌های فاقد ارتباط معتبر با شخص جدا نگه داشته می‌شوند.</p></div>
+ </Layout>;
 }
