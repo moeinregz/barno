@@ -62,7 +62,7 @@ async function addParcel(req, res) {
     return res.status(409).json({error:"تحویل این شرکت را در CRM یا وضعیت رسیدن به مقصد ثبت کنید."});
   const data = await buildParcelCreateData(req.body, trackingCode, invoice.partnerCompany?.name||invoice.companyName);
   const tariffs=require("../services/tariffs");
-  await tariffs.apply(prisma,data,await tariffs.setup(prisma,invoice.partnerCompany||invoice.companyName),req.user.id);
+  await tariffs.apply(prisma,data,await tariffs.setup(prisma,invoice.partnerCompany||invoice.companyName),req.user.id,{strictMulti:invoice.approvalStatus==="APPROVED"});
 
   require("../services/manualFields").record({},data);
   let parcel;

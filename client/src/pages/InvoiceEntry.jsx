@@ -48,8 +48,8 @@ const COST_KEYS = Object.keys(COST_LABELS);
 const INS_RATE = { NORMAL: 1000, GOLDEN: 1500 };
 const autoInsurance = (goods, type) => Math.round((num(goods) / 1e6) * (INS_RATE[type] || 0));
 const insuranceOfP = (p) => (p.insuranceCost !== "" ? num(p.insuranceCost) : autoInsurance(goodsValueOf(p), p.insuranceType));
-const costOf = (p,key) => key==="insuranceCost" ? insuranceOfP(p) : num(p[key]);
-const totalDueOf = p => COST_KEYS.reduce((sum,key)=>sum+(key==="discount"?-1:1)*costOf(p,key),0);
+const costOf = (p,key) => key==="insuranceCost" ? insuranceOfP(p) : key==="freightCost" ? num(p.agreedFreightCost??p.freightCost) : key==="declaredCityCost" ? num(p.agreedCityCost??p.declaredCityCost) : num(p[key]);
+const totalDueOf = p => COST_KEYS.reduce((sum,key)=>sum+(key==="discount"?-1:1)*costOf(p,key),0)+num(p.otherCosts);
 const itemsValueOf = (p) => p.items.reduce((s, it) => s + num(it.goodsValue), 0);
 const goodsValueOf = (p) => (p.goodsValue !== "" ? num(p.goodsValue) : itemsValueOf(p));
 const str = (v) => (v === null || v === undefined ? "" : String(v));
@@ -69,7 +69,7 @@ const fromServerParcel = (x) => {
     promisedDeliveryDate: x.promisedDeliveryDate ? String(x.promisedDeliveryDate).slice(0, 10) : "", promisedDeliveryNote: str(x.promisedDeliveryNote), _savedPromise: str(x.promisedDeliveryNote), notes: str(x.notes), carrierReceiptUrl: x.carrierReceiptUrl || null, _savedNotes: str(x.notes).trim(),
     goodsValue: x.goodsValue != null && num(x.goodsValue) !== sum ? str(x.goodsValue) : "", items,
     carrierName: str(x.carrierName), bijakNumber: str(x.bijakNumber), vehicleType: str(x.vehicleType), vehiclePlate: str(x.vehiclePlate), checkinTime: str(x.checkinTime), checkoutTime: str(x.checkoutTime),
-    freightCost: str(x.freightCost), extraFreightCost: str(x.extraFreightCost), discount: str(x.discount), vatCost: str(x.vatCost),
+    agreedFreightCost:x.agreedFreightCost??null, agreedCityCost:x.agreedCityCost??null, otherCosts:x.otherCosts??0, freightCost: str(x.freightCost), extraFreightCost: str(x.extraFreightCost), discount: str(x.discount), vatCost: str(x.vatCost),
     outOfCityExtraFreightCost: str(x.outOfCityExtraFreightCost), loadingCost: str(x.loadingCost), declaredCityCost: str(x.declaredCityCost),
     // بیمه‌ی خودکار (طبق فرمول) خالی نشان داده می‌شود تا با تغییر ارزش کالا دوباره حساب شود؛ فقط مقدار دستی نگه داشته می‌شود.
     insuranceCost: x.insuranceCost != null && num(x.insuranceCost) !== autoInsurance(x.goodsValue ?? sum, x.insuranceType) ? str(x.insuranceCost) : "",
@@ -210,7 +210,7 @@ export default function InvoiceEntry() {
   },[]);
 
   const setP = (i, patch) => setParcels((list) => list.map((x, k) => (k === i ? { ...x, ...(typeof patch === "function" ? patch(x) : patch) } : x)));
-  const upd = (i, k) => (e) => setP(i, { [k]: e && e.target ? e.target.value : e });
+  const upd = (i, k) => (e) => setP(i, { [k]: e && e.target ? e.target.value : e, ...(COST_KEYS.includes(k)?{_forceReprice:false}:{}) });
 
   const selectedCompany=lk.partners.find(p=>String(p.id)===String(partnerCompanyId));
   const defaultsFor=()=>selectedCompany?.defaults||{};
@@ -238,13 +238,13 @@ export default function InvoiceEntry() {
   // ماشین مشترک کل فاکتور است: گیرنده‌ی تازه همان ماشین (نوع، پلاک، ساعت ورود/خروج) را می‌گیرد و تغییرش روی همه اعمال می‌شود.
   const vehicleOf = (x) => ({ vehicleType: x?.vehicleType || "", vehiclePlate: x?.vehiclePlate || "", checkinTime: x?.checkinTime || "", checkoutTime: x?.checkoutTime || "" });
   const setVehicle = (patch) => setParcels((list) => list.map((x) => ({ ...x, ...patch })));
-  const addParcel = () => { setParcels((l) => [...l, {...emptyParcel({ ...defaultsFor(), ...vehicleOf(l[0]) }),pickupSender:l[i]?.pickupSender||senderName}]); setSel(parcels.length); };
-  const cloneParcel = (i) => { setParcels((l) => { const p = l[i]; return [...l, { ...p, _k: newKey(), id: undefined, receiverName: "", receiverPhone: "", receiverTel: "", carrierReceiptUrl: null, bijakNumber: "", items: p.items.map((it) => ({ ...it })) }]; }); setSel(parcels.length); };
+  const addParcel = () => { setParcels((l) => [...l, {...emptyParcel({ ...defaultsFor(), ...vehicleOf(l[0]) }),pickupSender:l[0]?.pickupSender||senderName}]); setSel(parcels.length); };
+  const cloneParcel = (i) => { setParcels((l) => { const p = l[i]; return [...l, { ...p, _k: newKey(), id: undefined, agreedFreightCost:null,agreedCityCost:null,otherCosts:0,_forceReprice:false, receiverName: "", receiverPhone: "", receiverTel: "", carrierReceiptUrl: null, bijakNumber: "", items: p.items.map((it) => ({ ...it })) }]; }); setSel(parcels.length); };
   // «بار برگشتی»: همه‌ی اطلاعات این گیرنده کپی می‌شود و به‌عنوان گیرنده‌ی بعدی، با نشان «بار برگشتی» ثبت می‌شود.
   const addReturnLoad = (i) => {
     setParcels((l) => {
       const p = l[i];
-      const copy = { ...p, ...Object.fromEntries(COST_KEYS.map(k=>[k,""])), _k: newKey(), id: undefined, isReturnLoad: true, returnKind: "", returnDetail: "", receivedFromReceiver: false, carrierReceiptUrl: null, bijakNumber: "", items: p.items.map(it => ({ ...it, trackingNo: "", receiptNumber: "" })) };
+      const copy = { ...p, ...Object.fromEntries(COST_KEYS.map(k=>[k,""])), _k: newKey(), id: undefined, agreedFreightCost:null,agreedCityCost:null,otherCosts:0,_forceReprice:false,isReturnLoad: true, returnKind: "", returnDetail: "", receivedFromReceiver: false, carrierReceiptUrl: null, bijakNumber: "", items: p.items.map(it => ({ ...it, trackingNo: "", receiptNumber: "" })) };
       return [...l.slice(0, i + 1), copy, ...l.slice(i + 1)];
     });
     setSel(i + 1);
@@ -292,8 +292,9 @@ export default function InvoiceEntry() {
 
   const [quote,setQuote]=useState(null);
   const quoteBody=JSON.stringify({companyId:Number(partnerCompanyId),parcels:parcels.map(p=>({
-    items:p.items.filter(i=>i.title.trim()).map(i=>({title:i.title,quantity:i.quantity||null})),
-    insuranceType:p.insuranceType,insuranceCost:p.insuranceCost,extraFreightCost:p.extraFreightCost,receiverCity:p.receiverCity,freightCost:p.freightCost,vatCost:p.vatCost,isReturnLoad:p.isReturnLoad,paymentMethod:p.paymentMethod
+    id:p.id,repriceTariff:p._forceReprice===true,
+    items:p.items.filter(i=>i.title.trim()).map(i=>({title:i.title,quantity:i.quantity||null,goodsValue:i.goodsValue||0})),
+    goodsValue:goodsValueOf(p),insuranceType:p.insuranceType,insuranceCost:p.insuranceCost,extraFreightCost:p.extraFreightCost,receiverCity:p.receiverCity,freightCost:p.freightCost,vatCost:p.vatCost,isReturnLoad:p.isReturnLoad,paymentMethod:p.paymentMethod
   }))});
   useEffect(()=>{
     setQuote(null);
@@ -311,8 +312,8 @@ export default function InvoiceEntry() {
     return()=>{clearTimeout(timer);c.abort()};
   },[quoteBody,partnerCompanyId,isAdmin]);
   const prices=useMemo(()=>quote?.key===quoteBody?(quote.rows||[]):[],[quote,quoteBody]);
-  const priced=(p,i)=>p.id||!prices[i]?p:{...p,...prices[i]};
-  const quoteStatus = partnerCompanyId && parcels.some(x=>!x.id)
+  const priced=(p,i)=>!prices[i]||prices[i].error?p:{...p,...prices[i]};
+  const quoteStatus = isAdmin && partnerCompanyId
     ? (quote?.key!==quoteBody ? "در حال محاسبه…" : quote.error ? "محاسبه هزینه‌ها ناموفق بود" : "") : "";
   const totals = useMemo(() => ({
     receivers: parcels.length,
@@ -343,7 +344,8 @@ export default function InvoiceEntry() {
         ...((x.promisedDeliveryNote || "") !== (x._savedPromise || "") || !x.id ? { promisedDeliveryNote:x.promisedDeliveryNote?.trim() || null } : {}),
         items, content: items.map((it) => it.title).join("، "),
         goodsQuantity: items.reduce((s, it) => s + (it.quantity || 0), 0) || undefined,
-        goodsValue: x.goodsValue !== "" ? Number(x.goodsValue) : itemsValueOf(x) || undefined,
+        goodsValue: x.goodsValue !== "" ? Number(x.goodsValue) : items.length ? itemsValueOf(x) : undefined,
+        ...(isAdmin&&x._forceReprice===true?{repriceTariff:true}:{}),
         // ماشین (نوع، پلاک، ساعت ورود/خروج) همین‌جا ثبت می‌شود؛ بیجک و باربری از صفحه‌ی «انبار».
         carrierName: out(x.carrierName), bijakNumber: out(x.bijakNumber), vehicleType: out(x.vehicleType), vehiclePlate: out(x.vehiclePlate),
         checkinTime: out(String(x.checkinTime || "").trim()), checkoutTime: out(String(x.checkoutTime || "").trim()),
@@ -364,6 +366,12 @@ export default function InvoiceEntry() {
     if(invalid>=0){setSel(invalid);setError("موبایل گیرنده "+(invalid+1)+" باید ۱۱ رقم و با ۰۹ شروع شود.");return;}
     const bad = parcels.findIndex((x) => !x.receiverName.trim());
     if (bad !== -1) { setSel(bad); setError(`نام گیرنده‌ی ${bad + 1} را وارد کنید.`); return; }
+    const invalidItems=parcels.findIndex(x=>x.items.some(it=>it.title.trim()
+      ? !Number.isSafeInteger(Number(it.quantity))||Number(it.quantity)<=0
+      : Boolean(it.productCode||it.receiptNumber||it.quantity||it.goodsValue)));
+    if(invalidItems>=0){setSel(invalidItems);setError("نام کالا و تعداد صحیح مثبت را برای تمام اقلام گیرنده وارد کنید.");return;}
+    const incomplete=prices.findIndex((q,i)=>q?.error||(!parcels[i]?.id&&q?.partialTariff&&parcels[i]?.freightCost===""));
+    if(incomplete>=0){setSel(incomplete);setError(prices[incomplete].error||("تعرفه این اقلام کامل نیست: "+prices[incomplete].missingTariffs.join("، ")+"؛ کرایه کل را دستی وارد کنید."));return;}
     const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
     { const v = String(parcels[0]?.checkoutTime || "").trim(); if (v && !TIME_RE.test(v)) { setError("ساعت خروج را به شکل 14:30 وارد کنید."); return; } }
     setSaving(true);
@@ -569,15 +577,16 @@ export default function InvoiceEntry() {
                     {!showCosts && <span className="font-normal text-ink-soft">(برای دیدن یا تغییر، تیک بزنید)</span>}
                   </label>
                   {showCosts && <>
-                  {partnerCompanyId&&!p.id&&<p role="status" className="mt-1 text-xs text-ink-soft">
-                    {quote?.key!==quoteBody?"محاسبه هزینه‌ها…":quote.error||(
+                  {partnerCompanyId&&<p role="status" className="mt-1 text-xs text-ink-soft">
+                    {quote?.key!==quoteBody?"محاسبه هزینه‌ها…":quote.error||prices[i]?.error||prices[i]?.review||(
                       prices[i]?.contract?"کرایه از نرخ ثبت‌شده شرکت محاسبه شد.":
                       !p.items.some(it=>it.title.trim())?"برای محاسبه کرایه، کالا را وارد کنید.":
                       p.items.some(it=>it.title.trim()&&Number(it.quantity)<=0)?"تعداد هر کالا را وارد کنید.":
                       !p.receiverCity?"شهر گیرنده را انتخاب کنید.":"نرخ فعال برای همه اقلام پیدا نشد. نام کالا، شهر، نوع کرایه و تاریخ نرخ را بررسی کنید.")}
                   </p>}
+                  {p.id&&!prices[i]?.locked&&<button type="button" onClick={()=>setP(i,{_forceReprice:true,freightCost:"",vatCost:"",insuranceCost:"",extraFreightCost:""})} className="btn-ghost mt-1 text-xs text-teal"><RotateCcw size={13}/> محاسبه مجدد تعرفه برای همه اقلام</button>}
                   <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5 xl:grid-cols-4">
-                    <Field label="کرایه · ریال" hint={!p.id&&prices[i]?.freightCost!=null?(prices[i].contract?"قراردادی ":"")+(prices[i].increase?"با افزایش "+prices[i].increase+"٪ ":"")+fmt(prices[i].freightCost):""}><MoneyInput className="input" disabled={!p.id&&prices[i]?.contract} value={!p.id&&prices[i]?.contract?prices[i].freightCost:p.freightCost} onChange={upd(i, "freightCost")} /></Field>
+                    <Field label="کرایه · ریال" hint={prices[i]?.freightCost!=null?(prices[i].contract?"قراردادی ":"")+(prices[i].increase?"با افزایش "+prices[i].increase+"٪ ":"")+fmt(prices[i].freightCost):""}><MoneyInput className="input" disabled={!p.id&&prices[i]?.contract} value={priced(p,i).freightCost??""} onChange={upd(i, "freightCost")} /></Field>
                     <Field label="اضافه کرایه (+) · ریال"><MoneyInput className="input" value={priced(p,i).extraFreightCost??""} onChange={upd(i, "extraFreightCost")} /></Field>
                     <Field label="تخفیفات (−) · ریال"><MoneyInput className="input" value={p.discount} onChange={upd(i, "discount")} /></Field>
                     <Field label="ارزش افزوده (+) · ریال"><MoneyInput className="input" value={priced(p,i).vatCost??""} onChange={upd(i, "vatCost")} /></Field>
@@ -588,7 +597,7 @@ export default function InvoiceEntry() {
                   </div>
                   <div className="mt-2 flex items-center justify-between rounded-xl bg-navy px-3 py-2 text-white">
                     <span className="text-xs font-bold">جمع طلب این گیرنده (ریال)</span>
-                    <b className="tabular-nums" dir="ltr">{!p.id&&quoteStatus||fmt(totalDueOf(priced(p,i)))}</b>
+                    <b className="tabular-nums" dir="ltr">{prices[i]?.error||quoteStatus||fmt(totalDueOf(priced(p,i)))}</b>
                   </div></>}
                 </div>
               )}
@@ -601,6 +610,8 @@ export default function InvoiceEntry() {
             <div className="mb-1.5 flex items-center gap-2">
               <span className="text-sm font-extrabold text-navy">اقلام کالا</span>
               <span className="text-[11px] text-ink-soft">{itemCount(p)} قلم</span>
+              {isAdmin&&prices[i]?.missingTariffs?.length>0&&<span className="text-[11px] font-bold text-danger" title={prices[i].missingTariffs.join("، ")}>تعرفه برخی اقلام نامشخص است</span>}
+
               <button type="button" onClick={() => addItem(i)} className="btn-ghost me-0 ms-auto h-7 border border-line-strong px-2 text-[11px]"><Plus size={13} /> افزودن قلم</button>
             </div>
             <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-line-strong">

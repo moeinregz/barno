@@ -49,7 +49,14 @@ router.post("/quote",run(async({body:b})=>{
   check(company);
   const tariffs=require("../services/tariffs");
   const config=await tariffs.setup(db,company);
-  return b.parcels.map(p=>({...tariffs.price(p,config),lineFares:(p.items||[]).map(item=>tariffs.price({...p,items:[item],freightCost:null},config).freightCost)}));
+  return Promise.all(b.parcels.map(async p=>{
+    if(!p.id)return tariffs.price(p,config);
+    const existing=await db.parcel.findUnique({where:{id:Number(p.id)},include:{invoice:{include:{partnerCompany:true}}}});
+    check(existing&&existing.invoice,"گیرنده پیدا نشد.");
+    const companyChanged=Number(existing.invoice.partnerCompanyId)!==Number(b.companyId);
+    const priorConfig=companyChanged?await tariffs.setup(db,existing.invoice.partnerCompany||existing.invoice.companyName):config;
+    return require("../services/invoiceEntryPricing").edit(existing,p,config,{priorConfig,companyChanged,force:p.repriceTariff===true,invoice:existing.invoice});
+  }));
 }));
 const {today,saveIncrease}=require("../services/freightIncreases");
 router.get("/freight-increases",run(async()=>{

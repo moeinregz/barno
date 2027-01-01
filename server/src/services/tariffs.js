@@ -26,22 +26,31 @@ function invoiceDefaults(c){
 }
 const city=v=>norm(String(v||"").split(/\s*[-–]\s*/).shift());
 const {today,active,amount}=require("./freightIncreases");
-function quote(p,rates,field,rise=0,date=today()){
+// Keep the per-line values and the total from ONE calculation. A missing
+// tariff is not zero, and an incomplete quote must never be represented as
+// the sum of only the known items.
+function quoteDetails(p,rates,field,rise=0,date=today()){
   const items=parseItems(p.items);
-  const lines=items?.length?items:[{title:p.content,quantity:p.goodsQuantity}];
-  let total=0;
-  for(const item of lines){
+  const lines=items?.length?items.filter(i=>i&&String(i.title||"").trim()):p.content?[{title:p.content,quantity:p.goodsQuantity}]:[];
+  const lineFares=lines.map(item=>{
     const relevant=rates.filter(r=>active(r,date)&&key(r.goodsName)===key(item.title));
     const local=relevant.filter(r=>city(r.destCity)===city(p.receiverCity)
       && (!/[-–]/.test(r.destCity)||norm(r.destCity)===norm(p.receiverCity)));
     const matches=local.length?local:relevant.filter(r=>norm(r.destCity)==="همهشهرها");
-    matches.sort((a,b)=>(b.fromDate||"").localeCompare(a.fromDate||"")||b.id-a.id);
+    matches.sort((a,b)=>(b.fromDate||"").localeCompare(a.fromDate||"")||(b.id||0)-(a.id||0));
     const r=matches[0],qty=Number(item.quantity);
-    if(!r||r[field]==null||r[field]<0||!Number.isInteger(qty)||qty<1)return null;
+    if(!r||r[field]==null||!Number.isFinite(Number(r[field]))||Number(r[field])<0||!Number.isSafeInteger(qty)||qty<1)return null;
     if(matches.some(m=>m.fromDate===r.fromDate&&m.personId!==r.personId))return null;
-    total+=r.risePercent!=null ? Math.round(qty*r[field]*(1+Number(r.risePercent)/100)) : rise ? qty*amount(r[field],rise) : Math.round(qty*r[field]);
-  }
-  return Number.isSafeInteger(total)?total:null;
+    const fare=r.risePercent!=null ? Math.round(qty*r[field]*(1+Number(r.risePercent)/100)) : rise ? qty*amount(r[field],rise) : Math.round(qty*r[field]);
+    return Number.isSafeInteger(fare)&&fare>=0?fare:null;
+  });
+  const missingTariffs=lines.filter((_,i)=>lineFares[i]==null).map(i=>String(i.title||"").trim());
+  const sum=lineFares.reduce((a,v)=>a+(v??0),0);
+  return {lineFares,missingTariffs,partialTariff:lineFares.some(v=>v!=null)&&missingTariffs.length>0,
+    total:lineFares.length&&!missingTariffs.length&&Number.isSafeInteger(sum)?sum:null};
+}
+function quote(p,rates,field,rise=0,date=today()){
+  return quoteDetails(p,rates,field,rise,date).total;
 }
 function parseRouting(text) {
   const value=JSON.parse(text||"[]");
@@ -125,22 +134,41 @@ async function setup(db,company,day=today()){
   ]);
   return {customer:customer||{},rates,day,increase:window?.percent||0};
 }
-function price(p,{customer:c={},rates=[],day=today(),increase=0}){
+function goodsValueOf(p){
+  if(p.goodsValue!=null&&p.goodsValue!=="")return Number(p.goodsValue)||0;
+  return (parseItems(p.items)||[]).filter(i=>i&&String(i.title||"").trim()).reduce((sum,i)=>sum+(Number(i.goodsValue)||0),0);
+}
+function price(p,{customer:c={},rates=[],day=today(),increase=0},opts={}){
   const field=p.isReturnLoad?"returnFreight":(p.paymentMethod||c.defFreight)==="POSTPAID"?"postFreight":"freight";
-  const rate=quote(p,rates,field,increase||c.freightRise||0,day);
+  const detail=quoteDetails(p,rates,field,increase||c.freightRise||0,day);
+  const rate=detail.total;
   const base=p.freightCost==null||p.freightCost===""?null:Number(p.freightCost);
-  const freightCost=rate??(base==null?null:Math.round(base*(1+(c.freightRise||0)/100)));
+  const freightCost=opts.preferManualFreight?base:rate??(base==null?null:Math.round(base*(1+(c.freightRise||0)/100)));
   const basis=p.agreedFreightCost??freightCost;
   const vatCost=c.vatPercent!=null&&basis!=null&&(p.vatCost==null||p.vatCost==="")?Math.round(basis*c.vatPercent/100):p.vatCost;
-  const insuranceRate=(p.insuranceType||invoiceDefaults(c).insuranceType)==="GOLDEN"?c.insuranceGold:c.insuranceNormal;
-  const insuranceCost=insuranceRate!=null&&basis!=null?Math.round(basis*insuranceRate/10000000):p.insuranceCost;
+  const insuranceType=p.insuranceType||invoiceDefaults(c).insuranceType;
+  const insuranceRate=insuranceType==="GOLDEN"?c.insuranceGold:c.insuranceNormal;
+  const fallback=p.insuranceCost!=null&&p.insuranceCost!==""?p.insuranceCost:
+    Math.round(goodsValueOf(p)/1000000*(insuranceType==="GOLDEN"?1500:1000));
+  const insuranceCost=insuranceRate!=null&&basis!=null?Math.round(basis*insuranceRate/10000000):fallback;
   const extraFreightCost=p.extraFreightCost==null||p.extraFreightCost===""?c.extraPerReceiver??p.extraFreightCost:p.extraFreightCost;
-  return {freightCost,vatCost,insuranceCost,extraFreightCost,contract:rate!=null,increase:rate!=null?increase||c.freightRise||0:c.freightRise||0};
+  const {lineFares,missingTariffs,partialTariff}=detail;
+  return {freightCost,vatCost,insuranceCost,extraFreightCost,contract:!opts.preferManualFreight&&rate!=null,
+    increase:rate!=null?increase||c.freightRise||0:c.freightRise||0,lineFares,missingTariffs,partialTariff};
 }
-async function apply(db,p,config,userId){
+function incompleteTariff(p,calculated){
+  if(calculated.partialTariff&&(p.freightCost==null||p.freightCost==="")){
+    const names=calculated.missingTariffs.join("، ");
+    return Object.assign(new Error("تعرفه این اقلام کامل نیست: "+names+". نرخ آن‌ها را ثبت کنید یا کرایه کل گیرنده را دستی وارد کنید."),{status:400});
+  }
+  return null;
+}
+async function apply(db,p,config,userId,{strictMulti=false}={}){
   const c=config.customer||{};
   if(p.foxproRowId!=null)return;
-  const {freightCost,vatCost,insuranceCost,extraFreightCost}=price(p,config);
+  const calculation=price(p,config);
+  if(strictMulti){const issue=incompleteTariff(p,calculation);if(issue)throw issue;}
+  const {freightCost,vatCost,insuranceCost,extraFreightCost}=calculation;
   if(insuranceCost!=null)p.insuranceCost=insuranceCost;
   if(extraFreightCost!=null)p.extraFreightCost=extraFreightCost;
   if(freightCost!=null)p.freightCost=freightCost;
@@ -150,4 +178,4 @@ async function apply(db,p,config,userId){
   const cost=await carrier(db,p);
   if(cost!=null)p.carrierFreightCost=cost;
 }
-module.exports={customerKey:key,invoiceDefaults,customerIndex,parseRouting,routingFor,companyRoute,price,exactRoute,apply,setup,carrier,quote,city,norm};
+module.exports={customerKey:key,invoiceDefaults,customerIndex,parseRouting,routingFor,companyRoute,price,exactRoute,apply,setup,carrier,quote,quoteDetails,goodsValueOf,incompleteTariff,city,norm};

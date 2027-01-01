@@ -331,7 +331,7 @@ async function createInvoiceInternal({ body, partnerCompanyId, approvalStatus, c
     const input=p.foxproRowId!=null?p:{...p,paymentMethod:p.paymentMethod||defaults.paymentMethod,deliveryMethod:p.deliveryMethod||defaults.deliveryMethod,
       insuranceType:p.insuranceType||defaults.insuranceType,pickupSender:p.pickupSender??partner?.name};
     const data = await buildParcelCreateData(input, trackingCode,partner?.name||resolvedCompanyName);
-    await tariffs.apply(prisma,data,terms,createdByUserId);
+    await tariffs.apply(prisma,data,terms,createdByUserId,{strictMulti:approvalStatus==="APPROVED"});
     // شماره حواله (و در صورت تنظیم شرکت، کد رهگیری = شماره حواله)
     await applyHavaleOnCreate(data, partner, finalInvoiceNumber, takenCodes);
     fillItemTrackingNos(data, data.trackingCode);
@@ -379,7 +379,15 @@ async function pickup(body) {
   }
   return data;
 }
+function validateEntryItems(parcels){
+  for(const p of Array.isArray(parcels)?parcels:[]){
+    if(p.foxproRowId!=null||!Array.isArray(p.items))continue;
+    if(p.items.some(it=>it&&String(it.title||"").trim()&&(!Number.isSafeInteger(Number(it.quantity))||Number(it.quantity)<=0)))
+      throw httpError(400,"تعداد تمام اقلام کالا باید عدد صحیح مثبت باشد.");
+  }
+}
 async function createInvoice(req, res) {
+  validateEntryItems(req.body.parcels);
   const { partnerCompanyId } = req.body;
   let body = req.body;
   // کارمند مبالغ مالی را نمی‌بیند و نمی‌تواند وارد کند (مثل ساختار فعلیِ redactFinancialsForEmployee)؛ فقط ادمین.
@@ -493,6 +501,7 @@ async function updateInvoiceEntry(req, res) {
   if(parcels.some(p=>!/^09[0-9]{9}$/.test(p.receiverPhone)))return res.status(400).json({error:"موبایل هر گیرنده باید ۱۱ رقم و با ۰۹ شروع شود."});
   if (parcels.some((p) => !p.receiverName || !String(p.receiverName).trim())) return res.status(400).json({ error: "نام گیرنده برای همه‌ی ردیف‌ها الزامی است." });
 
+  validateEntryItems(parcels.map(p=>({...p,foxproRowId:invoice.parcels.find(x=>x.id===Number(p.id))?.foxproRowId})));
   const head = { senderPhone, senderCity, senderAddress, notes };
   if (senderName !== undefined) head.senderName = String(senderName || "").trim() || invoice.senderName || invoice.companyName || "—";
   if (invoiceNumber && invoiceNumber.trim() && invoiceNumber.trim() !== invoice.invoiceNumber) {
@@ -514,6 +523,22 @@ async function updateInvoiceEntry(req, res) {
   Object.assign(head,await pickup(req.body));
   const isAdminUser = req.user?.role === "ADMIN";
   const pick = (p) => { const o = {}; for (const k of ENTRY_PARCEL_FIELDS) { if (!isAdminUser && FINANCIAL_FIELDS.includes(k)) continue; if (p[k] !== undefined) o[k] = p[k]; } return o; };
+  const entryPricing=require("../services/invoiceEntryPricing");
+  const companyChanged=Number(partner?.id||0)!==Number(invoice.partnerCompanyId||0);
+  const currentTerms=await tariffs.setup(prisma,partner||head.companyName||invoice.companyName);
+  const priorTerms=companyChanged?await tariffs.setup(prisma,invoice.partnerCompany||invoice.companyName):currentTerms;
+  const entryQuotes=new Map();
+  for(const p of parcels){
+    if(!p.id)continue;
+    const existing=invoice.parcels.find(x=>x.id===Number(p.id));
+    if(!existing)throw httpError(400,"گیرنده متعلق به این فاکتور نیست.");
+    const input=pick(p),force=isAdminUser&&p.repriceTariff===true;
+    const result=entryPricing.edit(existing,input,currentTerms,{priorConfig:priorTerms,companyChanged,force,invoice});
+    if(result.error)throw httpError(400,result.error);
+    if(result.locked&&existing.foxproRowId==null)
+      throw httpError(409,"رسید تسویه یا وصول شده است؛ تغییر اقلام و مبالغ نیازمند اصلاح حسابداری است.");
+    entryQuotes.set(existing.id,result);
+  }
   const keptIds = new Set();
   const warnings = [];
   const takenCodes = new Set();
@@ -543,12 +568,18 @@ async function updateInvoiceEntry(req, res) {
       // بیمه‌ی ثبت‌شده (مثلاً دستی از بخش مالی) فقط وقتی دوباره محاسبه شود که ارزش کالا یا نوع بیمه واقعاً عوض شده باشد.
       if (input.insuranceCost === undefined && data.insuranceCost !== undefined && Number(data.goodsValue ?? existing.goodsValue ?? 0) === Number(existing.goodsValue ?? 0)
         && (data.insuranceType ?? existing.insuranceType) === existing.insuranceType) delete data.insuranceCost;
+      const calculated=entryQuotes.get(existing.id);
+      if(calculated?.locked){
+        // Never overwrite FoxPro or settled costs merely because an item title/quantity changed.
+        for(const k of entryPricing.AUTO_FIELDS)if(input[k]===undefined||Number(input[k]??0)===Number(existing[k]??0))delete data[k];
+      }else if(calculated?.patch)Object.assign(data,calculated.patch);
+      if(calculated?.review&&!warnings.includes(calculated.review))warnings.push(calculated.review);
       require("../services/manualFields").record(existing,data);
       await prisma.parcel.update({ where: { id: existing.id,updatedAt:existing.updatedAt }, data });
     } else {
       const trackingCode = await generateTrackingCode();
       const data = await buildParcelCreateData({...pick(p),unloadingWarehouseId:p.unloadingWarehouseId}, trackingCode,partner?.name||invoice.companyName);
-      await tariffs.apply(prisma,data,await tariffs.setup(prisma,partner||invoice.companyName),req.user.id);
+      await tariffs.apply(prisma,data,currentTerms,req.user.id,{strictMulti:invoice.approvalStatus==="APPROVED"});
       await applyHavaleOnCreate(data, partner, head.invoiceNumber || invoice.invoiceNumber, takenCodes);
       fillItemTrackingNos(data, data.trackingCode);
       require("../services/manualFields").record({},data);
@@ -1016,7 +1047,7 @@ function normalizeParcelFields(p) {
     if (p.content === undefined) {
       p.content = validItems.map((it) => String(it.title).trim()).join("، ");
     }
-    if (p.goodsQuantity === undefined) {
+    if (p.goodsQuantity === undefined || p.foxproRowId==null) {
       const totalQty = validItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
       p.goodsQuantity = totalQty || undefined;
     }
@@ -1024,7 +1055,7 @@ function normalizeParcelFields(p) {
       // هر قلم حالا خودش «ارزش کل» همان قلم را دارد (نه ارزش واحد)، پس
       // مجموع کالای مرسوله فقط جمع ساده‌ی ارزش اقلام است، بدون ضرب در تعداد.
       const totalValue = validItems.reduce((sum, it) => sum + (Number(it.goodsValue) || 0), 0);
-      p.goodsValue = totalValue || undefined;
+      p.goodsValue = totalValue;
     }
   }
 
